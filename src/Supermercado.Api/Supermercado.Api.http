@@ -44,3 +44,27 @@ Content-Type: application/json
 
 ### Desactivar producto 1
 DELETE {{servidor}}/api/productos/1
+
+### Registrar una venta (cambie idOperacion por uno nuevo cada vez: https://www.uuidgenerator.net)
+POST {{servidor}}/api/ventas
+Content-Type: application/json
+
+{
+  "idOperacion": "3f2b8c1e-0000-4000-8000-000000000001",
+  "numeroCaja": 1,
+  "lineas": [
+    { "productoId": 1, "cantidad": 2 }
+  ],
+  "metodoPago": "Efectivo",
+  "recibido": 10000,
+  "totalEsperado": 5800
+}
+
+### Ver la venta 1
+GET {{servidor}}/api/ventas/1
+
+### Ventas de hoy
+GET {{servidor}}/api/ventas
+
+### Ventas de un día y una caja
+GET {{servidor}}/api/ventas?fecha=2026-11-30&numeroCaja=1

@@ -1,0 +1,67 @@
+using Supermercado.Contratos.Ventas;
+
+namespace Supermercado.Api.Dominio;
+
+/// <summary>
+/// Una venta hecha en una caja. Se guarda en la tabla "ventas" y sus productos en "ventas_detalle".
+/// Más adelante se le agregan el cajero (usuario), el turno de caja y el cliente.
+/// </summary>
+public class Venta
+{
+    /// <summary>Número de la venta (consecutivo que pone la base de datos).</summary>
+    public long Id { get; set; }
+
+    /// <summary>Identificador que inventó la caja, para no guardar la misma venta dos veces.</summary>
+    public Guid IdOperacion { get; set; }
+
+    public DateTimeOffset FechaHora { get; set; }
+
+    public int NumeroCaja { get; set; }
+
+    /// <summary>Suma de las bases (sin IVA).</summary>
+    public decimal Subtotal { get; set; }
+
+    public decimal TotalIva { get; set; }
+
+    public decimal Total { get; set; }
+
+    public MetodoPago MetodoPago { get; set; }
+
+    public decimal Recibido { get; set; }
+
+    public decimal Cambio { get; set; }
+
+    public List<VentaDetalle> Detalles { get; set; } = [];
+}
+
+/// <summary>
+/// Un producto dentro de una venta. Guarda una copia del nombre, precio e IVA de ese momento,
+/// para que la venta no cambie si después se modifica el producto.
+/// </summary>
+public class VentaDetalle
+{
+    public long Id { get; set; }
+
+    public long VentaId { get; set; }
+
+    public int ProductoId { get; set; }
+
+    public Producto? Producto { get; set; }
+
+    public string CodigoBarras { get; set; } = "";
+
+    public string Nombre { get; set; } = "";
+
+    public decimal Cantidad { get; set; }
+
+    /// <summary>Precio por unidad con IVA incluido.</summary>
+    public decimal PrecioUnitario { get; set; }
+
+    public decimal PorcentajeIva { get; set; }
+
+    public decimal Base { get; set; }
+
+    public decimal Iva { get; set; }
+
+    public decimal Total { get; set; }
+}
