@@ -40,11 +40,12 @@ agregando encima de esto.
 
 ## 1. Instalar lo necesario (una sola vez)
 
-1. **.NET 10 SDK** (ya lo tiene). Para comprobarlo, abra una terminal y escriba:
+1. **.NET SDK 10 o más nuevo** (sirve también el 11). Para comprobarlo, abra una terminal y escriba:
    ```
    dotnet --version
    ```
-   Debe salir un número que empiece por `10.`.
+   Debe salir un número que empiece por `10.` o mayor. El programa está hecho para .NET 10, pero
+   corre sin problema si en el PC solo está instalado .NET 11.
 
 2. **PostgreSQL** (la base de datos):
    - Descárguelo de <https://www.postgresql.org/download/windows/> (botón *Download the installer*).
