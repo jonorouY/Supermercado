@@ -1,0 +1,297 @@
+using System.Media;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Supermercado.Contratos.Productos;
+using Supermercado.Escritorio.Servicios;
+
+namespace Supermercado.Escritorio.Ventanas;
+
+/// <summary>
+/// Administración de productos desde la caja (tecla F8): buscar, crear, modificar y desactivar.
+/// Los productos no se borran: se desactivan, para no perder el historial de ventas.
+/// </summary>
+public partial class VentanaGestionProductos : Window
+{
+    private readonly ClienteApi _api;
+    private readonly string? _codigoNuevo;
+    private string? _ultimaBusqueda;
+    private bool _ocupado;
+
+    /// <param name="codigoNuevo">
+    /// Si viene un código (uno que no existía al pasarlo por la caja), se abre de una vez el formulario
+    /// para crear ese producto.
+    /// </param>
+    public VentanaGestionProductos(ClienteApi api, string? codigoNuevo = null)
+    {
+        InitializeComponent();
+        _api = api;
+        _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
+    }
+
+    /// <summary>True si se creó, modificó o desactivó algún producto (la caja actualiza sus precios).</summary>
+    public bool HuboCambios { get; private set; }
+
+    /// <summary>El producto que se creó con el código que venía de la caja (para agregarlo a la venta).</summary>
+    public ProductoDto? CreadoDesdeCaja { get; private set; }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        CajaBusqueda.Focus();
+        await BuscarAsync();
+
+        if (_codigoNuevo is not null)
+        {
+            var creado = await AbrirFormularioAsync(null, _codigoNuevo);
+            if (creado is not null && creado.CodigoBarras == _codigoNuevo)
+            {
+                CreadoDesdeCaja = creado;
+                Close(); // vuelve a la caja, que agrega el producto a la venta
+            }
+        }
+    }
+
+    // ───────────────────────────── Teclado ─────────────────────────────
+
+    private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_ocupado)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Escape:
+                e.Handled = true;
+                Close();
+                return;
+
+            // Enter en la búsqueda: busca. Si el texto no cambió desde la última búsqueda, modifica el seleccionado.
+            case Key.Enter when CajaBusqueda.IsKeyboardFocusWithin && CajaBusqueda.Text != _ultimaBusqueda:
+                e.Handled = true;
+                await BuscarAsync();
+                break;
+
+            case Key.Enter:
+                e.Handled = true;
+                await ModificarAsync();
+                break;
+
+            case Key.F2:
+                e.Handled = true;
+                await AbrirFormularioAsync(null, null);
+                break;
+
+            // Supr: si se está escribiendo en la búsqueda, borra letras normalmente.
+            case Key.Delete when !(CajaBusqueda.IsKeyboardFocusWithin && CajaBusqueda.Text.Length > 0):
+                e.Handled = true;
+                await CambiarActivoAsync();
+                break;
+
+            case Key.F5:
+                e.Handled = true;
+                CasillaInactivos.IsChecked = CasillaInactivos.IsChecked != true;
+                await BuscarAsync();
+                break;
+
+            // Desde la búsqueda, las flechas mueven la selección de la tabla.
+            case Key.Down or Key.Up when CajaBusqueda.IsKeyboardFocusWithin && TablaProductos.Items.Count > 0:
+                e.Handled = true;
+                var nuevo = TablaProductos.SelectedIndex + (e.Key == Key.Down ? 1 : -1);
+                TablaProductos.SelectedIndex = Math.Clamp(nuevo, 0, TablaProductos.Items.Count - 1);
+                TablaProductos.ScrollIntoView(TablaProductos.SelectedItem);
+                return;
+
+            default:
+                return;
+        }
+
+        CajaBusqueda.Focus();
+    }
+
+    private async void Nuevo_Click(object sender, RoutedEventArgs e) => await AbrirFormularioAsync(null, null);
+
+    private async void Modificar_Click(object sender, RoutedEventArgs e) => await ModificarAsync();
+
+    private async void Activar_Click(object sender, RoutedEventArgs e) => await CambiarActivoAsync();
+
+    private async void CasillaInactivos_Click(object sender, RoutedEventArgs e) => await BuscarAsync();
+
+    private async void TablaProductos_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await ModificarAsync();
+
+    private void TablaProductos_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        BotonActivar.Content = Seleccionado?.Activo == false ? "Activar (Supr)" : "Desactivar (Supr)";
+
+    // ───────────────────────────── Acciones ─────────────────────────────
+
+    private ProductoDto? Seleccionado => (TablaProductos.SelectedItem as FilaProducto)?.Producto;
+
+    private async Task BuscarAsync(int? seleccionarId = null)
+    {
+        _ultimaBusqueda = CajaBusqueda.Text;
+        seleccionarId ??= Seleccionado?.Id;
+        MostrarInfo("Buscando...");
+        try
+        {
+            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true);
+            var filas = productos.Select(p => new FilaProducto(p)).ToList();
+            TablaProductos.ItemsSource = filas;
+
+            var fila = filas.FirstOrDefault(f => f.Producto.Id == seleccionarId) ?? filas.FirstOrDefault();
+            if (fila is not null)
+            {
+                TablaProductos.SelectedItem = fila;
+                TablaProductos.ScrollIntoView(fila);
+            }
+
+            MostrarInfo(productos.Count switch
+            {
+                0 => "No se encontraron productos. Presione F2 para crear uno nuevo.",
+                ClienteApi.MaximoProductosPorBusqueda =>
+                    $"Se muestran los primeros {productos.Count} productos. Escriba parte del nombre o código para encontrar otros.",
+                1 => "1 producto",
+                _ => $"{productos.Count} productos",
+            });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo cargar la lista: " + ex.Message);
+        }
+    }
+
+    private async Task ModificarAsync()
+    {
+        if (Seleccionado is not { } producto)
+        {
+            MostrarError("No hay ningún producto seleccionado. Use las flechas ↑ ↓ para escoger uno.");
+            return;
+        }
+
+        // Se trae otra vez del servidor por si otra caja lo cambió hace poco.
+        ProductoDto? actual;
+        try
+        {
+            actual = await _api.ObtenerProductoAsync(producto.Id);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo consultar el producto: " + ex.Message);
+            return;
+        }
+
+        if (actual is null)
+        {
+            MostrarError("Ese producto ya no existe en el servidor. Se actualizó la lista.");
+            await BuscarAsync();
+            return;
+        }
+
+        await AbrirFormularioAsync(actual, null);
+    }
+
+    /// <summary>Abre el formulario. Devuelve el producto guardado, o null si se canceló.</summary>
+    private async Task<ProductoDto?> AbrirFormularioAsync(ProductoDto? existente, string? codigoInicial)
+    {
+        var ventana = new VentanaEditarProducto(_api, existente, codigoInicial) { Owner = this };
+        if (ventana.ShowDialog() != true || ventana.Guardado is not { } guardado)
+        {
+            CajaBusqueda.Focus();
+            return null;
+        }
+
+        HuboCambios = true;
+
+        // Un producto nuevo se busca por su código, para que aparezca en la lista.
+        if (existente is null)
+            CajaBusqueda.Text = guardado.CodigoBarras;
+        if (!guardado.Activo)
+            CasillaInactivos.IsChecked = true;
+
+        await BuscarAsync(guardado.Id);
+        MostrarInfo(existente is null ? $"Se creó «{guardado.Nombre}»." : $"Se guardaron los cambios de «{guardado.Nombre}».");
+        CajaBusqueda.Focus();
+        CajaBusqueda.SelectAll();
+        return guardado;
+    }
+
+    /// <summary>Desactiva el producto seleccionado, o lo vuelve a activar si ya estaba desactivado.</summary>
+    private async Task CambiarActivoAsync()
+    {
+        if (Seleccionado is not { } producto)
+        {
+            MostrarError("No hay ningún producto seleccionado. Use las flechas ↑ ↓ para escoger uno.");
+            return;
+        }
+
+        var pregunta = producto.Activo
+            ? $"¿Desactivar «{producto.Nombre}»?\n\nYa no se podrá vender ni aparecerá en las búsquedas. " +
+              "No se borra: sus ventas anteriores se conservan y se puede volver a activar (F5 para verlo)."
+            : $"¿Volver a activar «{producto.Nombre}»?\n\nSe podrá vender otra vez.";
+        if (MessageBox.Show(this, pregunta, producto.Activo ? "Desactivar producto" : "Activar producto",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        _ocupado = true;
+        try
+        {
+            if (producto.Activo)
+            {
+                await _api.DesactivarProductoAsync(producto.Id);
+            }
+            else
+            {
+                // Se activa con los datos que tiene ahora el servidor (no con los de la lista, que pueden ser viejos).
+                var actual = await _api.ObtenerProductoAsync(producto.Id) ?? producto;
+                await _api.ActualizarProductoAsync(producto.Id, new GuardarProductoDto(
+                    actual.CodigoBarras, actual.Nombre, actual.PrecioVenta, actual.Costo,
+                    actual.PorcentajeIva, actual.Stock, Activo: true));
+            }
+
+            HuboCambios = true;
+            var mensaje = producto.Activo ? $"Se desactivó «{producto.Nombre}»." : $"Se activó «{producto.Nombre}».";
+            await BuscarAsync(producto.Id);
+            MostrarInfo(mensaje);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo cambiar el producto: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
+            CajaBusqueda.Focus();
+        }
+    }
+
+    // ───────────────────────────── Pantalla ─────────────────────────────
+
+    private void MostrarInfo(string mensaje)
+    {
+        TextoEstado.Foreground = Brushes.Black;
+        TextoEstado.Text = mensaje;
+    }
+
+    private void MostrarError(string mensaje)
+    {
+        SystemSounds.Beep.Play();
+        TextoEstado.Foreground = Brushes.Firebrick;
+        TextoEstado.Text = mensaje;
+    }
+
+    /// <summary>Una fila de la tabla: el producto más el texto de su estado.</summary>
+    public sealed record FilaProducto(ProductoDto Producto)
+    {
+        public string CodigoBarras => Producto.CodigoBarras;
+        public string Nombre => Producto.Nombre;
+        public decimal PrecioVenta => Producto.PrecioVenta;
+        public decimal Costo => Producto.Costo;
+        public decimal PorcentajeIva => Producto.PorcentajeIva;
+        public decimal Stock => Producto.Stock;
+        public bool Activo => Producto.Activo;
+        public string Estado => Producto.Activo ? "Activo" : "Desactivado";
+    }
+}

@@ -12,7 +12,7 @@
         <!-- Atajos de teclado (abajo) -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   Esc: cancelar venta" />
+                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   F8: productos   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   Esc: cancelar venta" />
         </Border>
 
         <!-- Barra de estado -->
