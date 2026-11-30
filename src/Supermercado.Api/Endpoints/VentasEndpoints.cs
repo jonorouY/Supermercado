@@ -1,0 +1,214 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Supermercado.Api.Datos;
+using Supermercado.Api.Dominio;
+using Supermercado.Api.Licenciamiento;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Ventas;
+
+namespace Supermercado.Api.Endpoints;
+
+/// <summary>Registrar y consultar ventas.</summary>
+public static class VentasEndpoints
+{
+    private const int MaximoEnListado = 500;
+
+    /// <summary>Para que los valores en los mensajes salgan como en Colombia: 2.800, no 2,800.</summary>
+    private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
+
+    public static void MapVentas(this IEndpointRouteBuilder app)
+    {
+        var grupo = app.MapGroup(Rutas.Ventas)
+            .WithTags("Ventas")
+            .RequiereModulo(Modulo.Ventas);
+
+        grupo.MapPost("/", Registrar);
+        grupo.MapGet("/{id:long}", ObtenerPorId);
+        grupo.MapGet("/", Listar);
+    }
+
+    /// <summary>
+    /// Guarda una venta y descuenta el inventario, todo junto: o se guarda todo, o no se guarda nada.
+    /// </summary>
+    private static async Task<IResult> Registrar(RegistrarVentaDto datos, PosDbContext db, TimeProvider reloj, CancellationToken ct)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        // ¿La caja ya había enviado esta venta (por ejemplo, se cortó la red antes de recibir respuesta)?
+        var yaGuardada = await BuscarPorOperacionAsync(db, datos.IdOperacion, ct);
+        if (yaGuardada is not null)
+            return Results.Ok(ADto(yaGuardada));
+
+        // Los precios se leen de la base de datos; nunca se confía en los que manda la caja.
+        var ids = datos.Lineas.Select(l => l.ProductoId).Distinct().ToList();
+        var productos = await db.Productos.AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+
+        var problemas = new List<string>();
+        foreach (var id in ids)
+        {
+            if (!productos.TryGetValue(id, out var p))
+                problemas.Add($"El producto {id} no existe.");
+            else if (!p.Activo)
+                problemas.Add($"El producto '{p.Nombre}' está desactivado y no se puede vender.");
+        }
+        if (problemas.Count > 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
+
+        var ahora = reloj.GetUtcNow();
+        var venta = new Venta
+        {
+            IdOperacion = datos.IdOperacion,
+            FechaHora = ahora,
+            NumeroCaja = datos.NumeroCaja,
+            MetodoPago = datos.MetodoPago,
+            Recibido = datos.Recibido,
+        };
+
+        foreach (var linea in datos.Lineas)
+        {
+            var producto = productos[linea.ProductoId];
+            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, producto.PorcentajeIva);
+            venta.Detalles.Add(new VentaDetalle
+            {
+                ProductoId = producto.Id,
+                CodigoBarras = producto.CodigoBarras,
+                Nombre = producto.Nombre,
+                Cantidad = linea.Cantidad,
+                PrecioUnitario = producto.PrecioVenta,
+                PorcentajeIva = producto.PorcentajeIva,
+                Base = valores.Base,
+                Iva = valores.Iva,
+                Total = valores.Total,
+            });
+        }
+
+        venta.Subtotal = venta.Detalles.Sum(d => d.Base);
+        venta.TotalIva = venta.Detalles.Sum(d => d.Iva);
+        venta.Total = venta.Detalles.Sum(d => d.Total);
+
+        if (venta.Total != datos.TotalEsperado)
+        {
+            return Results.Problem(
+                title: "Los precios cambiaron",
+                detail: string.Create(Colombia, $"El total de la venta ahora es ${venta.Total:N0} y la caja mostraba ${datos.TotalEsperado:N0}. ") +
+                        "Algún precio se modificó mientras se hacía la venta. Revise el total antes de cobrar.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        venta.Cambio = CalculadoraVenta.CalcularCambio(venta.Total, datos.Recibido);
+        if (venta.MetodoPago == MetodoPago.Efectivo && venta.Cambio < 0)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(datos.Recibido)] = [string.Create(Colombia, $"El dinero recibido (${datos.Recibido:N0}) no alcanza para el total (${venta.Total:N0}).")],
+            });
+        }
+
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            db.Ventas.Add(venta);
+            await db.SaveChangesAsync(ct);
+
+            // Descuenta el inventario directamente en la base de datos ("Stock = Stock - cantidad"),
+            // así dos cajas vendiendo el mismo producto al mismo tiempo no se pisan.
+            // Se recorre en orden de Id para que dos ventas simultáneas no se bloqueen entre sí.
+            // El stock puede quedar negativo: es mejor vender y luego corregir el inventario
+            // que dejar al cliente esperando en la fila.
+            var cantidadesPorProducto = datos.Lineas
+                .GroupBy(l => l.ProductoId)
+                .Select(g => (ProductoId: g.Key, Cantidad: g.Sum(l => l.Cantidad)))
+                .OrderBy(x => x.ProductoId);
+
+            foreach (var (productoId, cantidad) in cantidadesPorProducto)
+            {
+                await db.Productos
+                    .Where(p => p.Id == productoId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(p => p.Stock, p => p.Stock - cantidad)
+                        .SetProperty(p => p.ActualizadoEl, ahora), ct);
+            }
+
+            await transaccion.CommitAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // La misma venta llegó dos veces casi al mismo tiempo: la otra ya quedó guardada.
+            await transaccion.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear();
+            var existente = await BuscarPorOperacionAsync(db, datos.IdOperacion, ct);
+            if (existente is not null)
+                return Results.Ok(ADto(existente));
+            throw;
+        }
+
+        return Results.Created($"{Rutas.Ventas}/{venta.Id}", ADto(venta));
+    }
+
+    private static async Task<IResult> ObtenerPorId(long id, PosDbContext db, CancellationToken ct)
+    {
+        var venta = await db.Ventas.AsNoTracking()
+            .Include(v => v.Detalles.OrderBy(d => d.Id))
+            .FirstOrDefaultAsync(v => v.Id == id, ct);
+        return venta is null ? Results.NotFound() : Results.Ok(ADto(venta));
+    }
+
+    /// <summary>
+    /// Ventas de un día (hoy si no se indica), de la más reciente a la más antigua.
+    /// Se puede filtrar por número de caja.
+    /// </summary>
+    private static async Task<IResult> Listar(PosDbContext db, TimeProvider reloj, DateOnly? fecha, int? numeroCaja,
+        CancellationToken ct = default)
+    {
+        // El "día" se toma con la hora del PC servidor (Colombia), no la hora UTC.
+        var zona = reloj.LocalTimeZone;
+        var dia = fecha ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(reloj.GetUtcNow(), zona).DateTime);
+        var desde = InicioDelDiaUtc(dia, zona);
+        var hasta = InicioDelDiaUtc(dia.AddDays(1), zona);
+
+        var consulta = db.Ventas.AsNoTracking().Where(v => v.FechaHora >= desde && v.FechaHora < hasta);
+        if (numeroCaja is not null)
+            consulta = consulta.Where(v => v.NumeroCaja == numeroCaja);
+
+        var ventas = await consulta
+            .OrderByDescending(v => v.Id)
+            .Take(MaximoEnListado)
+            .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count))
+            .ToListAsync(ct);
+
+        return Results.Ok(ventas);
+    }
+
+    private static DateTimeOffset InicioDelDiaUtc(DateOnly dia, TimeZoneInfo zona)
+    {
+        var local = dia.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zona), TimeSpan.Zero);
+    }
+
+    private static Task<Venta?> BuscarPorOperacionAsync(PosDbContext db, Guid idOperacion, CancellationToken ct) =>
+        db.Ventas.AsNoTracking()
+            .Include(v => v.Detalles.OrderBy(d => d.Id))
+            .FirstOrDefaultAsync(v => v.IdOperacion == idOperacion, ct);
+
+    private static VentaDto ADto(Venta v) => new(
+        v.Id,
+        v.FechaHora,
+        v.NumeroCaja,
+        v.Subtotal,
+        v.TotalIva,
+        v.Total,
+        v.MetodoPago,
+        v.Recibido,
+        v.Cambio,
+        v.Detalles
+            .Select(d => new DetalleVentaDto(d.ProductoId, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
+                d.PorcentajeIva, d.Base, d.Iva, d.Total))
+            .ToList(),
+        CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))));
+}

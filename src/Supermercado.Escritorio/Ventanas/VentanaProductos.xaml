@@ -1,0 +1,47 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaProductos"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Buscar producto"
+        Width="900" Height="600" MinWidth="600" MinHeight="350"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" Foreground="#FF555555" TextWrapping="Wrap"
+                   Text="Escriba y presione Enter para buscar · Flechas para moverse · Enter para agregar a la venta · Esc para volver" />
+        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,4" />
+
+        <Grid DockPanel.Dock="Top" Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Buscar:" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox x:Name="CajaBusqueda" Grid.Column="1" Padding="4"
+                     ToolTip="Nombre o código de barras" />
+        </Grid>
+
+        <DataGrid x:Name="TablaProductos" Margin="12,0,12,8"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" SelectionMode="Single"
+                  HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA"
+                  EnableRowVirtualization="True"
+                  MouseDoubleClick="TablaProductos_MouseDoubleClick">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="160" />
+                <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" />
+                <DataGridTextColumn Header="Precio" Binding="{Binding PrecioVenta, StringFormat=C0}" Width="110">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="IVA %" Binding="{Binding PorcentajeIva, StringFormat=0.##}" Width="70" />
+                <DataGridTextColumn Header="Stock" Binding="{Binding Stock, StringFormat=0.###}" Width="90" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

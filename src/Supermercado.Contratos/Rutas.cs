@@ -6,4 +6,5 @@ public static class Rutas
     public const string Productos = "/api/productos";
     public const string Licencia = "/api/licencia";
     public const string Salud = "/api/salud";
+    public const string Ventas = "/api/ventas";
 }

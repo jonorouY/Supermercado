@@ -2,9 +2,9 @@
 
 Programa de punto de venta (POS) para supermercados, hecho en C# con .NET 10, para Windows 10/11.
 
-Esta es la **estructura base**: ya tiene el servidor, la base de datos, los productos, una ventana
-que los lista y el sistema de licencias por planes. Las ventas, la caja, el inventario, etc. se irán
-agregando encima de esto.
+Ya tiene el servidor, la base de datos, los productos, la **pantalla de venta de la caja** (lector de
+código de barras, carrito, IVA, cobro en efectivo con cambio) y el sistema de licencias por planes.
+El cierre de caja, el inventario, los usuarios, etc. se irán agregando encima de esto.
 
 ## ¿Cómo funciona?
 
@@ -31,10 +31,11 @@ agregando encima de esto.
 |---|---|
 | `src/Supermercado.Api` | El **servidor**. Corre en el PC principal. Guarda todo en PostgreSQL. |
 | `src/Supermercado.Escritorio` | El programa de **caja** (ventanas WPF). Se instala en cada PC. |
-| `src/Supermercado.Contratos` | Lo que comparten servidor y cajas: datos de productos, lista de módulos, rutas. |
+| `src/Supermercado.Contratos` | Lo que comparten servidor y cajas: datos de productos y ventas, cálculo del IVA, módulos, rutas. |
 | `src/Supermercado.Licencias` | Verificación de licencias firmadas (qué módulos activa cada plan). |
 | `herramientas/Supermercado.GeneradorLicencias` | Herramienta **solo para usted**, para crear licencias a sus clientes. |
 | `tests/Supermercado.Licencias.Tests` | Pruebas automáticas del sistema de licencias. |
+| `tests/Supermercado.Contratos.Tests` | Pruebas automáticas de los cálculos de la venta (IVA, totales, cambio). |
 
 ---
 
@@ -98,7 +99,37 @@ cd src/Supermercado.Escritorio
 dotnet run
 ```
 
-Se abre la ventana con la lista de productos. Escriba en *Buscar* y presione Enter, o `F5` para recargar.
+Se abre la **pantalla de venta**. Todo se hace con el teclado; el lector de código de barras funciona
+como un teclado que escribe el código y presiona Enter, así que no hay que configurar nada.
+
+| Tecla | Qué hace |
+|---|---|
+| Pasar el lector, o escribir el código + **Enter** | Agrega 1 unidad. Si el producto ya está en la lista, le suma 1. |
+| `3*código` + **Enter** | Agrega 3 unidades. Para productos por peso: `0,5*código` (medio kilo). |
+| **F3** | Buscar un producto por nombre (Enter para agregarlo, Esc para volver). |
+| **↑ ↓** | Escoger un producto de la lista. |
+| **F4** | Cambiar la cantidad del producto escogido. |
+| **Supr** | Quitar el producto escogido. |
+| **F12** | Cobrar: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y Enter. Muestra el cambio. |
+| **Esc** | Cancelar la venta (pide confirmación). |
+
+A la derecha se ven el total, el subtotal sin IVA y el IVA separado por tarifa (19 %, 5 %).
+
+**Cómo funciona una venta por dentro:**
+- Los precios de los productos **ya incluyen el IVA**; el programa "saca" el IVA de cada línea.
+  El total de cada línea se redondea a pesos (importa en productos por peso).
+- Al cobrar, el servidor vuelve a leer los precios de la base de datos (no confía en la caja), guarda la
+  venta con sus productos y **descuenta el inventario**, todo junto: o se guarda todo, o nada.
+- Si alguien cambió un precio mientras se hacía la venta, el servidor no deja cobrar un valor distinto
+  al que vio el cliente: la caja actualiza los precios y avisa para cobrar otra vez.
+- Si se cae la red justo al cobrar, se puede presionar F12 de nuevo sin miedo: la venta no queda repetida.
+- El inventario **puede quedar negativo** (es mejor vender y luego corregir el inventario que dejar al
+  cliente esperando). Más adelante el módulo de inventario permitirá ajustarlo.
+- La venta guarda una copia del nombre, precio e IVA del producto en ese momento, así que si después
+  cambia el precio, las ventas viejas no cambian.
+
+> **¿Ya tenía la base de datos con productos?** No tiene que hacer nada: al arrancar el servidor
+> crea solo las tablas nuevas (`ventas` y `ventas_detalle`) y sus productos se conservan.
 
 ## 5. Usar varias cajas en la red (LAN)
 
@@ -196,10 +227,14 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | POST | `/api/productos` | Crea un producto |
 | PUT | `/api/productos/{id}` | Modifica un producto |
 | DELETE | `/api/productos/{id}` | Desactiva un producto (no se borra, para no perder el historial) |
+| POST | `/api/ventas` | Registra una venta y descuenta el inventario |
+| GET | `/api/ventas/{id}` | Una venta con sus productos y el desglose de IVA |
+| GET | `/api/ventas?fecha=2026-11-30&numeroCaja=1` | Ventas de un día (hoy si no se indica), opcionalmente de una caja |
 
 ## Pendiente / próximos pasos
 
-- Ventas y caja (registrar ventas, medios de pago, cierre de caja).
+- Apertura y cierre de caja (arqueo), otros medios de pago (tarjeta, transferencia), anular ventas.
+- Imprimir el tiquete de la venta.
 - Formulario para crear y editar productos desde la caja.
 - Usuarios y contraseñas (cajeros, administrador) y seguridad en la API.
 - Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
