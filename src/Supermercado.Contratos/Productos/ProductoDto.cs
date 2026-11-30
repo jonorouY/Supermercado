@@ -1,0 +1,13 @@
+namespace Supermercado.Contratos.Productos;
+
+/// <summary>Producto tal como lo envía la API a las cajas y a la futura app de celular.</summary>
+public sealed record ProductoDto(
+    int Id,
+    string CodigoBarras,
+    string Nombre,
+    decimal PrecioVenta,
+    decimal Costo,
+    decimal PorcentajeIva,
+    decimal Stock,
+    bool Activo,
+    DateTimeOffset ActualizadoEl);

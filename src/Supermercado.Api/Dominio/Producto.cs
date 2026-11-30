@@ -1,0 +1,31 @@
+namespace Supermercado.Api.Dominio;
+
+/// <summary>Producto que se vende en el supermercado. Se guarda en la tabla "productos".</summary>
+public class Producto
+{
+    public int Id { get; set; }
+
+    /// <summary>Código de barras (EAN-13, etc.) o código interno. No se puede repetir.</summary>
+    public string CodigoBarras { get; set; } = "";
+
+    public string Nombre { get; set; } = "";
+
+    /// <summary>Precio al público, con IVA incluido.</summary>
+    public decimal PrecioVenta { get; set; }
+
+    /// <summary>Lo que le cuesta el producto al supermercado (para calcular utilidad).</summary>
+    public decimal Costo { get; set; }
+
+    /// <summary>Porcentaje de IVA (0, 5, 19...). Servirá también para la facturación electrónica DIAN.</summary>
+    public decimal PorcentajeIva { get; set; }
+
+    /// <summary>Cantidad disponible. Es decimal para poder manejar productos por peso (kg).</summary>
+    public decimal Stock { get; set; }
+
+    /// <summary>Los productos no se borran: se desactivan, para no perder el historial de ventas.</summary>
+    public bool Activo { get; set; } = true;
+
+    public DateTimeOffset CreadoEl { get; set; }
+
+    public DateTimeOffset ActualizadoEl { get; set; }
+}

@@ -1,0 +1,13 @@
+<Project>
+  <!-- Opciones comunes para todos los proyectos de la solución. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Permite compilar el cliente WPF desde Linux/CI. En Windows no cambia nada. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Company>Supermercado POS</Company>
+    <Product>Supermercado POS</Product>
+  </PropertyGroup>
+</Project>

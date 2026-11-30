@@ -1,0 +1,46 @@
+# Pruebas rápidas de la API desde VS Code (extensión "REST Client") o Visual Studio.
+@servidor = http://localhost:5080
+
+### Estado del servidor
+GET {{servidor}}/api/salud
+
+### Licencia instalada
+GET {{servidor}}/api/licencia
+
+### Listar productos
+GET {{servidor}}/api/productos
+
+### Buscar productos
+GET {{servidor}}/api/productos?buscar=arroz
+
+### Buscar por código de barras
+GET {{servidor}}/api/productos/codigo/7702001000011
+
+### Crear producto
+POST {{servidor}}/api/productos
+Content-Type: application/json
+
+{
+  "codigoBarras": "7702001000011",
+  "nombre": "Arroz Diana 500 g",
+  "precioVenta": 2800,
+  "costo": 2200,
+  "porcentajeIva": 0,
+  "stock": 50
+}
+
+### Modificar producto 1
+PUT {{servidor}}/api/productos/1
+Content-Type: application/json
+
+{
+  "codigoBarras": "7702001000011",
+  "nombre": "Arroz Diana 500 g",
+  "precioVenta": 2900,
+  "costo": 2200,
+  "porcentajeIva": 0,
+  "stock": 48
+}
+
+### Desactivar producto 1
+DELETE {{servidor}}/api/productos/1

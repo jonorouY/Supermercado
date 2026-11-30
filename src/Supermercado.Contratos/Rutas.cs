@@ -1,0 +1,9 @@
+namespace Supermercado.Contratos;
+
+/// <summary>Rutas de la API compartidas entre el servidor y los clientes.</summary>
+public static class Rutas
+{
+    public const string Productos = "/api/productos";
+    public const string Licencia = "/api/licencia";
+    public const string Salud = "/api/salud";
+}
