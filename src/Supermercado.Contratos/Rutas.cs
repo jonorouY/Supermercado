@@ -7,4 +7,7 @@ public static class Rutas
     public const string Licencia = "/api/licencia";
     public const string Salud = "/api/salud";
     public const string Ventas = "/api/ventas";
+    public const string Sesion = "/api/sesion";
+    public const string Usuarios = "/api/usuarios";
+    public const string Turnos = "/api/turnos";
 }

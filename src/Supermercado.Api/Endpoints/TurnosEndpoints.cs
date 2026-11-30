@@ -1,0 +1,238 @@
+using System.Globalization;
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Supermercado.Api.Datos;
+using Supermercado.Api.Dominio;
+using Supermercado.Api.Licenciamiento;
+using Supermercado.Api.Seguridad;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Ventas;
+
+namespace Supermercado.Api.Endpoints;
+
+/// <summary>Apertura y cierre de caja (turnos), con el cuadre del efectivo.</summary>
+public static class TurnosEndpoints
+{
+    private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
+
+    public static void MapTurnos(this IEndpointRouteBuilder app)
+    {
+        var grupo = app.MapGroup(Rutas.Turnos)
+            .WithTags("Turnos de caja")
+            .RequiereModulo(Modulo.Caja)
+            .RequireAuthorization();
+
+        grupo.MapGet("/actual", Actual);
+        grupo.MapPost("/", Abrir);
+        grupo.MapPost("/{id:long}/cerrar", Cerrar);
+        grupo.MapGet("/{id:long}", ObtenerPorId);
+        grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Administrador);
+    }
+
+    /// <summary>¿Hay un turno abierto en esta caja? ¿El usuario tiene uno abierto en alguna caja?</summary>
+    private static async Task<IResult> Actual(int numeroCaja, ClaimsPrincipal yo, PosDbContext db, CancellationToken ct)
+    {
+        var usuarioId = yo.UsuarioId();
+        var abiertos = await db.Turnos.AsNoTracking()
+            .Include(t => t.Usuario)
+            .Where(t => t.CerradoEl == null && (t.NumeroCaja == numeroCaja || t.UsuarioId == usuarioId))
+            .ToListAsync(ct);
+
+        var deLaCaja = abiertos.FirstOrDefault(t => t.NumeroCaja == numeroCaja);
+        var delUsuario = abiertos.FirstOrDefault(t => t.UsuarioId == usuarioId);
+        return Results.Ok(new TurnoActualDto(
+            deLaCaja is null ? null : ADto(deLaCaja, null, []),
+            delUsuario is null ? null : ADto(delUsuario, null, [])));
+    }
+
+    private static async Task<IResult> Abrir(AbrirTurnoDto datos, ClaimsPrincipal yo, PosDbContext db, TimeProvider reloj,
+        CancellationToken ct)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        var usuarioId = yo.UsuarioId();
+        var conflicto = await BuscarConflictoAsync(db, datos.NumeroCaja, usuarioId, ct);
+        if (conflicto is not null)
+            return conflicto;
+
+        var turno = new TurnoCaja
+        {
+            NumeroCaja = datos.NumeroCaja,
+            UsuarioId = usuarioId,
+            AbiertoEl = reloj.GetUtcNow(),
+            BaseInicial = datos.BaseInicial,
+        };
+        db.Turnos.Add(turno);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (SesionEndpoints.EsRepetido(ex))
+        {
+            // Otra caja abrió al mismo tiempo: la base de datos no deja dos turnos abiertos.
+            db.ChangeTracker.Clear();
+            return await BuscarConflictoAsync(db, datos.NumeroCaja, usuarioId, ct)
+                ?? Results.Problem(title: "No se pudo abrir el turno", detail: "Intente de nuevo.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        await db.Entry(turno).Reference(t => t.Usuario).LoadAsync(ct);
+        return Results.Created($"{Rutas.Turnos}/{turno.Id}", ADto(turno, null, []));
+    }
+
+    /// <summary>
+    /// Cierra el turno: suma las ventas, calcula cuánto efectivo debería haber y lo compara con lo contado.
+    /// Lo puede cerrar el dueño del turno o un administrador.
+    /// </summary>
+    private static async Task<IResult> Cerrar(long id, CerrarTurnoDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+
+        // "FOR UPDATE" bloquea el turno: si en este momento se está guardando una venta de este turno,
+        // el cierre espera a que termine (y la incluye); y las ventas que lleguen después ya no entran.
+        var turno = (await db.Turnos
+            .FromSql($"SELECT * FROM turnos_caja WHERE \"Id\" = {id} FOR UPDATE")
+            .ToListAsync(ct)).FirstOrDefault();
+        if (turno is null)
+            return Results.NotFound();
+
+        if (turno.CerradoEl is not null)
+        {
+            return Results.Problem(title: "El turno ya está cerrado",
+                detail: "Este turno ya se había cerrado (quizás desde otra caja).", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var usuarioId = yo.UsuarioId();
+        if (turno.UsuarioId != usuarioId && !yo.EsAdministrador())
+        {
+            return Results.Problem(title: "No puede cerrar este turno",
+                detail: "Solo el cajero dueño del turno o un administrador pueden cerrarlo.", statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var porMetodo = await TotalesPorMetodoAsync(db, turno.Id, ct);
+        var totalIva = await db.Ventas.Where(v => v.TurnoId == turno.Id).SumAsync(v => v.TotalIva, ct);
+
+        turno.CerradoEl = reloj.GetUtcNow();
+        turno.CerradoPorId = usuarioId;
+        turno.CantidadVentas = porMetodo.Sum(m => m.CantidadVentas);
+        turno.TotalVentas = porMetodo.Sum(m => m.Total);
+        turno.TotalIva = totalIva;
+        turno.VentasEfectivo = porMetodo.Where(m => m.MetodoPago == MetodoPago.Efectivo).Sum(m => m.Total);
+        turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo);
+        turno.EfectivoContado = datos.EfectivoContado;
+        turno.Diferencia = CalculadoraCierre.Diferencia(datos.EfectivoContado, turno.EfectivoEsperado.Value);
+        turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
+
+        await db.SaveChangesAsync(ct);
+        await transaccion.CommitAsync(ct);
+
+        return await ObtenerPorId(turno.Id, yo, db, ct);
+    }
+
+    private static async Task<IResult> ObtenerPorId(long id, ClaimsPrincipal yo, PosDbContext db, CancellationToken ct)
+    {
+        var turno = await db.Turnos.AsNoTracking()
+            .Include(t => t.Usuario)
+            .Include(t => t.CerradoPor)
+            .FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (turno is null)
+            return Results.NotFound();
+
+        // Un cajero solo ve sus propios turnos.
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+            return Results.Forbid();
+
+        var porMetodo = turno.CerradoEl is null ? [] : await TotalesPorMetodoAsync(db, turno.Id, ct);
+        return Results.Ok(ADto(turno, turno.CerradoPor?.Nombre, porMetodo));
+    }
+
+    /// <summary>Turnos abiertos ese día (hoy si no se indica), del más reciente al más antiguo. Solo administradores.</summary>
+    private static async Task<IResult> Listar(PosDbContext db, TimeProvider reloj, DateOnly? fecha, CancellationToken ct = default)
+    {
+        var zona = reloj.LocalTimeZone;
+        var dia = fecha ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(reloj.GetUtcNow(), zona).DateTime);
+        var desde = VentasEndpoints.InicioDelDiaUtc(dia, zona);
+        var hasta = VentasEndpoints.InicioDelDiaUtc(dia.AddDays(1), zona);
+
+        var turnos = await db.Turnos.AsNoTracking()
+            .Include(t => t.Usuario)
+            .Include(t => t.CerradoPor)
+            .Where(t => t.AbiertoEl >= desde && t.AbiertoEl < hasta)
+            .OrderByDescending(t => t.Id)
+            .ToListAsync(ct);
+
+        return Results.Ok(turnos.Select(t => ADto(t, t.CerradoPor?.Nombre, [])));
+    }
+
+    /// <summary>Devuelve un error si la caja o el usuario ya tienen un turno abierto.</summary>
+    private static async Task<IResult?> BuscarConflictoAsync(PosDbContext db, int numeroCaja, int usuarioId, CancellationToken ct)
+    {
+        var abiertos = await db.Turnos.AsNoTracking()
+            .Include(t => t.Usuario)
+            .Where(t => t.CerradoEl == null && (t.NumeroCaja == numeroCaja || t.UsuarioId == usuarioId))
+            .ToListAsync(ct);
+
+        if (abiertos.FirstOrDefault(t => t.UsuarioId == usuarioId) is { } propio)
+        {
+            return Results.Problem(title: "Ya tiene un turno abierto",
+                detail: propio.NumeroCaja == numeroCaja
+                    ? "Ya tiene un turno abierto en esta caja."
+                    : $"Ya tiene un turno abierto en la caja {propio.NumeroCaja}. Ciérrelo antes de abrir otro.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (abiertos.FirstOrDefault(t => t.NumeroCaja == numeroCaja) is { } ajeno)
+        {
+            return Results.Problem(title: "La caja está ocupada",
+                detail: string.Create(Colombia,
+                    $"La caja {numeroCaja} tiene un turno abierto de {ajeno.Usuario?.Nombre} desde el {ajeno.AbiertoEl.ToLocalTime():dd/MM/yyyy HH:mm}. ") +
+                    "Ese cajero o un administrador deben cerrarlo primero.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        return null;
+    }
+
+    private static async Task<List<TotalPorMetodoPagoDto>> TotalesPorMetodoAsync(PosDbContext db, long turnoId, CancellationToken ct)
+    {
+        var filas = await db.Ventas.AsNoTracking()
+            .Where(v => v.TurnoId == turnoId)
+            .GroupBy(v => v.MetodoPago)
+            .Select(g => new { MetodoPago = g.Key, Cantidad = g.Count(), Total = g.Sum(v => v.Total) })
+            .ToListAsync(ct);
+        return filas.Select(f => new TotalPorMetodoPagoDto(f.MetodoPago, f.Cantidad, f.Total))
+            .OrderBy(f => f.MetodoPago)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Mientras el turno está abierto no se envían los totales ni el cuadre: el cajero cuenta el dinero
+    /// sin saber cuánto debería haber.
+    /// </summary>
+    private static TurnoDto ADto(TurnoCaja t, string? cerradoPor, IReadOnlyList<TotalPorMetodoPagoDto> porMetodo) => new(
+        t.Id,
+        t.NumeroCaja,
+        t.UsuarioId,
+        t.Usuario?.Nombre ?? "",
+        t.AbiertoEl,
+        t.BaseInicial,
+        t.CerradoEl,
+        cerradoPor,
+        t.CantidadVentas,
+        t.TotalVentas,
+        t.TotalIva,
+        porMetodo,
+        t.EfectivoEsperado,
+        t.EfectivoContado,
+        t.Diferencia,
+        t.Observaciones);
+}

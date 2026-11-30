@@ -75,6 +75,174 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("productos", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreadaEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiraEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("NumeroCaja")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiraEl");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("sesiones", (string)null);
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.TurnoCaja", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AbiertoEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("BaseInicial")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<int>("CantidadVentas")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CerradoEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CerradoPorId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Diferencia")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal?>("EfectivoContado")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal?>("EfectivoEsperado")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<int>("NumeroCaja")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("TotalIva")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("TotalVentas")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("VentasEfectivo")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AbiertoEl");
+
+                    b.HasIndex("CerradoPorId");
+
+                    b.HasIndex("NumeroCaja")
+                        .IsUnique()
+                        .HasDatabaseName("IX_turnos_caja_abierto_por_caja")
+                        .HasFilter("\"CerradoEl\" IS NULL");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_turnos_caja_abierto_por_usuario")
+                        .HasFilter("\"CerradoEl\" IS NULL");
+
+                    b.ToTable("turnos_caja", (string)null);
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.Usuario", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("ActualizadoEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("BloqueadoHasta")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClaveHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CreadoEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DebeCambiarClave")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("IntentosFallidos")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NombreUsuario")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Rol")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NombreUsuario")
+                        .IsUnique();
+
+                    b.ToTable("usuarios", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.Venta", b =>
                 {
                     b.Property<long>("Id")
@@ -117,12 +285,22 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<long?>("TurnoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("UsuarioId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FechaHora");
 
                     b.HasIndex("IdOperacion")
                         .IsUnique();
+
+                    b.HasIndex("TurnoId");
+
+                    b.HasIndex("UsuarioId");
 
                     b.HasIndex("NumeroCaja", "FechaHora");
 
@@ -184,6 +362,48 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasIndex("VentaId");
 
                     b.ToTable("ventas_detalle", (string)null);
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.TurnoCaja", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "CerradoPor")
+                        .WithMany()
+                        .HasForeignKey("CerradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CerradoPor");
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.Venta", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)
+                        .WithMany()
+                        .HasForeignKey("TurnoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.VentaDetalle", b =>

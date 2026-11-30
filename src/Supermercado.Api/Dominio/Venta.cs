@@ -4,7 +4,7 @@ namespace Supermercado.Api.Dominio;
 
 /// <summary>
 /// Una venta hecha en una caja. Se guarda en la tabla "ventas" y sus productos en "ventas_detalle".
-/// Más adelante se le agregan el cajero (usuario), el turno de caja y el cliente.
+/// Más adelante se le agrega el cliente.
 /// </summary>
 public class Venta
 {
@@ -17,6 +17,12 @@ public class Venta
     public DateTimeOffset FechaHora { get; set; }
 
     public int NumeroCaja { get; set; }
+
+    /// <summary>Cajero que hizo la venta. Vacío en las ventas hechas antes de que existieran los usuarios.</summary>
+    public int? UsuarioId { get; set; }
+
+    /// <summary>Turno de caja en el que se hizo. Vacío en las ventas anteriores a los turnos.</summary>
+    public long? TurnoId { get; set; }
 
     /// <summary>Suma de las bases (sin IVA).</summary>
     public decimal Subtotal { get; set; }

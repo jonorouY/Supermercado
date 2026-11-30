@@ -4,13 +4,26 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Supermercado.Contratos;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 using Supermercado.Escritorio.Servicios;
 using Supermercado.Escritorio.Ventanas;
 
 namespace Supermercado.Escritorio;
+
+/// <summary>Cómo se cerró la pantalla de venta.</summary>
+public enum ResultadoCaja
+{
+    /// <summary>Cerrar el programa.</summary>
+    Salir,
+
+    /// <summary>Volver a la ventana de ingreso (otro usuario, o después del cierre de caja).</summary>
+    CambiarUsuario,
+}
 
 /// <summary>
 /// Pantalla de venta de la caja. Todo se maneja con el teclado (y el lector de código de barras,
@@ -21,9 +34,13 @@ public partial class MainWindow : Window
     private readonly ConfiguracionCliente _configuracion;
     private readonly ClienteApi _api;
     private readonly Carrito _carrito = new();
+    private readonly UsuarioDto _usuario;
+
+    /// <summary>Turno abierto del cajero. Null si un administrador entró sin turno (no puede vender).</summary>
+    private TurnoDto? _turno;
 
     // Si el lector pasa dos códigos muy rápido, se procesan en orden, uno por uno.
-    private readonly SemaphoreSlim _turno = new(1, 1);
+    private readonly SemaphoreSlim _enOrden = new(1, 1);
 
     private bool _cobrando;
 
@@ -31,15 +48,24 @@ public partial class MainWindow : Window
     // para crearlo y, al guardarlo, lo agrega a la venta.
     private (string Codigo, decimal Cantidad)? _noEncontrado;
 
-    public MainWindow()
+    public MainWindow(ClienteApi api, ConfiguracionCliente configuracion, UsuarioDto usuario, TurnoDto? turno)
     {
         InitializeComponent();
-        _configuracion = ConfiguracionCliente.Cargar();
-        _api = new ClienteApi(_configuracion);
-        Title = $"Supermercado POS - Caja {_configuracion.NumeroCaja}";
+        _configuracion = configuracion;
+        _api = api;
+        _usuario = usuario;
+        _turno = turno;
+        Title = $"Supermercado POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
         TextoCaja.Text = $"Caja {_configuracion.NumeroCaja}";
+        TextoUsuario.Text = $"{usuario.Nombre} ({usuario.Rol})";
         TablaCarrito.ItemsSource = _carrito.Lineas;
+        MostrarTurno();
     }
+
+    /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
+    public ResultadoCaja Resultado { get; private set; } = ResultadoCaja.Salir;
+
+    private bool EsAdministrador => _usuario.Rol == Rol.Administrador;
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -47,15 +73,12 @@ public partial class MainWindow : Window
         ActualizarTotales();
         CajaCodigo.Focus();
 
+        if (_turno is null)
+            MostrarError("Entró sin turno: puede administrar productos (F8) y usuarios (F9), pero no vender. F6: abrir turno.");
+
         if (!await _api.ServidorDisponibleAsync())
         {
             TextoEstado.Text = "Sin conexión";
-            MessageBox.Show(this,
-                $"No se pudo conectar con el servidor en {_api.Servidor}\n\n" +
-                "Revise que el programa servidor esté abierto en el PC principal y que la dirección " +
-                $"en {ConfiguracionCliente.NombreArchivo} sea la correcta.",
-                "Sin conexión", MessageBoxButton.OK, MessageBoxImage.Warning);
-            CajaCodigo.Focus();
             return;
         }
 
@@ -101,9 +124,24 @@ public partial class MainWindow : Window
                 CambiarCantidad();
                 break;
 
+            case Key.F6:
+                e.Handled = true;
+                AbrirOCerrarTurno();
+                break;
+
+            case Key.F7:
+                e.Handled = true;
+                CambiarUsuario();
+                break;
+
             case Key.F8:
                 e.Handled = true;
                 await GestionarProductosAsync();
+                break;
+
+            case Key.F9:
+                e.Handled = true;
+                await GestionarUsuariosAsync();
                 break;
 
             // Supr quita el producto seleccionado (si se está escribiendo un código, borra letras normalmente).
@@ -162,7 +200,7 @@ public partial class MainWindow : Window
             }
         }
 
-        await _turno.WaitAsync();
+        await _enOrden.WaitAsync();
         try
         {
             ProductoDto? producto;
@@ -188,7 +226,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _turno.Release();
+            _enOrden.Release();
         }
     }
 
@@ -231,40 +269,135 @@ public partial class MainWindow : Window
     /// <summary>
     /// Abre la administración de productos (F8). Si el último código pasado no existía,
     /// abre directo el formulario para crearlo y luego lo agrega a la venta.
+    /// Un cajero necesita que un administrador autorice con su usuario y contraseña.
     /// </summary>
     private async Task GestionarProductosAsync()
     {
-        if (!PuedeGestionarProductos())
-        {
-            MostrarError("Su usuario no tiene permiso para administrar productos.");
-            return;
-        }
-
         var pendiente = _noEncontrado;
         _noEncontrado = null;
 
-        var ventana = new VentanaGestionProductos(_api, pendiente?.Codigo) { Owner = this };
-        ventana.ShowDialog();
-
-        if (ventana.CreadoDesdeCaja is { } creado && pendiente is { } p)
-        {
-            Agregar(creado, p.Cantidad);
+        var admin = PedirAdministrador("Administrar productos (crear, cambiar precios, desactivar).");
+        if (admin is null)
             return;
-        }
 
-        // Si se cambió algún precio, la venta en curso se actualiza de una vez.
-        if (ventana.HuboCambios && !_carrito.EstaVacio)
+        try
         {
-            await ActualizarPreciosAsync();
-            MostrarInfo("Productos actualizados. Los precios de la venta en curso están al día.");
+            var ventana = new VentanaGestionProductos(admin.Api, pendiente?.Codigo) { Owner = this };
+            ventana.ShowDialog();
+
+            if (ventana.CreadoDesdeCaja is { } creado && pendiente is { } p)
+            {
+                Agregar(creado, p.Cantidad);
+                return;
+            }
+
+            // Si se cambió algún precio, la venta en curso se actualiza de una vez.
+            if (ventana.HuboCambios && !_carrito.EstaVacio)
+            {
+                await ActualizarPreciosAsync();
+                MostrarInfo("Productos actualizados. Los precios de la venta en curso están al día.");
+            }
+        }
+        finally
+        {
+            await admin.TerminarAsync();
+        }
+    }
+
+    // ───────────────────────────── Usuarios y turno ─────────────────────────────
+
+    /// <summary>Administrar usuarios (F9). Un cajero necesita la autorización de un administrador.</summary>
+    private async Task GestionarUsuariosAsync()
+    {
+        var admin = PedirAdministrador("Administrar usuarios.");
+        if (admin is null)
+            return;
+
+        try
+        {
+            new VentanaUsuarios(admin.Api, admin.UsuarioId) { Owner = this }.ShowDialog();
+        }
+        finally
+        {
+            await admin.TerminarAsync();
         }
     }
 
     /// <summary>
-    /// Por ahora cualquiera puede administrar productos. Cuando exista el módulo de usuarios,
-    /// aquí se revisará si el usuario de la caja tiene ese permiso (por ejemplo, solo el administrador).
+    /// Si el usuario es administrador, usa su propia sesión. Si es cajero, pide que un administrador
+    /// escriba su usuario y contraseña, y usa esa sesión solo para esta tarea.
     /// </summary>
-    private static bool PuedeGestionarProductos() => true;
+    private AutorizacionAdmin? PedirAdministrador(string motivo)
+    {
+        if (EsAdministrador)
+            return new AutorizacionAdmin(_api, _usuario.Id, Temporal: false);
+
+        var temporal = new ClienteApi(_configuracion);
+        var ventana = new VentanaIngreso(temporal, _configuracion.NumeroCaja, soloAdministrador: true, motivo) { Owner = this };
+        if (ventana.ShowDialog() != true || ventana.Sesion is null)
+        {
+            temporal.Dispose();
+            return null;
+        }
+        return new AutorizacionAdmin(temporal, ventana.Sesion.Usuario.Id, Temporal: true);
+    }
+
+    /// <summary>Sesión de administrador para una tarea. Si es temporal, se cierra al terminar.</summary>
+    private sealed record AutorizacionAdmin(ClienteApi Api, int UsuarioId, bool Temporal)
+    {
+        public async Task TerminarAsync()
+        {
+            if (!Temporal)
+                return;
+            await Api.CerrarSesionAsync();
+            Api.Dispose();
+        }
+    }
+
+    /// <summary>F6: si no hay turno, lo abre; si hay, hace el cierre de caja (y luego vuelve a la ventana de ingreso).</summary>
+    private void AbrirOCerrarTurno()
+    {
+        if (_turno is null)
+        {
+            var abrir = new VentanaAbrirTurno(_api, _configuracion.NumeroCaja, _usuario) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            if (abrir.ShowDialog() == true && abrir.Turno is not null)
+            {
+                _turno = abrir.Turno;
+                MostrarTurno();
+                MostrarInfo("Turno abierto. Ya puede vender.");
+            }
+            return;
+        }
+
+        if (!_carrito.EstaVacio)
+        {
+            MostrarError("Hay una venta en curso. Cóbrela (F12) o cancélela (Esc) antes de cerrar el turno.");
+            return;
+        }
+
+        var cierre = new VentanaCierreTurno(_api, _turno) { Owner = this };
+        cierre.ShowDialog();
+        if (cierre.Cerrado is null)
+            return;
+
+        _turno = null;
+        Resultado = ResultadoCaja.CambiarUsuario;
+        Close();
+    }
+
+    /// <summary>F7: vuelve a la ventana de ingreso. El turno sigue abierto (el mismo cajero puede seguir después).</summary>
+    private void CambiarUsuario()
+    {
+        Resultado = ResultadoCaja.CambiarUsuario;
+        Close();
+        if (IsVisible)
+            Resultado = ResultadoCaja.Salir; // canceló el cierre (había una venta sin cobrar)
+    }
+
+    private void MostrarTurno() =>
+        TextoTurno.Text = _turno is null
+            ? "Sin turno (F6 para abrir)"
+            : $"Turno #{_turno.Id} desde {_turno.AbiertoEl.ToLocalTime():h:mm tt}  ·  Base {_turno.BaseInicial:C0}";
 
     // ───────────────────────────── Modificar carrito ─────────────────────────────
 
@@ -337,6 +470,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_turno is null)
+        {
+            MostrarError("No hay turno abierto: no se puede vender. Presione F6 para abrir un turno.");
+            return;
+        }
+
         var ventana = new VentanaCobro(_carrito.Total) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
@@ -355,7 +494,7 @@ public partial class MainWindow : Window
             MostrarInfo($"Venta #{venta.Id} guardada. Entregue el cambio: {venta.Cambio:C0}");
             TextoEstado.Text = "Conectado";
         }
-        catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict)
+        catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.PreciosCambiaron)
         {
             // Un precio cambió mientras se hacía la venta: se actualizan los precios y se avisa.
             TextoEstado.Text = "Conectado";
@@ -440,9 +579,4 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    protected override void OnClosed(EventArgs e)
-    {
-        _api.Dispose();
-        base.OnClosed(e);
-    }
 }

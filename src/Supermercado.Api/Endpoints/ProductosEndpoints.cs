@@ -3,6 +3,7 @@ using Npgsql;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
+using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Productos;
@@ -18,14 +19,16 @@ public static class ProductosEndpoints
     {
         var grupo = app.MapGroup(Rutas.Productos)
             .WithTags("Productos")
-            .RequiereModulo(Modulo.Productos);
+            .RequiereModulo(Modulo.Productos)
+            .RequireAuthorization();
 
+        // Consultar: cualquier usuario que haya ingresado. Crear, modificar y desactivar: solo administradores.
         grupo.MapGet("/", Listar);
         grupo.MapGet("/{id:int}", ObtenerPorId);
         grupo.MapGet("/codigo/{codigoBarras}", ObtenerPorCodigo);
-        grupo.MapPost("/", Crear);
-        grupo.MapPut("/{id:int}", Actualizar);
-        grupo.MapDelete("/{id:int}", Desactivar);
+        grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPut("/{id:int}", Actualizar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Administrador);
     }
 
     /// <summary>Lista productos. Se puede buscar por nombre o código, y paginar.</summary>

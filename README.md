@@ -3,8 +3,9 @@
 Programa de punto de venta (POS) para supermercados, hecho en C# con .NET 10, para Windows 10/11.
 
 Ya tiene el servidor, la base de datos, los productos, la **pantalla de venta de la caja** (lector de
-código de barras, carrito, IVA, cobro en efectivo con cambio) y el sistema de licencias por planes.
-El cierre de caja, el inventario, los usuarios, etc. se irán agregando encima de esto.
+código de barras, carrito, IVA, cobro en efectivo con cambio), **usuarios** (administrador y cajeros),
+**turnos de caja con cierre y cuadre**, y el sistema de licencias por planes.
+El inventario, los reportes, etc. se irán agregando encima de esto.
 
 ## ¿Cómo funciona?
 
@@ -35,7 +36,8 @@ El cierre de caja, el inventario, los usuarios, etc. se irán agregando encima d
 | `src/Supermercado.Licencias` | Verificación de licencias firmadas (qué módulos activa cada plan). |
 | `herramientas/Supermercado.GeneradorLicencias` | Herramienta **solo para usted**, para crear licencias a sus clientes. |
 | `tests/Supermercado.Licencias.Tests` | Pruebas automáticas del sistema de licencias. |
-| `tests/Supermercado.Contratos.Tests` | Pruebas automáticas de los cálculos de la venta (IVA, totales, cambio). |
+| `tests/Supermercado.Contratos.Tests` | Pruebas automáticas de los cálculos de la venta (IVA, totales, cambio), contraseñas y cuadre de caja. |
+| `tests/Supermercado.Api.Tests` | Pruebas automáticas del servidor (cómo se guardan las contraseñas). |
 
 ---
 
@@ -115,6 +117,38 @@ como un teclado que escribe el código y presiona Enter, así que no hay que con
 | **Esc** | Cancelar la venta (pide confirmación). |
 
 A la derecha se ven el total, el subtotal sin IVA y el IVA separado por tarifa (19 %, 5 %).
+
+### Primer uso, ingreso y turnos
+
+**La primera vez** que abre la caja (sin usuarios creados) sale la ventana **Crear el administrador**:
+escriba su nombre, un usuario (por ejemplo `juan`) y una contraseña de mínimo 6 caracteres. No hay
+ninguna contraseña "de fábrica". Esto solo se puede hacer desde la caja del PC principal.
+
+Después, cada vez que se abre la caja:
+
+1. **Ingresar** con usuario y contraseña. Tras 5 contraseñas equivocadas el usuario se bloquea 5 minutos.
+2. **Abrir turno**: escriba la **base** (el dinero con el que empieza la caja). Si el cajero ya tenía un
+   turno abierto en esa caja (por ejemplo, se cerró el programa), sigue en el mismo turno.
+3. Vender normalmente. Cada venta queda guardada con el cajero y el turno.
+
+| Tecla | Qué hace |
+|---|---|
+| **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que *debería haber* (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
+| **F7** | Cambiar de usuario (salir). El turno **no** se cierra: el mismo cajero puede volver a ingresar y seguir. |
+| **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
+| **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
+
+- **Roles:** *Cajero* vende y cierra su propio turno. *Administrador* además administra productos y
+  usuarios, y puede cerrar el turno de cualquier cajero.
+- Al crear un cajero, el administrador le pone una **contraseña temporal** (puede ser un PIN de 4 números);
+  el cajero la debe cambiar la primera vez que ingresa. Si la olvida, el administrador le pone otra (F9).
+- **Un turno abierto por caja y por cajero.** Si otro cajero quiere usar una caja que tiene un turno abierto,
+  primero hay que hacer el cierre de ese turno (el dueño del turno, o un administrador al ingresar).
+- El cierre se hace **"a ciegas"**: el cajero cuenta el dinero sin ver cuánto debería haber, para que el
+  conteo sea honesto. Los usuarios no se borran, se desactivan (quedan en las ventas y cierres).
+- Un administrador puede **entrar sin turno** (Esc en "Abrir turno") para administrar productos y usuarios,
+  pero no puede vender hasta abrir un turno con F6.
+- Las ventas hechas antes de esta versión quedan sin cajero ni turno; no pasa nada.
 
 ### Administrar productos (F8)
 
@@ -244,6 +278,20 @@ Las migraciones se aplican solas cuando arranca el servidor.
 |---|---|---|
 | GET | `/api/salud` | Responde si el servidor está encendido |
 | GET | `/api/licencia` | Plan y módulos activos |
+| GET | `/api/sesion/estado` | Dice si ya hay usuarios (si no, la caja pide crear el administrador) |
+| POST | `/api/sesion/administrador-inicial` | Crea el primer administrador (solo si no hay usuarios, solo desde el PC principal) |
+| POST | `/api/sesion` | Ingresar: devuelve el *token* que la caja envía en cada petición (`Authorization: Bearer ...`) |
+| DELETE | `/api/sesion` | Salir |
+| POST | `/api/sesion/cambiar-clave` | Cambiar la contraseña propia |
+| GET/POST/PUT | `/api/usuarios` | Listar, crear y modificar usuarios (solo administrador) |
+| GET | `/api/turnos/actual?numeroCaja=1` | Turno abierto de la caja y del usuario |
+| POST | `/api/turnos` | Abrir turno con la base |
+| POST | `/api/turnos/{id}/cerrar` | Cerrar turno con el efectivo contado; devuelve el cuadre |
+| GET | `/api/turnos/{id}` · `/api/turnos?fecha=2026-11-30` | Un turno · turnos de un día (solo administrador) |
+
+Todo, menos salud, licencia y el ingreso, necesita haber ingresado. Crear, modificar y desactivar
+productos necesita un administrador.
+
 | GET | `/api/productos?buscar=arroz` | Lista productos activos (busca por nombre o código) |
 | GET | `/api/productos/{id}` | Un producto |
 | GET | `/api/productos/codigo/{codigo}` | Busca por código de barras (para el lector) |
@@ -256,10 +304,10 @@ Las migraciones se aplican solas cuando arranca el servidor.
 
 ## Pendiente / próximos pasos
 
-- Apertura y cierre de caja (arqueo), otros medios de pago (tarjeta, transferencia), anular ventas.
-- Imprimir el tiquete de la venta.
-- Formulario para crear y editar productos desde la caja.
-- Usuarios y contraseñas (cajeros, administrador) y seguridad en la API.
+- Otros medios de pago (tarjeta, transferencia), anular ventas, retiros y gastos pagados desde la caja
+  (se restarán en el cuadre).
+- Imprimir el tiquete de la venta y el cierre de caja.
+- Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
 - Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo
   `FacturacionElectronica` en las licencias y cada producto guarda su `PorcentajeIva`.

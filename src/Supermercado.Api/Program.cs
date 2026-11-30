@@ -3,6 +3,7 @@ using Scalar.AspNetCore;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Endpoints;
 using Supermercado.Api.Licenciamiento;
+using Supermercado.Api.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,7 @@ var cadenaConexion = builder.Configuration.GetConnectionString("Pos")
 builder.Services.AddDbContextPool<PosDbContext>(opciones => opciones.UseNpgsql(cadenaConexion));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ServicioLicencia>();
+builder.Services.AddSeguridad(); // usuarios: quién ingresó y qué puede hacer
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -41,6 +43,9 @@ using (var scope = app.Services.CreateScope())
 _ = app.Services.GetRequiredService<ServicioLicencia>().Actual;
 
 app.UseExceptionHandler();
+app.UseStatusCodePages(); // 401/403 sin texto llegan con una explicación
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -55,6 +60,9 @@ app.MapGet("/", () => Results.Redirect(app.Environment.IsDevelopment() ? "/scala
 app.MapSistema();
 app.MapProductos();
 app.MapVentas();
+app.MapSesion();
+app.MapUsuarios();
+app.MapTurnos();
 
 app.Run();
 
