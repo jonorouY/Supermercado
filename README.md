@@ -85,7 +85,7 @@ La primera vez tarda un poco porque descarga paquetes. Cuando vea
 `Now listening on: http://0.0.0.0:5080` el servidor está listo. **Deje esa terminal abierta.**
 
 Se abrirá el navegador en <http://localhost:5080/scalar>: es una página para probar la API.
-Ahí puede crear productos de prueba (sección *Productos → POST*). También puede usar el archivo
+Ya no hace falta para crear productos (se hace desde la caja con **F8**), pero sirve para revisar la API. También puede usar el archivo
 `src/Supermercado.Api/Supermercado.Api.http` con la extensión *REST Client* de VS Code.
 
 Para detener el servidor: `Ctrl + C` en esa terminal.
@@ -111,9 +111,32 @@ como un teclado que escribe el código y presiona Enter, así que no hay que con
 | **F4** | Cambiar la cantidad del producto escogido. |
 | **Supr** | Quitar el producto escogido. |
 | **F12** | Cobrar: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y Enter. Muestra el cambio. |
+| **F8** | Administrar productos: crear, modificar, desactivar (ver abajo). |
 | **Esc** | Cancelar la venta (pide confirmación). |
 
 A la derecha se ven el total, el subtotal sin IVA y el IVA separado por tarifa (19 %, 5 %).
+
+### Administrar productos (F8)
+
+Desde la pantalla de venta presione **F8**. La venta en curso no se pierde: al cerrar la ventana vuelve
+tal como estaba (y si cambió algún precio, la venta se actualiza sola).
+
+| Tecla | Qué hace |
+|---|---|
+| Escribir + **Enter** | Buscar por nombre o código. |
+| **↑ ↓** y **Enter** | Escoger un producto y modificarlo (precio, costo, IVA, inventario...). |
+| **F2** | Crear un producto nuevo. En el campo del código puede pasar el lector. |
+| **Supr** | Desactivar el producto (o volver a activarlo si ya estaba desactivado). |
+| **F5** | Mostrar u ocultar los productos desactivados (salen en gris). |
+| **Esc** | Volver a la caja. |
+
+- **Producto que no existe:** si pasa por el lector un código que no está creado, la caja avisa. Presione
+  **F8** y se abre el formulario con ese código ya escrito; al guardarlo se agrega solo a la venta.
+- Los productos **no se borran**, se desactivan: así no se pierde el historial de ventas.
+- Si escribe un código que ya tiene otro producto, el programa avisa y no lo deja guardar.
+- Precios: `2800`, `2.800` o `$ 2.800` sirven igual. Para centavos use coma: `2800,50`.
+  Inventario: use coma para productos por peso, por ejemplo `12,5` (kg).
+- Si el costo es mayor que el precio, o el precio es $ 0, el programa pregunta antes de guardar.
 
 **Cómo funciona una venta por dentro:**
 - Los precios de los productos **ya incluyen el IVA**; el programa "saca" el IVA de cada línea.

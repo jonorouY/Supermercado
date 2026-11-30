@@ -44,13 +44,21 @@ public sealed class ClienteApi : IDisposable
     public Task<EstadoLicenciaDto?> ObtenerLicenciaAsync(CancellationToken ct = default) =>
         _http.GetFromJsonAsync<EstadoLicenciaDto>(Relativa(Rutas.Licencia), ct);
 
-    public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, CancellationToken ct = default)
-    {
-        var url = Relativa(Rutas.Productos);
-        if (!string.IsNullOrWhiteSpace(buscar))
-            url += "?buscar=" + Uri.EscapeDataString(buscar.Trim());
+    /// <summary>Máximo de productos que trae una búsqueda. Para ver otros, se escribe parte del nombre o código.</summary>
+    public const int MaximoProductosPorBusqueda = 200;
 
-        return await _http.GetFromJsonAsync<List<ProductoDto>>(url, ct) ?? [];
+    public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, bool incluirInactivos = false,
+        CancellationToken ct = default)
+    {
+        var url = Relativa(Rutas.Productos) + $"?tamano={MaximoProductosPorBusqueda}";
+        if (incluirInactivos)
+            url += "&incluirInactivos=true";
+        if (!string.IsNullOrWhiteSpace(buscar))
+            url += "&buscar=" + Uri.EscapeDataString(buscar.Trim());
+
+        using var respuesta = await _http.GetAsync(url, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<ProductoDto>>(ct) ?? [];
     }
 
     /// <summary>Busca un producto por código de barras. Devuelve null si no existe.</summary>
@@ -73,6 +81,31 @@ public sealed class ClienteApi : IDisposable
         return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct);
     }
 
+    /// <summary>Crea un producto. Si el servidor lo rechaza (código repetido...) lanza <see cref="ErrorApiException"/>.</summary>
+    public async Task<ProductoDto> CrearProductoAsync(GuardarProductoDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.Productos), datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el producto.");
+    }
+
+    /// <summary>Modifica un producto (también sirve para volver a activarlo).</summary>
+    public async Task<ProductoDto> ActualizarProductoAsync(int id, GuardarProductoDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PutAsJsonAsync($"{Relativa(Rutas.Productos)}/{id}", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el producto.");
+    }
+
+    /// <summary>Desactiva un producto: deja de venderse, pero no se borra (se conserva el historial).</summary>
+    public async Task DesactivarProductoAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Productos)}/{id}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+    }
+
     /// <summary>
     /// Envía la venta al servidor. Si el servidor la rechaza (precio cambió, falta dinero...)
     /// lanza <see cref="ErrorApiException"/> con el mensaje para mostrar al cajero.
@@ -92,6 +125,7 @@ public sealed class ClienteApi : IDisposable
             return;
 
         string mensaje;
+        var erroresPorCampo = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync(ct));
@@ -100,7 +134,11 @@ public sealed class ClienteApi : IDisposable
             if (raiz.TryGetProperty("errors", out var errores) && errores.ValueKind == JsonValueKind.Object)
             {
                 foreach (var campo in errores.EnumerateObject())
-                    partes.AddRange(campo.Value.EnumerateArray().Select(e => e.GetString() ?? ""));
+                {
+                    var textos = campo.Value.EnumerateArray().Select(e => e.GetString() ?? "").ToArray();
+                    erroresPorCampo[campo.Name] = textos;
+                    partes.AddRange(textos);
+                }
             }
             else
             {
@@ -109,15 +147,17 @@ public sealed class ClienteApi : IDisposable
             }
             mensaje = string.Join("\n", partes.Where(p => p.Length > 0));
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             mensaje = "";
         }
 
         if (mensaje.Length == 0)
-            mensaje = $"El servidor respondió con error {(int)respuesta.StatusCode} ({respuesta.ReasonPhrase}).";
+            mensaje = respuesta.StatusCode == HttpStatusCode.NotFound
+                ? "No se encontró en el servidor (quizás otra caja lo cambió). Actualice la lista."
+                : $"El servidor respondió con error {(int)respuesta.StatusCode} ({respuesta.ReasonPhrase}).";
 
-        throw new ErrorApiException(respuesta.StatusCode, mensaje);
+        throw new ErrorApiException(respuesta.StatusCode, mensaje, erroresPorCampo);
     }
 
     // Las rutas empiezan con "/"; se la quitamos para que respeten la dirección base.
@@ -127,7 +167,11 @@ public sealed class ClienteApi : IDisposable
 }
 
 /// <summary>El servidor respondió, pero rechazó lo que se le pidió. El mensaje se puede mostrar al cajero.</summary>
-public sealed class ErrorApiException(HttpStatusCode estado, string mensaje) : Exception(mensaje)
+public sealed class ErrorApiException(HttpStatusCode estado, string mensaje,
+    IReadOnlyDictionary<string, string[]>? errores = null) : Exception(mensaje)
 {
     public HttpStatusCode Estado { get; } = estado;
+
+    /// <summary>Errores por campo (por ejemplo "CodigoBarras" → "Ya existe un producto con ese código").</summary>
+    public IReadOnlyDictionary<string, string[]> Errores { get; } = errores ?? new Dictionary<string, string[]>();
 }

@@ -10,6 +10,12 @@ public sealed record GuardarProductoDto(
     decimal Stock,
     bool Activo = true)
 {
+    /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
+    public const decimal MaximoPrecio = 100_000_000m;
+
+    /// <summary>Inventario más alto (o más negativo) que se acepta.</summary>
+    public const decimal MaximoStock = 9_999_999m;
+
     /// <summary>Revisa los datos y devuelve los errores encontrados (vacío si todo está bien).</summary>
     public Dictionary<string, string[]> Validar()
     {
@@ -27,9 +33,18 @@ public sealed record GuardarProductoDto(
 
         if (PrecioVenta < 0)
             errores[nameof(PrecioVenta)] = ["El precio de venta no puede ser negativo."];
+        else if (PrecioVenta > MaximoPrecio)
+            errores[nameof(PrecioVenta)] = [$"El precio de venta no puede pasar de {MaximoPrecio:N0}."];
 
         if (Costo < 0)
             errores[nameof(Costo)] = ["El costo no puede ser negativo."];
+        else if (Costo > MaximoPrecio)
+            errores[nameof(Costo)] = [$"El costo no puede pasar de {MaximoPrecio:N0}."];
+
+        if (Math.Abs(Stock) > MaximoStock)
+            errores[nameof(Stock)] = [$"El inventario no puede pasar de {MaximoStock:N0}."];
+        else if (decimal.Round(Stock, 3) != Stock)
+            errores[nameof(Stock)] = ["El inventario puede tener máximo 3 decimales."];
 
         if (PorcentajeIva is < 0 or > 100)
             errores[nameof(PorcentajeIva)] = ["El IVA debe estar entre 0 y 100."];

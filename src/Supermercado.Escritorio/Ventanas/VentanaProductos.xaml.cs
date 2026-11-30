@@ -43,9 +43,9 @@ public partial class VentanaProductos : Window
                 TablaProductos.SelectedIndex = 0;
             TextoEstado.Text = productos.Count == 0 ? "No se encontraron productos." : $"{productos.Count} productos";
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            TextoEstado.Text = "Error de conexión: " + ex.Message;
+            TextoEstado.Text = "No se pudo buscar: " + ex.Message;
         }
     }
 

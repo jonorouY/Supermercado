@@ -27,6 +27,10 @@ public partial class MainWindow : Window
 
     private bool _cobrando;
 
+    // Último código que se pasó por el lector y no existía, con su cantidad: F8 abre el formulario
+    // para crearlo y, al guardarlo, lo agrega a la venta.
+    private (string Codigo, decimal Cantidad)? _noEncontrado;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -97,6 +101,11 @@ public partial class MainWindow : Window
                 CambiarCantidad();
                 break;
 
+            case Key.F8:
+                e.Handled = true;
+                await GestionarProductosAsync();
+                break;
+
             // Supr quita el producto seleccionado (si se está escribiendo un código, borra letras normalmente).
             case Key.Delete when CajaCodigo.Text.Length == 0:
                 e.Handled = true;
@@ -133,6 +142,7 @@ public partial class MainWindow : Window
         texto = texto.Trim();
         if (texto.Length == 0)
             return;
+        _noEncontrado = null;
 
         var cantidad = 1m;
         var codigo = texto;
@@ -168,7 +178,9 @@ public partial class MainWindow : Window
 
             if (producto is null)
             {
-                MostrarError($"No existe ningún producto con el código '{codigo}'. Use F3 para buscarlo por nombre.");
+                _noEncontrado = (codigo, cantidad);
+                MostrarError($"No existe ningún producto con el código '{codigo}'. " +
+                             "F8: crearlo ahora   ·   F3: buscarlo por nombre.");
                 return;
             }
 
@@ -213,6 +225,46 @@ public partial class MainWindow : Window
             Agregar(actual, 1);
         }
     }
+
+    // ───────────────────────────── Productos ─────────────────────────────
+
+    /// <summary>
+    /// Abre la administración de productos (F8). Si el último código pasado no existía,
+    /// abre directo el formulario para crearlo y luego lo agrega a la venta.
+    /// </summary>
+    private async Task GestionarProductosAsync()
+    {
+        if (!PuedeGestionarProductos())
+        {
+            MostrarError("Su usuario no tiene permiso para administrar productos.");
+            return;
+        }
+
+        var pendiente = _noEncontrado;
+        _noEncontrado = null;
+
+        var ventana = new VentanaGestionProductos(_api, pendiente?.Codigo) { Owner = this };
+        ventana.ShowDialog();
+
+        if (ventana.CreadoDesdeCaja is { } creado && pendiente is { } p)
+        {
+            Agregar(creado, p.Cantidad);
+            return;
+        }
+
+        // Si se cambió algún precio, la venta en curso se actualiza de una vez.
+        if (ventana.HuboCambios && !_carrito.EstaVacio)
+        {
+            await ActualizarPreciosAsync();
+            MostrarInfo("Productos actualizados. Los precios de la venta en curso están al día.");
+        }
+    }
+
+    /// <summary>
+    /// Por ahora cualquiera puede administrar productos. Cuando exista el módulo de usuarios,
+    /// aquí se revisará si el usuario de la caja tiene ese permiso (por ejemplo, solo el administrador).
+    /// </summary>
+    private static bool PuedeGestionarProductos() => true;
 
     // ───────────────────────────── Modificar carrito ─────────────────────────────
 
