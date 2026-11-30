@@ -7,6 +7,8 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <!-- Permite compilar el cliente WPF desde Linux/CI. En Windows no cambia nada. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Si en el PC solo está instalado .NET 11 (o más nuevo), el programa corre igual en esa versión. -->
+    <RollForward>Major</RollForward>
     <Company>Supermercado POS</Company>
     <Product>Supermercado POS</Product>
   </PropertyGroup>
