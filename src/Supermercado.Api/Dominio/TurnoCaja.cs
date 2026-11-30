@@ -1,0 +1,49 @@
+namespace Supermercado.Api.Dominio;
+
+/// <summary>
+/// Turno de caja: un cajero abre la caja con una base de dinero, vende, y al final cuenta el dinero
+/// y cierra. Se guarda en la tabla "turnos_caja". En cada caja puede haber solo un turno abierto,
+/// y cada usuario puede tener solo un turno abierto.
+/// </summary>
+public class TurnoCaja
+{
+    public long Id { get; set; }
+
+    public int NumeroCaja { get; set; }
+
+    /// <summary>Cajero dueño del turno.</summary>
+    public int UsuarioId { get; set; }
+
+    public Usuario? Usuario { get; set; }
+
+    public DateTimeOffset AbiertoEl { get; set; }
+
+    /// <summary>Dinero con el que empezó la caja (para dar cambio).</summary>
+    public decimal BaseInicial { get; set; }
+
+    // ── Lo siguiente se llena al cerrar ──
+
+    public DateTimeOffset? CerradoEl { get; set; }
+
+    /// <summary>Quién cerró (el mismo cajero, o un administrador).</summary>
+    public int? CerradoPorId { get; set; }
+
+    public Usuario? CerradoPor { get; set; }
+
+    public int CantidadVentas { get; set; }
+
+    public decimal TotalVentas { get; set; }
+
+    public decimal TotalIva { get; set; }
+
+    public decimal VentasEfectivo { get; set; }
+
+    public decimal? EfectivoEsperado { get; set; }
+
+    public decimal? EfectivoContado { get; set; }
+
+    /// <summary>Contado − esperado. Positivo: sobró. Negativo: faltó.</summary>
+    public decimal? Diferencia { get; set; }
+
+    public string? Observaciones { get; set; }
+}

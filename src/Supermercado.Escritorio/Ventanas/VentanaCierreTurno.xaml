@@ -1,0 +1,49 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaCierreTurno"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cierre de caja"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontSize="17"
+        Loaded="Window_Loaded">
+    <StackPanel Margin="24" Width="480">
+        <TextBlock x:Name="TextoTitulo" Text="Cierre de caja" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock x:Name="TextoDetalle" Foreground="#FF555555" FontSize="15" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+        <!-- Paso 1: contar el dinero (sin ver cuánto debería haber) -->
+        <StackPanel x:Name="PanelConteo">
+            <TextBlock TextWrapping="Wrap" Margin="0,16,0,4"
+                       Text="Cuente todo el dinero en efectivo que hay en la caja (incluida la base) y escriba el total:" />
+            <TextBox x:Name="CajaContado" FontSize="30" Padding="4" HorizontalContentAlignment="Right" />
+            <TextBlock Text="Observaciones (opcional):" Margin="0,12,0,4" />
+            <TextBox x:Name="CajaObservaciones" Padding="4" MaxLength="500" TextWrapping="Wrap" Height="56"
+                     VerticalScrollBarVisibility="Auto" />
+            <TextBlock x:Name="TextoError" Foreground="Firebrick" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="BotonCerrar" Content="Cerrar turno (Enter)" IsDefault="True" Padding="16,6" Click="Cerrar_Click" />
+                <Button Content="Volver (Esc)" IsCancel="True" Padding="16,6" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Paso 2: resumen y cuadre -->
+        <StackPanel x:Name="PanelResumen" Visibility="Collapsed" Margin="0,12,0,0">
+            <Grid x:Name="TablaResumen">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+            </Grid>
+
+            <Border x:Name="CuadroDiferencia" Margin="0,16,0,0" Padding="12" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock x:Name="TextoResultado" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock x:Name="TextoDiferencia" FontSize="40" FontWeight="Bold" HorizontalAlignment="Right" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="BotonTerminar" Content="Terminar (Enter)" Padding="16,6" Click="Terminar_Click" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

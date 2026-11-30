@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
+using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Ventas;
@@ -22,7 +24,8 @@ public static class VentasEndpoints
     {
         var grupo = app.MapGroup(Rutas.Ventas)
             .WithTags("Ventas")
-            .RequiereModulo(Modulo.Ventas);
+            .RequiereModulo(Modulo.Ventas)
+            .RequireAuthorization();
 
         grupo.MapPost("/", Registrar);
         grupo.MapGet("/{id:long}", ObtenerPorId);
@@ -31,8 +34,10 @@ public static class VentasEndpoints
 
     /// <summary>
     /// Guarda una venta y descuenta el inventario, todo junto: o se guarda todo, o no se guarda nada.
+    /// La venta queda a nombre del cajero que ingresó y dentro de su turno abierto.
     /// </summary>
-    private static async Task<IResult> Registrar(RegistrarVentaDto datos, PosDbContext db, TimeProvider reloj, CancellationToken ct)
+    private static async Task<IResult> Registrar(RegistrarVentaDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
     {
         var errores = datos.Validar();
         if (errores.Count > 0)
@@ -42,6 +47,14 @@ public static class VentasEndpoints
         var yaGuardada = await BuscarPorOperacionAsync(db, datos.IdOperacion, ct);
         if (yaGuardada is not null)
             return Results.Ok(ADto(yaGuardada));
+
+        // La venta debe entrar en un turno abierto del cajero, en esta caja.
+        var usuarioId = yo.UsuarioId();
+        var turnoAbierto = await db.Turnos.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.UsuarioId == usuarioId && t.CerradoEl == null, ct);
+        var sinTurno = RevisarTurno(turnoAbierto, datos.NumeroCaja);
+        if (sinTurno is not null)
+            return sinTurno;
 
         // Los precios se leen de la base de datos; nunca se confía en los que manda la caja.
         var ids = datos.Lineas.Select(l => l.ProductoId).Distinct().ToList();
@@ -66,6 +79,8 @@ public static class VentasEndpoints
             IdOperacion = datos.IdOperacion,
             FechaHora = ahora,
             NumeroCaja = datos.NumeroCaja,
+            UsuarioId = usuarioId,
+            TurnoId = turnoAbierto!.Id,
             MetodoPago = datos.MetodoPago,
             Recibido = datos.Recibido,
         };
@@ -95,7 +110,7 @@ public static class VentasEndpoints
         if (venta.Total != datos.TotalEsperado)
         {
             return Results.Problem(
-                title: "Los precios cambiaron",
+                title: Problemas.PreciosCambiaron,
                 detail: string.Create(Colombia, $"El total de la venta ahora es ${venta.Total:N0} y la caja mostraba ${datos.TotalEsperado:N0}. ") +
                         "Algún precio se modificó mientras se hacía la venta. Revise el total antes de cobrar.",
                 statusCode: StatusCodes.Status409Conflict);
@@ -113,6 +128,18 @@ public static class VentasEndpoints
         await using var transaccion = await db.Database.BeginTransactionAsync(ct);
         try
         {
+            // "FOR SHARE" frena un cierre de caja que llegue justo ahora hasta que esta venta termine
+            // de guardarse; y si el turno se cerró hace un instante, la venta no entra en él.
+            var turnoBloqueado = (await db.Turnos
+                .FromSql($"SELECT * FROM turnos_caja WHERE \"Id\" = {turnoAbierto.Id} AND \"CerradoEl\" IS NULL FOR SHARE")
+                .AsNoTracking()
+                .ToListAsync(ct)).FirstOrDefault();
+            if (turnoBloqueado is null)
+            {
+                await transaccion.RollbackAsync(CancellationToken.None);
+                return RevisarTurno(null, datos.NumeroCaja)!;
+            }
+
             db.Ventas.Add(venta);
             await db.SaveChangesAsync(ct);
 
@@ -185,7 +212,23 @@ public static class VentasEndpoints
         return Results.Ok(ventas);
     }
 
-    private static DateTimeOffset InicioDelDiaUtc(DateOnly dia, TimeZoneInfo zona)
+    /// <summary>Error para mostrar en la caja si el cajero no tiene un turno abierto en esa caja (null si todo bien).</summary>
+    private static IResult? RevisarTurno(TurnoCaja? turno, int numeroCaja)
+    {
+        if (turno is null)
+            return Results.Problem(title: Problemas.SinTurno,
+                detail: "Su turno de caja no está abierto (quizás se cerró). Ingrese de nuevo y abra un turno para poder vender.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        if (turno.NumeroCaja != numeroCaja)
+            return Results.Problem(title: "Turno en otra caja",
+                detail: $"Su turno abierto es de la caja {turno.NumeroCaja}, no de la caja {numeroCaja}.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        return null;
+    }
+
+    public static DateTimeOffset InicioDelDiaUtc(DateOnly dia, TimeZoneInfo zona)
     {
         var local = dia.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zona), TimeSpan.Zero);

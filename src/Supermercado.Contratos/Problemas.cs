@@ -1,0 +1,11 @@
+namespace Supermercado.Contratos;
+
+/// <summary>
+/// Títulos de algunos errores del servidor que la caja necesita reconocer para reaccionar distinto
+/// (por ejemplo, actualizar los precios si cambiaron).
+/// </summary>
+public static class Problemas
+{
+    public const string PreciosCambiaron = "Los precios cambiaron";
+    public const string SinTurno = "No hay turno abierto";
+}

@@ -8,6 +8,9 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
 {
     public DbSet<Producto> Productos => Set<Producto>();
     public DbSet<Venta> Ventas => Set<Venta>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Sesion> Sesiones => Set<Sesion>();
+    public DbSet<TurnoCaja> Turnos => Set<TurnoCaja>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +45,10 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             venta.HasIndex(v => v.FechaHora);
             venta.HasIndex(v => new { v.NumeroCaja, v.FechaHora });
 
+            // Cajero y turno de la venta. No se pueden borrar si tienen ventas.
+            venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            venta.HasOne<TurnoCaja>().WithMany().HasForeignKey(v => v.TurnoId).OnDelete(DeleteBehavior.Restrict);
+
             venta.HasMany(v => v.Detalles)
                 .WithOne()
                 .HasForeignKey(d => d.VentaId)
@@ -65,6 +72,47 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(d => d.ProductoId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Usuario>(usuario =>
+        {
+            usuario.ToTable("usuarios");
+            usuario.Property(u => u.Nombre).HasMaxLength(100).IsRequired();
+            usuario.Property(u => u.NombreUsuario).HasMaxLength(30).IsRequired();
+            usuario.Property(u => u.ClaveHash).HasMaxLength(200).IsRequired();
+            usuario.Property(u => u.Rol).HasConversion<string>().HasMaxLength(30);
+            usuario.HasIndex(u => u.NombreUsuario).IsUnique();
+        });
+
+        modelBuilder.Entity<Sesion>(sesion =>
+        {
+            sesion.ToTable("sesiones");
+            sesion.Property(s => s.TokenHash).HasMaxLength(64).IsRequired();
+            sesion.HasIndex(s => s.TokenHash).IsUnique();
+            sesion.HasIndex(s => s.ExpiraEl);
+            sesion.HasOne(s => s.Usuario).WithMany().HasForeignKey(s => s.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TurnoCaja>(turno =>
+        {
+            turno.ToTable("turnos_caja");
+            turno.Property(t => t.BaseInicial).HasPrecision(14, 2);
+            turno.Property(t => t.TotalVentas).HasPrecision(14, 2);
+            turno.Property(t => t.TotalIva).HasPrecision(14, 2);
+            turno.Property(t => t.VentasEfectivo).HasPrecision(14, 2);
+            turno.Property(t => t.EfectivoEsperado).HasPrecision(14, 2);
+            turno.Property(t => t.EfectivoContado).HasPrecision(14, 2);
+            turno.Property(t => t.Diferencia).HasPrecision(14, 2);
+            turno.Property(t => t.Observaciones).HasMaxLength(500);
+
+            turno.HasOne(t => t.Usuario).WithMany().HasForeignKey(t => t.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            turno.HasOne(t => t.CerradoPor).WithMany().HasForeignKey(t => t.CerradoPorId).OnDelete(DeleteBehavior.Restrict);
+
+            // Solo un turno abierto por caja, y solo un turno abierto por usuario
+            // (la base de datos lo garantiza aunque dos cajas abran al mismo tiempo).
+            turno.HasIndex(t => t.NumeroCaja).IsUnique().HasFilter("\"CerradoEl\" IS NULL").HasDatabaseName("IX_turnos_caja_abierto_por_caja");
+            turno.HasIndex(t => t.UsuarioId).IsUnique().HasFilter("\"CerradoEl\" IS NULL").HasDatabaseName("IX_turnos_caja_abierto_por_usuario");
+            turno.HasIndex(t => t.AbiertoEl);
         });
     }
 }

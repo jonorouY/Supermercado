@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Escritorio.Servicios;
@@ -27,6 +30,108 @@ public sealed class ClienteApi : IDisposable
     }
 
     public Uri Servidor => _http.BaseAddress!;
+
+    /// <summary>
+    /// Código de la sesión del usuario que ingresó. Se envía en cada petición para que el servidor
+    /// sepa quién es y qué puede hacer.
+    /// </summary>
+    public bool TieneSesion => _http.DefaultRequestHeaders.Authorization is not null;
+
+    private void PonerToken(string? token) =>
+        _http.DefaultRequestHeaders.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
+
+    // ───────────────────────────── Sesión ─────────────────────────────
+
+    /// <summary>¿Ya hay usuarios, o hay que crear el primer administrador?</summary>
+    public async Task<EstadoSesionDto> EstadoSesionAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<EstadoSesionDto>(Relativa(Rutas.Sesion) + "/estado", ct)
+        ?? throw new ErrorApiException(HttpStatusCode.OK, "El servidor no respondió el estado.");
+
+    public Task<SesionDto> CrearAdministradorInicialAsync(CrearAdministradorInicialDto datos, CancellationToken ct = default) =>
+        EnviarSesionAsync(Relativa(Rutas.Sesion) + "/administrador-inicial", datos, ct);
+
+    /// <summary>Ingresa con usuario y contraseña. Si sale bien, las siguientes peticiones van a nombre de ese usuario.</summary>
+    public Task<SesionDto> IniciarSesionAsync(IniciarSesionDto datos, CancellationToken ct = default) =>
+        EnviarSesionAsync(Relativa(Rutas.Sesion), datos, ct);
+
+    private async Task<SesionDto> EnviarSesionAsync<T>(string url, T datos, CancellationToken ct)
+    {
+        PonerToken(null);
+        using var respuesta = await _http.PostAsJsonAsync(url, datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la sesión.");
+        PonerToken(sesion.Token);
+        return sesion;
+    }
+
+    /// <summary>Sale de la sesión. Si falla la red no importa: la sesión vence sola.</summary>
+    public async Task CerrarSesionAsync()
+    {
+        if (!TieneSesion)
+            return;
+        try
+        {
+            using var respuesta = await _http.DeleteAsync(Relativa(Rutas.Sesion));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+        }
+        PonerToken(null);
+    }
+
+    public async Task<UsuarioDto> CambiarClaveAsync(CambiarClaveDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.Sesion) + "/cambiar-clave", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<UsuarioDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
+    }
+
+    // ───────────────────────────── Usuarios (administrador) ─────────────────────────────
+
+    public async Task<IReadOnlyList<UsuarioDto>> ListarUsuariosAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Usuarios), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<UsuarioDto>>(ct) ?? [];
+    }
+
+    public async Task<UsuarioDto> GuardarUsuarioAsync(int? id, GuardarUsuarioDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = id is null
+            ? await _http.PostAsJsonAsync(Relativa(Rutas.Usuarios), datos, ct)
+            : await _http.PutAsJsonAsync($"{Relativa(Rutas.Usuarios)}/{id}", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<UsuarioDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
+    }
+
+    // ───────────────────────────── Turnos de caja ─────────────────────────────
+
+    public async Task<TurnoActualDto> TurnoActualAsync(int numeroCaja, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Turnos)}/actual?numeroCaja={numeroCaja}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<TurnoActualDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el turno.");
+    }
+
+    public async Task<TurnoDto> AbrirTurnoAsync(AbrirTurnoDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.Turnos), datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el turno.");
+    }
+
+    public async Task<TurnoDto> CerrarTurnoAsync(long id, CerrarTurnoDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Turnos)}/{id}/cerrar", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cierre.");
+    }
 
     public async Task<bool> ServidorDisponibleAsync(CancellationToken ct = default)
     {
@@ -125,6 +230,7 @@ public sealed class ClienteApi : IDisposable
             return;
 
         string mensaje;
+        string? tituloProblema = null;
         var erroresPorCampo = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -142,8 +248,14 @@ public sealed class ClienteApi : IDisposable
             }
             else
             {
-                if (raiz.TryGetProperty("title", out var titulo)) partes.Add(titulo.GetString() ?? "");
-                if (raiz.TryGetProperty("detail", out var detalle)) partes.Add(detalle.GetString() ?? "");
+                var tieneDetalle = raiz.TryGetProperty("detail", out var detalle);
+                if (raiz.TryGetProperty("title", out var titulo))
+                {
+                    tituloProblema = titulo.GetString();
+                    // Los títulos genéricos en inglés ("Unauthorized", "Forbidden") no se muestran.
+                    if (tieneDetalle) partes.Add(tituloProblema ?? "");
+                }
+                if (tieneDetalle) partes.Add(detalle.GetString() ?? "");
             }
             mensaje = string.Join("\n", partes.Where(p => p.Length > 0));
         }
@@ -153,11 +265,15 @@ public sealed class ClienteApi : IDisposable
         }
 
         if (mensaje.Length == 0)
-            mensaje = respuesta.StatusCode == HttpStatusCode.NotFound
-                ? "No se encontró en el servidor (quizás otra caja lo cambió). Actualice la lista."
-                : $"El servidor respondió con error {(int)respuesta.StatusCode} ({respuesta.ReasonPhrase}).";
+            mensaje = respuesta.StatusCode switch
+            {
+                HttpStatusCode.NotFound => "No se encontró en el servidor (quizás otra caja lo cambió). Actualice la lista.",
+                HttpStatusCode.Unauthorized => "Su sesión se cerró o venció. Presione F7 para ingresar de nuevo.",
+                HttpStatusCode.Forbidden => "Su usuario no tiene permiso para hacer esto.",
+                _ => $"El servidor respondió con error {(int)respuesta.StatusCode} ({respuesta.ReasonPhrase}).",
+            };
 
-        throw new ErrorApiException(respuesta.StatusCode, mensaje, erroresPorCampo);
+        throw new ErrorApiException(respuesta.StatusCode, mensaje, erroresPorCampo, tituloProblema);
     }
 
     // Las rutas empiezan con "/"; se la quitamos para que respeten la dirección base.
@@ -168,9 +284,12 @@ public sealed class ClienteApi : IDisposable
 
 /// <summary>El servidor respondió, pero rechazó lo que se le pidió. El mensaje se puede mostrar al cajero.</summary>
 public sealed class ErrorApiException(HttpStatusCode estado, string mensaje,
-    IReadOnlyDictionary<string, string[]>? errores = null) : Exception(mensaje)
+    IReadOnlyDictionary<string, string[]>? errores = null, string? titulo = null) : Exception(mensaje)
 {
     public HttpStatusCode Estado { get; } = estado;
+
+    /// <summary>Título del error que puso el servidor (ver <see cref="Contratos.Problemas"/>).</summary>
+    public string? Titulo { get; } = titulo;
 
     /// <summary>Errores por campo (por ejemplo "CodigoBarras" → "Ya existe un producto con ese código").</summary>
     public IReadOnlyDictionary<string, string[]> Errores { get; } = errores ?? new Dictionary<string, string[]>();

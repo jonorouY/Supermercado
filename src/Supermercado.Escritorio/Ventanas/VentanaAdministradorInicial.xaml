@@ -1,0 +1,35 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaAdministradorInicial"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Supermercado POS - Primer uso"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        FontSize="17"
+        Loaded="Window_Loaded">
+    <StackPanel Margin="24" Width="460">
+        <TextBlock Text="Crear el administrador" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock TextWrapping="Wrap" Foreground="#FF555555" FontSize="15" Margin="0,6,0,0"
+                   Text="Es la primera vez que se usa el programa. Cree el usuario del dueño o encargado: podrá administrar productos, crear los usuarios de los cajeros y cerrar cualquier caja. Anote la contraseña en un lugar seguro." />
+
+        <TextBlock Text="Nombre de la persona:" Margin="0,16,0,4" />
+        <TextBox x:Name="CajaNombre" Padding="4" MaxLength="100" />
+        <TextBlock x:Name="ErrorNombre" Foreground="Firebrick" FontSize="14" TextWrapping="Wrap" />
+
+        <TextBlock Text="Usuario (para ingresar, sin espacios):" Margin="0,10,0,4" />
+        <TextBox x:Name="CajaUsuario" Padding="4" MaxLength="30" />
+        <TextBlock x:Name="ErrorUsuario" Foreground="Firebrick" FontSize="14" TextWrapping="Wrap" />
+
+        <TextBlock Text="Contraseña (mínimo 6 caracteres):" Margin="0,10,0,4" />
+        <PasswordBox x:Name="CajaClave" Padding="4" MaxLength="100" />
+        <TextBlock Text="Repita la contraseña:" Margin="0,10,0,4" />
+        <PasswordBox x:Name="CajaConfirmar" Padding="4" MaxLength="100" />
+        <TextBlock x:Name="ErrorClave" Foreground="Firebrick" FontSize="14" TextWrapping="Wrap" />
+
+        <TextBlock x:Name="ErrorGeneral" Foreground="Firebrick" FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="BotonCrear" Content="Crear (Enter)" IsDefault="True" Padding="16,6" Click="Crear_Click" />
+            <Button Content="Salir (Esc)" IsCancel="True" Padding="16,6" Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>

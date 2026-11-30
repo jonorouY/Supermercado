@@ -1,11 +1,25 @@
 using System.Globalization;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Markup;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Usuarios;
+using Supermercado.Escritorio.Servicios;
+using Supermercado.Escritorio.Ventanas;
 
 namespace Supermercado.Escritorio;
 
+/// <summary>
+/// Arranque de la caja: conectar con el servidor → ingresar (usuario y contraseña) → abrir o continuar
+/// el turno → pantalla de venta. Al cambiar de usuario (F7) o cerrar el turno (F6) vuelve a pedir ingreso.
+/// </summary>
 public partial class App : Application
 {
+    private ConfiguracionCliente _configuracion = new();
+    private ClienteApi? _api;
+
+    private int NumeroCaja => _configuracion.NumeroCaja;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Precios y fechas en formato colombiano ($ 2.800, 30/11/2026) en todas las ventanas.
@@ -17,5 +31,200 @@ public partial class App : Application
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
 
         base.OnStartup(e);
+        Dispatcher.InvokeAsync(IniciarAsync);
+    }
+
+    private async Task IniciarAsync()
+    {
+        try
+        {
+            _configuracion = ConfiguracionCliente.Cargar();
+            _api = new ClienteApi(_configuracion);
+
+            if (!await EsperarServidorAsync(_api))
+                return;
+
+            while (true)
+            {
+                var sesion = await IngresarAsync(_api);
+                if (sesion is null)
+                    return; // salió desde la ventana de ingreso
+
+                var (continuar, turno) = await PrepararTurnoAsync(_api, sesion.Usuario);
+                if (!continuar)
+                {
+                    await _api.CerrarSesionAsync();
+                    continue;
+                }
+
+                var caja = new MainWindow(_api, _configuracion, sesion.Usuario, turno);
+                caja.ShowDialog();
+                await _api.CerrarSesionAsync();
+
+                if (caja.Resultado == ResultadoCaja.Salir)
+                    return;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Ocurrió un error inesperado y la caja se va a cerrar:\n\n" + ex.Message,
+                "Supermercado POS", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _api?.Dispose();
+            Shutdown();
+        }
+    }
+
+    /// <summary>Revisa que el servidor esté encendido. Si no, deja reintentar.</summary>
+    private static async Task<bool> EsperarServidorAsync(ClienteApi api)
+    {
+        while (!await api.ServidorDisponibleAsync())
+        {
+            var respuesta = MessageBox.Show(
+                $"No se pudo conectar con el servidor en {api.Servidor}\n\n" +
+                "Revise que el programa servidor esté abierto en el PC principal y que la dirección " +
+                $"en {ConfiguracionCliente.NombreArchivo} sea la correcta.\n\n¿Intentar de nuevo?",
+                "Sin conexión", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (respuesta != MessageBoxResult.Yes)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Pide usuario y contraseña. La primera vez (sin usuarios) pide crear el administrador.
+    /// Si el usuario tiene una contraseña temporal, la debe cambiar antes de seguir.
+    /// </summary>
+    private async Task<SesionDto?> IngresarAsync(ClienteApi api)
+    {
+        while (true)
+        {
+            SesionDto? sesion;
+            string? claveEscrita = null;
+
+            EstadoSesionDto estado;
+            try
+            {
+                estado = await api.EstadoSesionAsync();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+            {
+                if (!await EsperarServidorAsync(api))
+                    return null;
+                continue;
+            }
+
+            if (!estado.HayUsuarios)
+            {
+                var inicial = new VentanaAdministradorInicial(api);
+                if (inicial.ShowDialog() != true)
+                    return null;
+                sesion = inicial.Sesion;
+            }
+            else
+            {
+                var ingreso = new VentanaIngreso(api, NumeroCaja);
+                if (ingreso.ShowDialog() != true)
+                    return null;
+                sesion = ingreso.Sesion;
+                claveEscrita = ingreso.ClaveEscrita;
+            }
+
+            if (sesion is null)
+                continue;
+
+            if (sesion.Usuario.DebeCambiarClave)
+            {
+                var cambio = new VentanaCambiarClave(api, sesion.Usuario, claveEscrita);
+                if (cambio.ShowDialog() != true)
+                {
+                    await api.CerrarSesionAsync();
+                    continue;
+                }
+                sesion = sesion with { Usuario = sesion.Usuario with { DebeCambiarClave = false } };
+            }
+
+            return sesion;
+        }
+    }
+
+    /// <summary>
+    /// Busca o abre el turno del usuario en esta caja. Devuelve continuar = false para volver a la
+    /// ventana de ingreso. Un administrador puede entrar sin turno (turno = null) solo para administrar.
+    /// </summary>
+    private async Task<(bool Continuar, TurnoDto? Turno)> PrepararTurnoAsync(ClienteApi api, UsuarioDto usuario)
+    {
+        var esAdmin = usuario.Rol == Rol.Administrador;
+
+        while (true)
+        {
+            TurnoActualDto actual;
+            try
+            {
+                actual = await api.TurnoActualAsync(NumeroCaja);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+            {
+                MessageBox.Show("No se pudo consultar el turno de la caja: " + ex.Message, "Turno",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, null);
+            }
+
+            // 1. Su propio turno abierto en esta caja: sigue vendiendo en él.
+            if (actual.TurnoDelUsuario is { } propio && propio.NumeroCaja == NumeroCaja)
+                return (true, propio);
+
+            // 2. Su turno abierto está en otra caja.
+            if (actual.TurnoDelUsuario is { } enOtraCaja)
+            {
+                if (!PreguntarCierre(enOtraCaja,
+                        $"Usted tiene un turno abierto en la caja {enOtraCaja.NumeroCaja}. " +
+                        "Cada usuario puede tener un solo turno abierto.\n\n¿Hacer el cierre de ese turno ahora, desde aquí?",
+                        puedeCerrar: true))
+                    return (esAdmin, null);
+                continue;
+            }
+
+            // 3. Esta caja tiene un turno abierto de otra persona.
+            if (actual.TurnoDeEstaCaja is { } ajeno)
+            {
+                var mensaje = $"La caja {NumeroCaja} tiene un turno abierto de {ajeno.Cajero} " +
+                              $"desde el {ajeno.AbiertoEl.ToLocalTime():dd/MM/yyyy h:mm tt}.";
+                if (!PreguntarCierre(ajeno,
+                        esAdmin
+                            ? mensaje + "\n\n¿Hacer el cierre de ese turno ahora? (cuente el dinero de la caja)"
+                            : mensaje + $"\n\n{ajeno.Cajero} o un administrador deben hacer el cierre antes de que usted pueda vender aquí.",
+                        puedeCerrar: esAdmin))
+                    return (esAdmin, null);
+                continue;
+            }
+
+            // 4. No hay turno: se abre uno.
+            var abrir = new VentanaAbrirTurno(api, NumeroCaja, usuario);
+            if (abrir.ShowDialog() == true && abrir.Turno is not null)
+                return (true, abrir.Turno);
+
+            return (esAdmin, null); // el administrador puede entrar sin turno
+        }
+    }
+
+    /// <summary>Muestra el mensaje y, si se puede y el usuario acepta, abre el cierre de ese turno.</summary>
+    private static bool PreguntarCierre(TurnoDto turno, string mensaje, bool puedeCerrar)
+    {
+        if (!puedeCerrar)
+        {
+            MessageBox.Show(mensaje, "Caja ocupada", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
+        if (MessageBox.Show(mensaje, "Turno abierto", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return false;
+
+        var api = ((App)Current)._api!;
+        var cierre = new VentanaCierreTurno(api, turno) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        cierre.ShowDialog();
+        return true; // vuelve a revisar el estado (se haya cerrado o no)
     }
 }
