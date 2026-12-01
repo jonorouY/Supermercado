@@ -18,7 +18,8 @@ public sealed record VentaDto(
     IReadOnlyList<DetalleVentaDto> Lineas,
     IReadOnlyList<ResumenIvaDto> DesgloseIva,
     DateTimeOffset? AnuladaEl = null,
-    string? MotivoAnulacion = null)
+    string? MotivoAnulacion = null,
+    Clientes.ClienteVentaDto? Cliente = null)
 {
     /// <summary>Una venta anulada no cuenta en el cierre de caja y su inventario se devolvió.</summary>
     public bool Anulada => AnuladaEl is not null;

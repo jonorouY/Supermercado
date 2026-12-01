@@ -43,6 +43,54 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("categorias", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.Cliente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Correo")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTimeOffset>("CreadoEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Direccion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NumeroDocumento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("TipoDocumento")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nombre");
+
+                    b.HasIndex("TipoDocumento", "NumeroDocumento")
+                        .IsUnique();
+
+                    b.ToTable("clientes", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.DatosNegocio", b =>
                 {
                     b.Property<int>("Id")
@@ -265,6 +313,44 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("productos", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.Proveedor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Contacto")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DiasVisita")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Nit")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("proveedores", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>
                 {
                     b.Property<long>("Id")
@@ -470,6 +556,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int?>("ClienteId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("DescuentoAutorizadoPorId")
                         .HasColumnType("integer");
 
@@ -516,6 +605,8 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasKey("Id");
 
                     b.HasIndex("AnuladaPorId");
+
+                    b.HasIndex("ClienteId");
 
                     b.HasIndex("DescuentoAutorizadoPorId");
 
@@ -749,6 +840,11 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasForeignKey("AnuladaPorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Supermercado.Api.Dominio.Cliente", "Cliente")
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Supermercado.Api.Dominio.Usuario", null)
                         .WithMany()
                         .HasForeignKey("DescuentoAutorizadoPorId")
@@ -763,6 +859,8 @@ namespace Supermercado.Api.Datos.Migraciones
                         .WithMany()
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Cliente");
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.VentaDetalle", b =>

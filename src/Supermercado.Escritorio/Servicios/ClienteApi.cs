@@ -4,7 +4,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Proveedores;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Reportes;
@@ -403,6 +405,65 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<VentaDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta.");
+    }
+
+    // ───────────────────────────── Clientes ─────────────────────────────
+
+    /// <summary>Clientes que coinciden por nombre o documento (sin búsqueda: los más recientes).</summary>
+    public async Task<IReadOnlyList<ClienteDto>> BuscarClientesAsync(string? buscar, CancellationToken ct = default)
+    {
+        var url = Relativa(Rutas.Clientes) + (string.IsNullOrWhiteSpace(buscar) ? "" : "?buscar=" + Uri.EscapeDataString(buscar.Trim()));
+        using var respuesta = await _http.GetAsync(url, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<ClienteDto>>(ct) ?? [];
+    }
+
+    /// <summary>Crea (id null) o modifica un cliente.</summary>
+    public async Task<ClienteDto> GuardarClienteAsync(int? id, GuardarClienteDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = id is null
+            ? await _http.PostAsJsonAsync(Relativa(Rutas.Clientes), datos, ct)
+            : await _http.PutAsJsonAsync($"{Relativa(Rutas.Clientes)}/{id}", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ClienteDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cliente.");
+    }
+
+    /// <summary>Elimina un cliente sin ventas. Solo administrador.</summary>
+    public async Task EliminarClienteAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Clientes)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return;
+        await AsegurarExitoAsync(respuesta, ct);
+    }
+
+    // ───────────────────────────── Proveedores (administrador) ─────────────────────────────
+
+    public async Task<IReadOnlyList<ProveedorDto>> ListarProveedoresAsync(string? buscar = null, CancellationToken ct = default)
+    {
+        var url = Relativa(Rutas.Proveedores) + (string.IsNullOrWhiteSpace(buscar) ? "" : "?buscar=" + Uri.EscapeDataString(buscar.Trim()));
+        using var respuesta = await _http.GetAsync(url, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<ProveedorDto>>(ct) ?? [];
+    }
+
+    public async Task<ProveedorDto> GuardarProveedorAsync(int? id, GuardarProveedorDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = id is null
+            ? await _http.PostAsJsonAsync(Relativa(Rutas.Proveedores), datos, ct)
+            : await _http.PutAsJsonAsync($"{Relativa(Rutas.Proveedores)}/{id}", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProveedorDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el proveedor.");
+    }
+
+    public async Task EliminarProveedorAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Proveedores)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return;
+        await AsegurarExitoAsync(respuesta, ct);
     }
 
     // ───────────────────────────── Categorías ─────────────────────────────

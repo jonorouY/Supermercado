@@ -12,7 +12,7 @@
         <!-- Atajos de teclado -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   F6: solo stock bajo   ·   F7: importar Excel   ·   F8: categorías   ·   Esc: volver a la caja" />
+                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   F6: solo stock bajo   ·   F7: importar Excel   ·   F8: categorías   ·   F9: proveedores   ·   Esc: volver a la caja" />
         </Border>
 
         <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
@@ -44,6 +44,7 @@
                 <Button Content="Inventario (F3)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Inventario_Click" />
                 <Button Content="Importar Excel (F7)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Importar_Click" />
                 <Button Content="Categorías (F8)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Categorias_Click" />
+                <Button Content="Proveedores (F9)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Proveedores_Click" />
                 <Button x:Name="BotonActivar" Content="Desactivar (Supr)" Padding="12,4" Margin="8,0,0,0" Focusable="False"
                         Click="Activar_Click" />
             </StackPanel>

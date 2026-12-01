@@ -53,6 +53,11 @@ public class Venta
     /// </summary>
     public int? DescuentoAutorizadoPorId { get; set; }
 
+    /// <summary>El cliente de la venta (opcional): sale en el tiquete y servirá para la factura electrónica.</summary>
+    public int? ClienteId { get; set; }
+
+    public Cliente? Cliente { get; set; }
+
     public List<VentaDetalle> Detalles { get; set; } = [];
 
     /// <summary>Cuánto se pagó con cada medio (efectivo ya sin el cambio). Suman el total de la venta.</summary>

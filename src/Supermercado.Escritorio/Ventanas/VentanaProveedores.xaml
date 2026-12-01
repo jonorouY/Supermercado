@@ -1,0 +1,55 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaProveedores"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Proveedores"
+        Width="1000" Height="600" MinWidth="700" MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
+            <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
+                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   Supr: eliminar   ·   Esc: volver" />
+        </Border>
+
+        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
+
+        <!-- Notas del proveedor seleccionado -->
+        <Border DockPanel.Dock="Bottom" Margin="12,0,12,8" Padding="10" Background="#FFF5F7FA"
+                BorderBrush="#FFD0D7DE" BorderThickness="1">
+            <TextBlock x:Name="TextoNotas" TextWrapping="Wrap" MinHeight="22" Foreground="#FF444444" />
+        </Border>
+
+        <Grid DockPanel.Dock="Top" Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Buscar:" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox x:Name="CajaBusqueda" Grid.Column="1" Padding="4" ToolTip="Nombre, NIT o vendedor. Enter para buscar." />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+                <Button Content="Nuevo (F2)" Padding="12,4" Focusable="False" Click="Nuevo_Click" />
+                <Button Content="Modificar (Enter)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Modificar_Click" />
+                <Button Content="Eliminar (Supr)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Eliminar_Click" />
+            </StackPanel>
+        </Grid>
+
+        <DataGrid x:Name="TablaProveedores" Margin="12,0,12,8"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" SelectionMode="Single"
+                  HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA"
+                  SelectionChanged="TablaProveedores_SelectionChanged"
+                  MouseDoubleClick="TablaProveedores_MouseDoubleClick">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Proveedor" Binding="{Binding Nombre}" Width="*" />
+                <DataGridTextColumn Header="NIT" Binding="{Binding Nit}" Width="140" />
+                <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="140" />
+                <DataGridTextColumn Header="Vendedor" Binding="{Binding Contacto}" Width="160" />
+                <DataGridTextColumn Header="Visita / pedido" Binding="{Binding DiasVisita}" Width="160" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

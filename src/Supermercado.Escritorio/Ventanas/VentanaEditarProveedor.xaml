@@ -1,0 +1,68 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaEditarProveedor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Proveedor"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded">
+    <Window.Resources>
+        <Style x:Key="Etiqueta" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,10,16,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="Margin" Value="0,10,0,0" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20" MinWidth="520">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TextoTitulo" Grid.ColumnSpan="2" FontSize="20" FontWeight="SemiBold" />
+
+        <TextBlock Grid.Row="1" Text="Nombre:" Style="{StaticResource Etiqueta}" />
+        <TextBox x:Name="CajaNombre" Grid.Row="1" Grid.Column="1" MaxLength="150" />
+
+        <TextBlock Grid.Row="2" Text="NIT:" Style="{StaticResource Etiqueta}" />
+        <TextBox x:Name="CajaNit" Grid.Row="2" Grid.Column="1" MaxLength="30" />
+
+        <TextBlock Grid.Row="3" Text="Teléfono:" Style="{StaticResource Etiqueta}" />
+        <TextBox x:Name="CajaTelefono" Grid.Row="3" Grid.Column="1" MaxLength="60" />
+
+        <TextBlock Grid.Row="4" Text="Vendedor / contacto:" Style="{StaticResource Etiqueta}" />
+        <TextBox x:Name="CajaContacto" Grid.Row="4" Grid.Column="1" MaxLength="100" />
+
+        <TextBlock Grid.Row="5" Text="Días de visita / pedido:" Style="{StaticResource Etiqueta}" />
+        <TextBox x:Name="CajaDias" Grid.Row="5" Grid.Column="1" MaxLength="100"
+                 ToolTip="Por ejemplo: Lunes y jueves, o Cada 15 días." />
+
+        <TextBlock Grid.Row="6" Text="Notas:" Style="{StaticResource Etiqueta}" VerticalAlignment="Top" />
+        <TextBox x:Name="CajaNotas" Grid.Row="6" Grid.Column="1" MaxLength="500" AcceptsReturn="True"
+                 TextWrapping="Wrap" Height="70" VerticalScrollBarVisibility="Auto"
+                 ToolTip="Lo que sirva: qué productos trae, condiciones de pago, correo para pedidos..." />
+
+        <TextBlock x:Name="TextoError" Grid.Row="7" Grid.ColumnSpan="2" Margin="0,10,0,0" Foreground="Firebrick"
+                   TextWrapping="Wrap" MaxWidth="540" />
+
+        <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="BotonGuardar" Content="Guardar (Enter)" IsDefault="True" Padding="16,6" Click="Guardar_Click" />
+            <Button Content="Cancelar (Esc)" IsCancel="True" Padding="16,6" Margin="8,0,0,0" />
+        </StackPanel>
+    </Grid>
+</Window>

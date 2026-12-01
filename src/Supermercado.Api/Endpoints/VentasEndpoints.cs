@@ -7,6 +7,7 @@ using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Usuarios;
@@ -72,6 +73,7 @@ public static class VentasEndpoints
 
         await db.Entry(venta).Collection(v => v.Detalles).LoadAsync(ct);
         await db.Entry(venta).Collection(v => v.Pagos).LoadAsync(ct);
+        await db.Entry(venta).Reference(v => v.Cliente).LoadAsync(ct);
 
         var ahora = reloj.GetUtcNow();
         var usuarioId = yo.UsuarioId();
@@ -146,6 +148,18 @@ public static class VentasEndpoints
         if (problemas.Count > 0)
             return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
 
+        // El cliente (opcional) debe existir.
+        Cliente? cliente = null;
+        if (datos.ClienteId is { } clienteId)
+        {
+            cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId, ct);
+            if (cliente is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(datos.ClienteId)] = ["El cliente de la venta ya no existe. Escójalo otra vez (Ctrl+L)."],
+                });
+        }
+
         var ahora = reloj.GetUtcNow();
         var venta = new Venta
         {
@@ -154,6 +168,7 @@ public static class VentasEndpoints
             NumeroCaja = datos.NumeroCaja,
             UsuarioId = usuarioId,
             TurnoId = turnoAbierto!.Id,
+            Cliente = cliente,
         };
 
         // Tope de descuento del cajero: por encima de él, un administrador debe autorizar.
@@ -305,6 +320,7 @@ public static class VentasEndpoints
         var venta = await db.Ventas.AsNoTracking()
             .Include(v => v.Detalles.OrderBy(d => d.Id))
             .Include(v => v.Pagos.OrderBy(p => p.Id))
+            .Include(v => v.Cliente)
             .FirstOrDefaultAsync(v => v.Id == id, ct);
         return venta is null ? Results.NotFound() : Results.Ok(ADto(venta));
     }
@@ -392,6 +408,7 @@ public static class VentasEndpoints
         db.Ventas.AsNoTracking()
             .Include(v => v.Detalles.OrderBy(d => d.Id))
             .Include(v => v.Pagos.OrderBy(p => p.Id))
+            .Include(v => v.Cliente)
             .FirstOrDefaultAsync(v => v.IdOperacion == idOperacion, ct);
 
     private static VentaDto ADto(Venta v) => new(
@@ -411,5 +428,6 @@ public static class VentasEndpoints
             .ToList(),
         CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))),
         v.AnuladaEl,
-        v.MotivoAnulacion);
+        v.MotivoAnulacion,
+        v.Cliente is { } c ? new ClienteVentaDto(c.Id, c.TipoDocumento, c.NumeroDocumento, c.Nombre) : null);
 }

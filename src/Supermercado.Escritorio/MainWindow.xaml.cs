@@ -269,6 +269,11 @@ public partial class MainWindow : Window
                 await DarDescuentoAsync();
                 break;
 
+            case Key.L when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                ElegirCliente();
+                break;
+
             case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
                 e.Handled = true;
                 await VerReportesAsync();
@@ -996,6 +1001,29 @@ public partial class MainWindow : Window
         ActualizarTotales();
     }
 
+    /// <summary>
+    /// Ctrl+L: buscar o crear un cliente y ponerlo en la venta en pantalla (sale en el tiquete). También sirve
+    /// para quitarlo.
+    /// </summary>
+    private void ElegirCliente()
+    {
+        var ventana = new VentanaClientes(_api, _carrito.Cliente) { Owner = this };
+        if (ventana.ShowDialog() != true)
+            return;
+
+        if (ventana.QuitarCliente)
+        {
+            _carrito.Cliente = null;
+            MostrarInfo($"{_actual.Nombre} ya no tiene cliente.");
+        }
+        else if (ventana.Escogido is { } cliente)
+        {
+            _carrito.Cliente = cliente;
+            MostrarInfo($"Cliente de {_actual.Nombre}: {cliente.Nombre} ({cliente.Documento}).");
+        }
+        ActualizarTotales();
+    }
+
     /// <summary>Cierra la sesión del administrador que autorizó descuentos (al terminar o cancelar la venta).</summary>
     private async Task TerminarAutorizacionDescuentoAsync()
     {
@@ -1262,6 +1290,8 @@ public partial class MainWindow : Window
         TextoIva.Text = _carrito.TotalIva.ToString("C2");
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelCliente.Visibility = _carrito.Cliente is null ? Visibility.Collapsed : Visibility.Visible;
+        TextoCliente.Text = _carrito.Cliente is { } cliente ? $"{cliente.Nombre}\n{cliente.Documento}" : "";
         TextoDescuentos.Text = "-" + descuentos.ToString("C0");
         ListaIva.ItemsSource = _carrito.DesgloseIva
             .Where(r => r.Porcentaje > 0)
