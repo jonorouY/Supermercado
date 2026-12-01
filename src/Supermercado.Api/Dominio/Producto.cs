@@ -22,6 +22,9 @@ public class Producto
     /// <summary>Cantidad disponible. Es decimal para poder manejar productos por peso (kg).</summary>
     public decimal Stock { get; set; }
 
+    /// <summary>Con este inventario o menos, el producto sale en "stock bajo". 0 = no avisar.</summary>
+    public decimal StockMinimo { get; set; }
+
     /// <summary>Los productos no se borran: se desactivan, para no perder el historial de ventas.</summary>
     public bool Activo { get; set; } = true;
 

@@ -42,6 +42,7 @@ public partial class VentanaEditarProducto : Window
             TextoTitulo.Text = "Nuevo producto";
             CajaCodigo.Text = codigoInicial?.Trim() ?? "";
             CajaStock.Text = "0";
+            CajaStockMinimo.Text = "0";
             ListaIva.SelectedIndex = 0; // 19 %
             CasillaActivo.IsChecked = true;
             CasillaActivo.Visibility = Visibility.Collapsed; // un producto nuevo siempre empieza activo
@@ -55,6 +56,7 @@ public partial class VentanaEditarProducto : Window
             CajaPrecio.Text = Numeros.MostrarPrecio(existente.PrecioVenta);
             CajaCosto.Text = Numeros.MostrarPrecio(existente.Costo);
             CajaStock.Text = Numeros.MostrarCantidad(existente.Stock);
+            CajaStockMinimo.Text = Numeros.MostrarCantidad(existente.StockMinimo);
             // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
             _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : existente.Stock;
             ListaIva.SelectedIndex = tarifas.IndexOf(existente.PorcentajeIva);
@@ -140,6 +142,11 @@ public partial class VentanaEditarProducto : Window
         if (!string.IsNullOrWhiteSpace(CajaStock.Text) && !Numeros.IntentarLeerStock(CajaStock.Text, out stock))
             errores[nameof(GuardarProductoDto.Stock)] = ["Inventario no válido. Ejemplo: 24, o 12,5 para productos por peso (máximo 3 decimales)."];
 
+        var minimo = 0m;
+        if (!string.IsNullOrWhiteSpace(CajaStockMinimo.Text)
+            && (!Numeros.IntentarLeerStock(CajaStockMinimo.Text, out minimo) || minimo < 0))
+            errores[nameof(GuardarProductoDto.StockMinimo)] = ["Mínimo no válido. Ejemplo: 5, o 2,5 para productos por peso (0 = no avisar)."];
+
         var iva = (ListaIva.SelectedItem as OpcionIva)?.Porcentaje ?? 19m;
 
         // Al modificar se envía también lo que el formulario mostraba al abrirse: el servidor aplica solo
@@ -154,7 +161,8 @@ public partial class VentanaEditarProducto : Window
             stock,
             CasillaActivo.IsChecked == true,
             StockAnterior: _stockMostrado,
-            Version: _existente?.Version);
+            Version: _existente?.Version,
+            StockMinimo: minimo);
 
         // Las mismas reglas que revisa el servidor (para no esperar la respuesta de la red).
         foreach (var (campo, mensajes) in datos.Validar())
@@ -228,7 +236,7 @@ public partial class VentanaEditarProducto : Window
         "nombre" => ErrorNombre,
         "precioventa" => ErrorPrecio,
         "costo" => ErrorCosto,
-        "stock" => ErrorStock,
+        "stock" or "stockminimo" => ErrorStock,
         _ => null,
     };
 

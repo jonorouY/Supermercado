@@ -74,8 +74,18 @@
                   HorizontalAlignment="Left" MinWidth="120" />
 
         <TextBlock Grid.Row="10" Text="Inventario (stock):" Style="{StaticResource Etiqueta}" />
-        <TextBox x:Name="CajaStock" Grid.Row="10" Grid.Column="1" HorizontalContentAlignment="Right"
-                 ToolTip="Unidades disponibles. Para productos por peso use coma: 12,5 (kg)" />
+        <Grid Grid.Row="10" Grid.Column="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="CajaStock" HorizontalContentAlignment="Right"
+                     ToolTip="Unidades disponibles. Para productos por peso use coma: 12,5 (kg)" />
+            <TextBlock Grid.Column="1" Text="Mínimo:" VerticalAlignment="Center" Margin="12,0,8,0" />
+            <TextBox x:Name="CajaStockMinimo" Grid.Column="2" HorizontalContentAlignment="Right"
+                     ToolTip="Cuando el inventario llegue a este número, el producto sale en la lista de &quot;stock bajo&quot; (hay que pedir). 0 o vacío: no avisar." />
+        </Grid>
         <TextBlock x:Name="ErrorStock" Grid.Row="11" Grid.Column="1" Style="{StaticResource Error}" />
 
         <CheckBox x:Name="CasillaActivo" Grid.Row="12" Grid.Column="1" Margin="0,12,0,0"

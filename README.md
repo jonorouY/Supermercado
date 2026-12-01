@@ -202,10 +202,14 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 | **F3** | **Inventario** del producto escogido (ver abajo). |
 | **Supr** | Desactivar el producto (o volver a activarlo si ya estaba desactivado). |
 | **F5** | Mostrar u ocultar los productos desactivados (salen en gris). |
+| **F6** | **Solo stock bajo**: los productos que llegaron a su mínimo, es decir, la lista de lo que hay que pedir (del más urgente al menos). |
 | **Esc** | Volver a la caja. |
 
 - **Producto que no existe:** si pasa por el lector un código que no está creado, la caja avisa. Presione
   **F8** y se abre el formulario con ese código ya escrito; al guardarlo se agrega solo a la venta.
+- **Stock mínimo:** en el formulario del producto, al lado del inventario. Cuando el inventario llega a ese
+  número, el producto sale **en rojo** con estado *Pedir*, aparece con **F6**, y al entrar a la caja el
+  administrador ve un aviso con cuántos hay por pedir. 0 o vacío: no avisar.
 - Los productos **no se borran**, se desactivan: así no se pierde el historial de ventas.
 - Si escribe un código que ya tiene otro producto, el programa avisa y no lo deja guardar.
 - Precios: `2800`, `2.800` o `$ 2.800` sirven igual. Para centavos use coma: `2800,50`.

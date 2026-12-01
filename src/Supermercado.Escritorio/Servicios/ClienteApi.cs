@@ -241,12 +241,15 @@ public sealed class ClienteApi : IDisposable
     /// <summary>Máximo de productos que trae una búsqueda. Para ver otros, se escribe parte del nombre o código.</summary>
     public const int MaximoProductosPorBusqueda = 200;
 
+    /// <param name="soloStockBajo">Solo los que llegaron a su mínimo (hay que pedir), del más urgente al menos.</param>
     public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, bool incluirInactivos = false,
-        CancellationToken ct = default)
+        bool soloStockBajo = false, CancellationToken ct = default)
     {
         var url = Relativa(Rutas.Productos) + $"?tamano={MaximoProductosPorBusqueda}";
         if (incluirInactivos)
             url += "&incluirInactivos=true";
+        if (soloStockBajo)
+            url += "&stockBajo=true";
         if (!string.IsNullOrWhiteSpace(buscar))
             url += "&buscar=" + Uri.EscapeDataString(buscar.Trim());
 

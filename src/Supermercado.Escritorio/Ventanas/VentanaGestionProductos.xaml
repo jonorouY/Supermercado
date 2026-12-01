@@ -12,7 +12,7 @@
         <!-- Atajos de teclado -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   Esc: volver a la caja" />
+                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   F6: solo stock bajo   ·   Esc: volver a la caja" />
         </Border>
 
         <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
@@ -28,6 +28,10 @@
             <TextBox x:Name="CajaBusqueda" Grid.Column="1" Padding="4"
                      ToolTip="Nombre o código de barras. Presione Enter para buscar." />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+                <CheckBox x:Name="CasillaStockBajo" Content="Solo stock bajo (F6)" VerticalAlignment="Center"
+                          VerticalContentAlignment="Center" Margin="0,0,12,0" Focusable="False"
+                          Click="CasillaInactivos_Click"
+                          ToolTip="Solo los productos que llegaron a su mínimo: la lista de lo que hay que pedir." />
                 <CheckBox x:Name="CasillaInactivos" Content="Ver desactivados (F5)" VerticalAlignment="Center"
                           VerticalContentAlignment="Center" Margin="0,0,12,0" Focusable="False"
                           Click="CasillaInactivos_Click" />
@@ -63,6 +67,25 @@
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
+            <!-- Stock bajo: celdas en rojo (hay que pedir). Se pinta en la celda porque el fondo alterno
+                 de las filas tapa el color de la fila. La fila seleccionada sigue viéndose azul. -->
+            <DataGrid.CellStyle>
+                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding StockBajo}" Value="True">
+                            <Setter Property="Background" Value="#FFF8D7DA" />
+                            <Setter Property="BorderBrush" Value="#FFF8D7DA" />
+                            <Setter Property="Foreground" Value="#FF9B1C1C" />
+                            <Setter Property="FontWeight" Value="Bold" />
+                        </DataTrigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.CellStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="160" />
                 <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" />
@@ -73,6 +96,8 @@
                 <DataGridTextColumn Header="IVA" Binding="{Binding PorcentajeIva, StringFormat={}{0:0.##} %}" Width="70"
                                     ElementStyle="{StaticResource Derecha}" />
                 <DataGridTextColumn Header="Stock" Binding="{Binding Stock, StringFormat=0.###}" Width="90"
+                                    ElementStyle="{StaticResource Derecha}" />
+                <DataGridTextColumn Header="Mínimo" Binding="{Binding Minimo}" Width="90"
                                     ElementStyle="{StaticResource Derecha}" />
                 <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="110" />
             </DataGrid.Columns>
