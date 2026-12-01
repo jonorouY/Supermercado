@@ -70,8 +70,18 @@
         <TextBlock x:Name="ErrorCosto" Grid.Row="8" Grid.Column="1" Style="{StaticResource Error}" />
 
         <TextBlock Grid.Row="9" Text="IVA:" Style="{StaticResource Etiqueta}" />
-        <ComboBox x:Name="ListaIva" Grid.Row="9" Grid.Column="1" Margin="0,10,0,0" Padding="4"
-                  HorizontalAlignment="Left" MinWidth="120" />
+        <Grid Grid.Row="9" Grid.Column="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="ListaIva" Margin="0,10,0,0" Padding="4" MinWidth="120" />
+            <TextBlock Grid.Column="1" Text="Código de balanza:" VerticalAlignment="Center" HorizontalAlignment="Right"
+                       Margin="12,10,8,0" />
+            <TextBox x:Name="CajaCodigoBalanza" Grid.Column="2" Width="90" MaxLength="6" HorizontalContentAlignment="Right"
+                     ToolTip="Solo para productos que se pesan: el código que tiene el producto en la balanza (PLU), por ejemplo 1 o 00001. Así la caja reconoce las etiquetas de peso. Vacío si no se pesa." />
+        </Grid>
 
         <TextBlock Grid.Row="10" Text="Inventario (stock):" Style="{StaticResource Etiqueta}" />
         <Grid Grid.Row="10" Grid.Column="1">

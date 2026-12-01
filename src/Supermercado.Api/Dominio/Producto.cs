@@ -25,6 +25,12 @@ public class Producto
     /// <summary>Con este inventario o menos, el producto sale en "stock bajo". 0 = no avisar.</summary>
     public decimal StockMinimo { get; set; }
 
+    /// <summary>
+    /// Código del producto en la balanza (PLU), sin ceros a la izquierda. Con él la caja reconoce las etiquetas
+    /// de peso que imprime la balanza. Null si el producto no se pesa. No se puede repetir.
+    /// </summary>
+    public string? CodigoBalanza { get; set; }
+
     /// <summary>Los productos no se borran: se desactivan, para no perder el historial de ventas.</summary>
     public bool Activo { get; set; } = true;
 

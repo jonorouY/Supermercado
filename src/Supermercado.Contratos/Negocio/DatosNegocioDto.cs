@@ -22,8 +22,12 @@ public sealed record DatosNegocioDto(
     string? Telefono = null,
     string? Encabezado = null,
     string? MensajePie = null,
-    decimal DescuentoMaximoCajero = DatosNegocioDto.DescuentoMaximoPorDefecto)
+    decimal DescuentoMaximoCajero = DatosNegocioDto.DescuentoMaximoPorDefecto,
+    Productos.FormatoBalanza? Balanza = null)
 {
+    /// <summary>Formato de las etiquetas de la balanza (el común si no se ha configurado).</summary>
+    public Productos.FormatoBalanza FormatoBalanza => Balanza ?? Productos.FormatoBalanza.PorDefecto;
+
     public const int MaximoCorto = 100;
     public const int MaximoLargo = 500;
 
@@ -54,6 +58,10 @@ public sealed record DatosNegocioDto(
         else if (decimal.Round(DescuentoMaximoCajero, 2) != DescuentoMaximoCajero)
             errores[nameof(DescuentoMaximoCajero)] = ["El descuento máximo puede tener máximo 2 decimales."];
 
+        if (Balanza is not null)
+            foreach (var (campo, mensajes) in Balanza.Validar())
+                errores["Balanza." + campo] = mensajes;
+
         return errores;
     }
 
@@ -67,7 +75,8 @@ public sealed record DatosNegocioDto(
         Recortar(Telefono),
         RecortarLineas(Encabezado),
         RecortarLineas(MensajePie),
-        DescuentoMaximoCajero);
+        DescuentoMaximoCajero,
+        Balanza is null ? null : Balanza with { Prefijo = Balanza.Prefijo?.Trim() ?? "" });
 
     private static void Revisar(Dictionary<string, string[]> errores, string campo, string? valor, int maximo)
     {

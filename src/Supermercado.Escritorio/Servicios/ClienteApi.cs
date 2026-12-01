@@ -288,6 +288,17 @@ public sealed class ClienteApi : IDisposable
         return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct);
     }
 
+    /// <summary>Producto con ese código de balanza (PLU), para las etiquetas de peso. Null si ninguno lo tiene.</summary>
+    public async Task<ProductoDto?> ObtenerPorCodigoBalanzaAsync(string codigo, CancellationToken ct = default)
+    {
+        var url = Relativa(Rutas.Productos) + "/balanza/" + Uri.EscapeDataString(codigo.Trim());
+        using var respuesta = await _http.GetAsync(url, ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct);
+    }
+
     public async Task<ProductoDto?> ObtenerProductoAsync(int id, CancellationToken ct = default)
     {
         using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Productos)}/{id}", ct);

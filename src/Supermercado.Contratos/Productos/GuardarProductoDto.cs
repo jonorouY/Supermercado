@@ -17,6 +17,10 @@ namespace Supermercado.Contratos.Productos;
 /// Cuando el inventario llega a este número, el producto sale en "stock bajo" (hay que pedir).
 /// 0 = no avisar. Null al modificar = dejar el que tenía.
 /// </param>
+/// <param name="CodigoBalanza">
+/// Código del producto en la balanza (PLU), para leer las etiquetas de peso. Null = dejar el que tenía;
+/// vacío = quitarlo.
+/// </param>
 public sealed record GuardarProductoDto(
     string CodigoBarras,
     string Nombre,
@@ -27,7 +31,8 @@ public sealed record GuardarProductoDto(
     bool Activo = true,
     decimal? StockAnterior = null,
     int? Version = null,
-    decimal? StockMinimo = null)
+    decimal? StockMinimo = null,
+    string? CodigoBalanza = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -82,6 +87,9 @@ public sealed record GuardarProductoDto(
 
         if (PorcentajeIva is < 0 or > 100)
             errores[nameof(PorcentajeIva)] = ["El IVA debe estar entre 0 y 100."];
+
+        if (Productos.CodigoBalanza.Revisar(CodigoBalanza) is { } errorBalanza)
+            errores[nameof(CodigoBalanza)] = [errorBalanza];
 
         return errores;
     }

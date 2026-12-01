@@ -57,6 +57,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             // (La migración le pone 10 % a la fila que ya existía; no se usa HasDefaultValue porque EF
             // dejaría de guardar un 0 escrito por el administrador.)
             negocio.Property(n => n.DescuentoMaximoCajero).HasPrecision(5, 2);
+            negocio.Property(n => n.BalanzaPrefijo).HasMaxLength(3);
         });
 
         modelBuilder.Entity<Producto>(producto =>
@@ -72,6 +73,9 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
 
             // El código de barras no se puede repetir, y buscar por él debe ser instantáneo.
             producto.HasIndex(p => p.CodigoBarras).IsUnique();
+            // El código de balanza tampoco se repite (solo entre los productos que tienen uno).
+            producto.Property(p => p.CodigoBalanza).HasMaxLength(CodigoBalanza.MaximoLargo);
+            producto.HasIndex(p => p.CodigoBalanza).IsUnique().HasFilter("\"CodigoBalanza\" IS NOT NULL");
             producto.HasIndex(p => p.Nombre);
 
             // Dos administradores editando el mismo producto: el segundo recibe 409 (ver Producto.Version).

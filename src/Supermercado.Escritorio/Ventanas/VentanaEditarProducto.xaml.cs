@@ -57,6 +57,7 @@ public partial class VentanaEditarProducto : Window
             CajaCosto.Text = Numeros.MostrarPrecio(existente.Costo);
             CajaStock.Text = Numeros.MostrarCantidad(existente.Stock);
             CajaStockMinimo.Text = Numeros.MostrarCantidad(existente.StockMinimo);
+            CajaCodigoBalanza.Text = existente.CodigoBalanza ?? "";
             // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
             _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : existente.Stock;
             ListaIva.SelectedIndex = tarifas.IndexOf(existente.PorcentajeIva);
@@ -162,7 +163,8 @@ public partial class VentanaEditarProducto : Window
             CasillaActivo.IsChecked == true,
             StockAnterior: _stockMostrado,
             Version: _existente?.Version,
-            StockMinimo: minimo);
+            StockMinimo: minimo,
+            CodigoBalanza: CajaCodigoBalanza.Text.Trim()); // vacío = el producto no se pesa
 
         // Las mismas reglas que revisa el servidor (para no esperar la respuesta de la red).
         foreach (var (campo, mensajes) in datos.Validar())

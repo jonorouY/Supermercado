@@ -29,6 +29,7 @@ public static class ProductosEndpoints
         grupo.MapGet("/", Listar);
         grupo.MapGet("/{id:int}", ObtenerPorId);
         grupo.MapGet("/codigo/{codigoBarras}", ObtenerPorCodigo);
+        grupo.MapGet("/balanza/{codigo}", ObtenerPorCodigoBalanza);
         grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Administrador);
         grupo.MapPut("/{id:int}", Actualizar).RequireAuthorization(Politicas.Administrador);
         grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Administrador);
@@ -242,6 +243,19 @@ public static class ProductosEndpoints
         return producto is null ? Results.NotFound() : Results.Ok(ADto(producto));
     }
 
+    /// <summary>
+    /// Lo usa la caja al pasar una etiqueta de la balanza: busca el producto por su código de balanza (PLU).
+    /// "00001" y "1" son el mismo código.
+    /// </summary>
+    private static async Task<IResult> ObtenerPorCodigoBalanza(string codigo, PosDbContext db, CancellationToken ct)
+    {
+        var limpio = CodigoBalanza.Normalizar(codigo);
+        if (limpio is null || CodigoBalanza.Revisar(limpio) is not null)
+            return Results.NotFound();
+        var producto = await db.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.CodigoBalanza == limpio, ct);
+        return producto is null ? Results.NotFound() : Results.Ok(ADto(producto));
+    }
+
     private static async Task<IResult> Crear(GuardarProductoDto datos, ClaimsPrincipal yo, PosDbContext db,
         TimeProvider reloj, CancellationToken ct)
     {
@@ -251,6 +265,8 @@ public static class ProductosEndpoints
 
         if (await CodigoEnUsoAsync(db, datos.CodigoBarras, idActual: null, ct))
             return CodigoRepetido(datos.CodigoBarras);
+        if (await BalanzaEnUsoAsync(db, datos.CodigoBalanza, idActual: null, ct) is { } otroConBalanza)
+            return BalanzaRepetida(datos.CodigoBalanza!, otroConBalanza);
 
         var ahora = reloj.GetUtcNow();
         var producto = new Producto { CreadoEl = ahora, Stock = datos.Stock };
@@ -295,6 +311,8 @@ public static class ProductosEndpoints
 
         if (await CodigoEnUsoAsync(db, datos.CodigoBarras, idActual: id, ct))
             return CodigoRepetido(datos.CodigoBarras);
+        if (await BalanzaEnUsoAsync(db, datos.CodigoBalanza, idActual: id, ct) is { } otroConBalanza)
+            return BalanzaRepetida(datos.CodigoBalanza!, otroConBalanza);
 
         var ahora = reloj.GetUtcNow();
         Copiar(datos, producto, ahora);
@@ -395,6 +413,8 @@ public static class ProductosEndpoints
         producto.Activo = datos.Activo;
         if (datos.StockMinimo is decimal minimo) // null = dejar el que tenía
             producto.StockMinimo = minimo;
+        if (datos.CodigoBalanza is not null) // null = dejar el que tenía; vacío = quitarlo
+            producto.CodigoBalanza = CodigoBalanza.Normalizar(datos.CodigoBalanza);
         producto.ActualizadoEl = ahora;
     }
 
@@ -422,6 +442,25 @@ public static class ProductosEndpoints
         return db.Productos.AnyAsync(p => p.CodigoBarras == limpio && p.Id != idActual, ct);
     }
 
+    /// <summary>Nombre del otro producto que ya tiene ese código de balanza (null si está libre o viene vacío).</summary>
+    private static async Task<string?> BalanzaEnUsoAsync(PosDbContext db, string? codigo, int? idActual, CancellationToken ct)
+    {
+        var limpio = CodigoBalanza.Normalizar(codigo);
+        if (limpio is null)
+            return null;
+        return await db.Productos
+            .Where(p => p.CodigoBalanza == limpio && p.Id != idActual)
+            .Select(p => p.Nombre)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    private static IResult BalanzaRepetida(string codigo, string otroProducto) =>
+        Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            [nameof(GuardarProductoDto.CodigoBalanza)] =
+                [$"El código de balanza {CodigoBalanza.Normalizar(codigo)} ya lo tiene '{otroProducto}'."],
+        });
+
     /// <summary>
     /// Guarda cambios. Devuelve null si salió bien, o el error para la caja si el código de barras ya
     /// existe (dos cajas crearon el mismo código al mismo tiempo) o si otra persona modificó el producto.
@@ -437,9 +476,15 @@ public static class ProductosEndpoints
         {
             return ProductoModificado();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
-            return CodigoRepetido(codigo);
+            // Dos administradores pusieron el mismo código a la vez: se dice cuál de los dos códigos chocó.
+            return pg.ConstraintName?.Contains(nameof(Producto.CodigoBalanza)) == true
+                ? Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(GuardarProductoDto.CodigoBalanza)] = ["Ese código de balanza ya lo tiene otro producto."],
+                })
+                : CodigoRepetido(codigo);
         }
     }
 
@@ -457,5 +502,5 @@ public static class ProductosEndpoints
 
     private static ProductoDto ADto(Producto p) =>
         new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version,
-            p.StockMinimo);
+            p.StockMinimo, p.CodigoBalanza);
 }

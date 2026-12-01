@@ -4,6 +4,7 @@ using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Productos;
 
 namespace Supermercado.Api.Endpoints;
 
@@ -47,6 +48,13 @@ public static class NegocioEndpoints
         fila.Encabezado = limpio.Encabezado;
         fila.MensajePie = limpio.MensajePie;
         fila.DescuentoMaximoCajero = limpio.DescuentoMaximoCajero;
+        if (limpio.Balanza is { } balanza) // null = dejar el formato que tenía
+        {
+            fila.BalanzaPrefijo = balanza.Prefijo;
+            fila.BalanzaDigitosCodigo = balanza.DigitosCodigo;
+            fila.BalanzaDigitosPeso = balanza.DigitosPeso;
+            fila.BalanzaDecimalesPeso = balanza.DecimalesPeso;
+        }
         fila.ActualizadoEl = reloj.GetUtcNow();
 
         await db.SaveChangesAsync(ct);
@@ -55,5 +63,6 @@ public static class NegocioEndpoints
 
     private static DatosNegocioDto ADto(DatosNegocio d) =>
         new(d.Nombre, d.RazonSocial, d.Nit, d.Direccion, d.Ciudad, d.Telefono, d.Encabezado, d.MensajePie,
-            d.DescuentoMaximoCajero);
+            d.DescuentoMaximoCajero,
+            new FormatoBalanza(d.BalanzaPrefijo, d.BalanzaDigitosCodigo, d.BalanzaDigitosPeso, d.BalanzaDecimalesPeso));
 }
