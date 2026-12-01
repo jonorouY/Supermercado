@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Dominio;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Datos;
@@ -16,9 +17,21 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<TurnoCaja> Turnos => Set<TurnoCaja>();
     public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();
     public DbSet<DatosNegocio> DatosNegocio => Set<DatosNegocio>();
+    public DbSet<MovimientoCaja> MovimientosCaja => Set<MovimientoCaja>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<MovimientoCaja>(movimiento =>
+        {
+            movimiento.ToTable("movimientos_caja");
+            movimiento.Property(m => m.Tipo).HasConversion<string>().HasMaxLength(30);
+            movimiento.Property(m => m.Valor).HasPrecision(14, 2);
+            movimiento.Property(m => m.Concepto).HasMaxLength(RegistrarMovimientoCajaDto.MaximoConcepto).IsRequired();
+            movimiento.HasIndex(m => m.TurnoId);
+            movimiento.HasOne<TurnoCaja>().WithMany().HasForeignKey(m => m.TurnoId).OnDelete(DeleteBehavior.Restrict);
+            movimiento.HasOne(m => m.Usuario).WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<DatosNegocio>(negocio =>
         {
             negocio.ToTable("datos_negocio");
@@ -157,6 +170,9 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             turno.Property(t => t.Diferencia).HasPrecision(14, 2);
             turno.Property(t => t.Observaciones).HasMaxLength(500);
             turno.Property(t => t.TotalAnulado).HasPrecision(14, 2);
+            turno.Property(t => t.TotalIngresos).HasPrecision(14, 2);
+            turno.Property(t => t.TotalRetiros).HasPrecision(14, 2);
+            turno.Property(t => t.TotalGastos).HasPrecision(14, 2);
 
             turno.HasOne(t => t.Usuario).WithMany().HasForeignKey(t => t.UsuarioId).OnDelete(DeleteBehavior.Restrict);
             turno.HasOne(t => t.CerradoPor).WithMany().HasForeignKey(t => t.CerradoPorId).OnDelete(DeleteBehavior.Restrict);

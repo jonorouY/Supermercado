@@ -29,6 +29,67 @@ public static class TurnosEndpoints
         grupo.MapPost("/{id:long}/cerrar", Cerrar);
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapGet("/{id:long}/movimientos", Movimientos);
+        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Administrador);
+    }
+
+    /// <summary>Retiros, gastos e ingresos del turno, del más reciente al más antiguo.</summary>
+    private static async Task<IResult> Movimientos(long id, ClaimsPrincipal yo, PosDbContext db, CancellationToken ct)
+    {
+        var turno = await db.Turnos.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (turno is null)
+            return Results.NotFound();
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+            return Results.Forbid();
+
+        var movimientos = await db.MovimientosCaja.AsNoTracking()
+            .Where(m => m.TurnoId == id)
+            .OrderByDescending(m => m.Id)
+            .Select(m => new MovimientoCajaDto(m.Id, m.TurnoId, m.Tipo, m.Valor, m.Concepto, m.Usuario!.Nombre, m.FechaHora))
+            .ToListAsync(ct);
+        return Results.Ok(movimientos);
+    }
+
+    /// <summary>
+    /// Registra un retiro, gasto o ingreso en un turno abierto. Solo administradores (un cajero necesita
+    /// que un administrador autorice). Entra en el efectivo esperado del cierre.
+    /// </summary>
+    private static async Task<IResult> RegistrarMovimiento(long id, RegistrarMovimientoCajaDto datos, ClaimsPrincipal yo,
+        PosDbContext db, TimeProvider reloj, CancellationToken ct)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+
+        // "FOR SHARE": el turno no se puede cerrar mientras se guarda el movimiento (igual que una venta).
+        var turno = (await db.Turnos
+            .FromSql($"SELECT * FROM turnos_caja WHERE \"Id\" = {id} FOR SHARE")
+            .AsNoTracking()
+            .ToListAsync(ct)).FirstOrDefault();
+        if (turno is null)
+            return Results.NotFound();
+        if (turno.CerradoEl is not null)
+            return Results.Problem(title: "El turno ya se cerró",
+                detail: "No se pueden registrar retiros ni gastos en un turno cerrado.", statusCode: StatusCodes.Status409Conflict);
+
+        var movimiento = new MovimientoCaja
+        {
+            TurnoId = id,
+            Tipo = datos.Tipo,
+            Valor = datos.Valor,
+            Concepto = datos.Concepto.Trim(),
+            UsuarioId = yo.UsuarioId(),
+            FechaHora = reloj.GetUtcNow(),
+        };
+        db.MovimientosCaja.Add(movimiento);
+        await db.SaveChangesAsync(ct);
+        await transaccion.CommitAsync(ct);
+
+        var nombre = await db.Usuarios.Where(u => u.Id == movimiento.UsuarioId).Select(u => u.Nombre).FirstAsync(ct);
+        return Results.Created($"{Rutas.Turnos}/{id}/movimientos",
+            new MovimientoCajaDto(movimiento.Id, id, movimiento.Tipo, movimiento.Valor, movimiento.Concepto, nombre, movimiento.FechaHora));
     }
 
     /// <summary>¿Hay un turno abierto en esta caja? ¿El usuario tiene uno abierto en alguna caja?</summary>
@@ -137,7 +198,18 @@ public static class TurnosEndpoints
         turno.TotalVentas = totales?.Total ?? 0;
         turno.TotalIva = totales?.Iva ?? 0;
         turno.VentasEfectivo = porMetodo.Where(m => m.MetodoPago == MetodoPago.Efectivo).Sum(m => m.Total);
-        turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo);
+
+        // Retiros, gastos e ingresos de caja.
+        var movimientos = await db.MovimientosCaja.Where(m => m.TurnoId == turno.Id)
+            .GroupBy(m => m.Tipo)
+            .Select(g => new { Tipo = g.Key, Total = g.Sum(m => m.Valor) })
+            .ToListAsync(ct);
+        turno.TotalIngresos = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Ingreso).Sum(m => m.Total);
+        turno.TotalRetiros = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Retiro).Sum(m => m.Total);
+        turno.TotalGastos = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Gasto).Sum(m => m.Total);
+
+        turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo,
+            turno.TotalIngresos, turno.TotalRetiros, turno.TotalGastos);
         turno.EfectivoContado = datos.EfectivoContado;
         turno.Diferencia = CalculadoraCierre.Diferencia(datos.EfectivoContado, turno.EfectivoEsperado.Value);
         turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
@@ -251,5 +323,8 @@ public static class TurnosEndpoints
         t.Diferencia,
         t.Observaciones,
         t.CantidadAnuladas,
-        t.TotalAnulado);
+        t.TotalAnulado,
+        t.TotalIngresos,
+        t.TotalRetiros,
+        t.TotalGastos);
 }

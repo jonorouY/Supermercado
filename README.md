@@ -172,6 +172,7 @@ Después, cada vez que se abre la caja:
 | **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
 | **F2** | **Ventas del turno**: ver cada venta con sus productos, reimprimir cualquiera (F5) o **anularla** (Supr, ver abajo). |
 | **F5** | **Reimprimir** el tiquete de la última venta de esta caja. |
+| **F11** | **Retiros, gastos e ingresos** de dinero en el turno (ver abajo). |
 | **F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
 | **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
 
@@ -222,6 +223,23 @@ usuario y contraseña.
 - Solo se pueden anular ventas del **turno abierto**: un cierre ya cuadrado no se cambia.
 - La venta no se borra: queda marcada como anulada, con la fecha, quién la anuló y el motivo.
   Se puede imprimir el comprobante (el tiquete sale con **\*\*\* ANULADA \*\*\***).
+
+### Retiros, gastos e ingresos de caja (F11)
+
+Para el dinero que entra o sale de la caja sin ser una venta:
+
+| Tecla | Tipo | Ejemplo | En el cuadre |
+|---|---|---|---|
+| **F2** | **Retiro** | Sacar plata para la caja fuerte o para consignar | Resta |
+| **F3** | **Gasto** | Pagarle al proveedor, un domicilio, bolsas de basura | Resta |
+| **F4** | **Ingreso** | Meter más sencillo para dar cambio | Suma |
+
+Escriba el valor y el concepto y presione **Enter**. Lo debe autorizar un administrador (si quien está en
+la caja es cajero, el administrador escribe su usuario y contraseña). Se abre el cajón y se puede imprimir un
+comprobante con espacio para dos firmas (**F5** lo reimprime).
+
+En el cierre: **efectivo esperado = base + ventas en efectivo + ingresos − retiros − gastos**. El resumen
+del cierre (pantalla y tiquete) muestra cada uno por separado.
 
 ### Tiquete, impresora y datos del negocio (F10)
 
@@ -385,6 +403,7 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | POST | `/api/turnos` | Abrir turno con la base |
 | POST | `/api/turnos/{id}/cerrar` | Cerrar turno con el efectivo contado; devuelve el cuadre |
 | GET | `/api/turnos/{id}` · `/api/turnos?fecha=2026-11-30` | Un turno · turnos de un día (solo administrador) |
+| GET/POST | `/api/turnos/{id}/movimientos` | Retiros, gastos e ingresos del turno. Registrar: `{ "tipo": "Gasto", "valor": 35000, "concepto": "..." }`, solo administrador y turno abierto |
 | GET/PUT | `/api/negocio` | Datos del negocio para el tiquete (cambiarlos: solo administrador) |
 
 Todo, menos salud, licencia y el ingreso, necesita haber ingresado. Crear, modificar y desactivar
@@ -405,7 +424,6 @@ productos necesita un administrador.
 
 ## Pendiente / próximos pasos
 
-- Retiros y gastos pagados desde la caja (se restarán en el cuadre).
 - Devoluciones de ventas de turnos ya cerrados.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
 - Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).

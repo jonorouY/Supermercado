@@ -49,6 +49,21 @@ public sealed class ServicioImpresion(ClienteApi api)
         await EnviarAsync(config, EscPos.Tiquete(lineas, config, abrirCajon: false), $"Cierre turno {turno.Id}");
     }
 
+    /// <summary>Comprobante de retiro, gasto o ingreso. Abre el cajón si así está configurado (sale o entra dinero).</summary>
+    public async Task ImprimirMovimientoCajaAsync(MovimientoCajaDto movimiento, int numeroCaja, string cajero, bool imprimir)
+    {
+        var config = Configuracion;
+        if (!imprimir)
+        {
+            if (config.AbrirCajon)
+                await AbrirCajonAsync(config);
+            return;
+        }
+
+        var lineas = DisenoTiquete.MovimientoCaja(await NegocioAsync(), movimiento, numeroCaja, cajero, config.Columnas);
+        await EnviarAsync(config, EscPos.Tiquete(lineas, config, config.AbrirCajon), $"{movimiento.Tipo.Nombre()} {movimiento.Id}");
+    }
+
     public Task AbrirCajonAsync(ConfiguracionImpresora? config = null) =>
         EnviarAsync(config ?? Configuracion, EscPos.SoloCajon(), "Abrir cajón");
 

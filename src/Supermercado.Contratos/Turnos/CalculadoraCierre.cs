@@ -4,10 +4,12 @@ namespace Supermercado.Contratos.Turnos;
 public static class CalculadoraCierre
 {
     /// <summary>
-    /// Lo que debería haber en la caja: la base con la que se abrió más todo lo que entró en efectivo.
-    /// Cuando existan retiros o pagos desde la caja, se restan aquí.
+    /// Lo que debería haber en la caja: la base con la que se abrió, más lo que entró en efectivo por
+    /// ventas e ingresos, menos lo que salió por retiros y gastos.
     /// </summary>
-    public static decimal EfectivoEsperado(decimal baseInicial, decimal ventasEfectivo) => baseInicial + ventasEfectivo;
+    public static decimal EfectivoEsperado(decimal baseInicial, decimal ventasEfectivo, decimal ingresos = 0,
+        decimal retiros = 0, decimal gastos = 0) =>
+        baseInicial + ventasEfectivo + ingresos - retiros - gastos;
 
     /// <summary>Positivo: sobra dinero. Negativo: falta. Cero: la caja cuadra.</summary>
     public static decimal Diferencia(decimal efectivoContado, decimal efectivoEsperado) => efectivoContado - efectivoEsperado;

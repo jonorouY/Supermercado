@@ -133,6 +133,51 @@ public class TiqueteTests
     }
 
     [Theory]
+    [MemberData(nameof(Anchos))]
+    public void El_comprobante_de_caja_no_se_sale_del_papel(int columnas)
+    {
+        var movimiento = new MovimientoCajaDto(15, 77, TipoMovimientoCaja.Gasto, 135_000m,
+            "Pago a Distribuidora de Lácteos del Oriente Antioqueño factura FE-998877", "Administrador General", DateTimeOffset.Now);
+        var lineas = DisenoTiquete.MovimientoCaja(Negocio, movimiento, 2, "Ana María Rodríguez", columnas);
+
+        RevisarAncho(lineas, columnas);
+        var texto = string.Join("\n", lineas.Select(l => l.Texto));
+        Assert.Contains("GASTO DE CAJA", texto);
+        Assert.Contains("$135.000", texto);
+        Assert.Contains("Firma de quien recibe", texto);
+    }
+
+    [Fact]
+    public void El_cierre_muestra_retiros_gastos_e_ingresos()
+    {
+        var texto = string.Join("\n", DisenoTiquete.Cierre(Negocio,
+            Turno() with { TotalIngresos = 50_000m, TotalRetiros = 1_000_000m, TotalGastos = 35_000m }, 48).Select(l => l.Texto));
+        Assert.Contains("+ Ingresos a la caja", texto);
+        Assert.Contains("- Retiros", texto);
+        Assert.Contains("$1.000.000", texto);
+        Assert.Contains("- Gastos", texto);
+    }
+
+    [Fact]
+    public void El_efectivo_esperado_incluye_los_movimientos_de_caja()
+    {
+        Assert.Equal(200_000m + 500_000m + 50_000m - 300_000m - 35_000m,
+            CalculadoraCierre.EfectivoEsperado(200_000m, 500_000m, ingresos: 50_000m, retiros: 300_000m, gastos: 35_000m));
+        Assert.Equal(700_000m, CalculadoraCierre.EfectivoEsperado(200_000m, 500_000m));
+    }
+
+    [Theory]
+    [InlineData(TipoMovimientoCaja.Retiro, 50_000, "Caja fuerte", true)]
+    [InlineData(TipoMovimientoCaja.Gasto, 0, "Pago", false)]
+    [InlineData(TipoMovimientoCaja.Gasto, -100, "Pago", false)]
+    [InlineData(TipoMovimientoCaja.Ingreso, 10_000, "  ", false)]
+    [InlineData((TipoMovimientoCaja)99, 10_000, "Pago", false)]
+    public void Movimiento_de_caja_valida_los_datos(TipoMovimientoCaja tipo, decimal valor, string concepto, bool valido)
+    {
+        Assert.Equal(valido, new RegistrarMovimientoCajaDto(tipo, valor, concepto).Validar().Count == 0);
+    }
+
+    [Theory]
     [InlineData("", false)]
     [InlineData("  a ", false)]
     [InlineData("Error al cobrar", true)]

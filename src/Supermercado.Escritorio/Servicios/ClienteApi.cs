@@ -151,6 +151,25 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió los datos del negocio.");
     }
 
+    // ───────────────────────────── Retiros, gastos e ingresos ─────────────────────────────
+
+    public async Task<IReadOnlyList<MovimientoCajaDto>> MovimientosCajaAsync(long turnoId, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Turnos)}/{turnoId}/movimientos", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<MovimientoCajaDto>>(ct) ?? [];
+    }
+
+    /// <summary>Registra un retiro, gasto o ingreso (solo administrador).</summary>
+    public async Task<MovimientoCajaDto> RegistrarMovimientoCajaAsync(long turnoId, RegistrarMovimientoCajaDto datos,
+        CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Turnos)}/{turnoId}/movimientos", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<MovimientoCajaDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el movimiento.");
+    }
+
     public async Task<bool> ServidorDisponibleAsync(CancellationToken ct = default)
     {
         try

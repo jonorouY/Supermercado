@@ -132,6 +132,12 @@ public static class DisenoTiquete
         t.Add(new(DosColumnas("Base inicial", Dinero(turno.BaseInicial), columnas)));
         var efectivo = turno.PorMetodoPago.Where(m => m.MetodoPago == MetodoPago.Efectivo).Sum(m => m.Total);
         t.Add(new(DosColumnas("Ventas en efectivo", Dinero(efectivo), columnas)));
+        if (turno.TotalIngresos > 0)
+            t.Add(new(DosColumnas("+ Ingresos a la caja", Dinero(turno.TotalIngresos), columnas)));
+        if (turno.TotalRetiros > 0)
+            t.Add(new(DosColumnas("- Retiros", Dinero(turno.TotalRetiros), columnas)));
+        if (turno.TotalGastos > 0)
+            t.Add(new(DosColumnas("- Gastos", Dinero(turno.TotalGastos), columnas)));
         if (turno.EfectivoEsperado is { } esperado)
             t.Add(new(DosColumnas("Efectivo esperado", Dinero(esperado), columnas)));
         if (turno.EfectivoContado is { } contado)
@@ -163,6 +169,37 @@ public static class DisenoTiquete
         t.Add(new("Firma del cajero", Alineacion.Centro));
         t.Add(new(""));
         t.Add(new("Impreso: " + Fecha(DateTimeOffset.Now)));
+        return t;
+    }
+
+    /// <summary>Comprobante de un retiro, gasto o ingreso de caja, con espacio para firmar.</summary>
+    public static IReadOnlyList<LineaTiquete> MovimientoCaja(DatosNegocioDto negocio, MovimientoCajaDto movimiento,
+        int numeroCaja, string cajero, int columnas)
+    {
+        columnas = Ajustar(columnas);
+        var t = new List<LineaTiquete>();
+        if (!string.IsNullOrWhiteSpace(negocio.Nombre))
+            t.AddRange(Envolver(negocio.Nombre, columnas).Select(l => new LineaTiquete(l, Alineacion.Centro, Negrita: true)));
+        t.AddRange(Envolver(movimiento.Tipo.Nombre().ToUpperInvariant() + " DE CAJA", columnas / 2)
+            .Select(l => new LineaTiquete(l, Alineacion.Centro, true, true)));
+
+        t.Add(Separador(columnas));
+        t.Add(new(DosColumnas($"Comprobante #{movimiento.Id}", $"Caja {numeroCaja}", columnas)));
+        t.Add(new($"Turno #{movimiento.TurnoId}"));
+        t.Add(new(Fecha(movimiento.FechaHora)));
+        t.AddRange(Envolver("Cajero: " + cajero, columnas).Select(l => new LineaTiquete(l)));
+        t.AddRange(Envolver("Autorizó: " + movimiento.RegistradoPor, columnas).Select(l => new LineaTiquete(l)));
+        t.Add(Separador(columnas));
+        t.AddRange(Envolver("Concepto: " + movimiento.Concepto, columnas).Select(l => new LineaTiquete(l)));
+        t.Add(new(DosColumnas("VALOR", Dinero(movimiento.Valor), columnas / 2), Negrita: true, Grande: true));
+
+        foreach (var firma in new[] { "Firma de quien entrega", "Firma de quien recibe" })
+        {
+            t.Add(new(""));
+            t.Add(new(""));
+            t.Add(new(new string('_', Math.Min(columnas, 30)), Alineacion.Centro));
+            t.Add(new(firma, Alineacion.Centro));
+        }
         return t;
     }
 
