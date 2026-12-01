@@ -1,0 +1,101 @@
+using System.Net;
+using System.Net.Http.Json;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Reportes;
+using Supermercado.Contratos.Ventas;
+
+namespace Supermercado.Api.Tests.Integracion;
+
+/// <summary>Reportes de ventas: totales coherentes, ganancia con el costo del momento de la venta, anuladas aparte.</summary>
+[Collection(ColeccionPostgres.Nombre)]
+public sealed class ReportesTests(ServidorDePrueba servidor)
+{
+    private HttpClient Api => servidor.Admin;
+    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
+
+    [FactConPostgres]
+    public async Task La_ganancia_usa_el_costo_que_tenia_el_producto_al_venderlo()
+    {
+        var producto = await CrearProductoAsync(precio: 1000m, costo: 600m);
+        await VenderAsync(producto, 3m);
+
+        // Después de vender, el costo sube: la ganancia de esa venta no debe cambiar.
+        (await Api.PutAsJsonAsync($"{Rutas.Productos}/{producto.Id}", new GuardarProductoDto(
+            producto.CodigoBarras, producto.Nombre, producto.PrecioVenta, 800m, producto.PorcentajeIva, producto.Stock))).EnsureSuccessStatusCode();
+
+        var anulada = await VenderAsync(producto, 1m);
+        (await Api.PostAsJsonAsync($"{Rutas.Ventas}/{anulada.Id}/anular", new AnularVentaDto("Prueba de reportes"))).EnsureSuccessStatusCode();
+
+        var reporte = await ReporteAsync(Hoy, Hoy);
+
+        var fila = Assert.Single(reporte.Productos, p => p.ProductoId == producto.Id);
+        Assert.Equal(3m, fila.Cantidad);        // la anulada no cuenta
+        Assert.Equal(3000m, fila.Total);
+        Assert.Equal(3000m - 3 * 600m, fila.Ganancia);
+        Assert.True(reporte.CantidadAnuladas >= 1);
+    }
+
+    [FactConPostgres]
+    public async Task Los_totales_cuadran_entre_si()
+    {
+        await VenderAsync(await CrearProductoAsync(precio: 2500m, costo: 1000m, iva: 5m), 2m);
+
+        var r = await ReporteAsync(Hoy.AddDays(-1), Hoy);
+
+        Assert.True(r.CantidadVentas > 0);
+        Assert.Equal(r.TotalVentas, r.PorDia.Sum(d => d.Total));
+        Assert.Equal(r.CantidadVentas, r.PorDia.Sum(d => d.CantidadVentas));
+        Assert.Equal(r.TotalVentas, r.PorCajero.Sum(c => c.Total));
+        Assert.Equal(r.TotalVentas, r.PorIva.Sum(i => i.Total));
+        Assert.Equal(r.TotalIva, r.PorIva.Sum(i => i.Iva));
+        Assert.Equal(r.TotalVentas, r.PorMetodoPago.Sum(m => m.Total)); // las pruebas pagan exacto
+        Assert.Equal(r.TotalVentas - r.CostoTotal, r.Ganancia);
+        Assert.Equal(r.Ganancia, r.PorDia.Sum(d => d.Ganancia));
+        Assert.Contains(r.PorCajero, c => c.Cajero == "Administrador de pruebas");
+    }
+
+    [FactConPostgres]
+    public async Task Rango_invalido_y_cierres()
+    {
+        var alReves = await Api.GetAsync($"{Rutas.Reportes}/ventas?desde={Hoy:yyyy-MM-dd}&hasta={Hoy.AddDays(-1):yyyy-MM-dd}");
+        var muyLargo = await Api.GetAsync($"{Rutas.Reportes}/ventas?desde={Hoy.AddYears(-2):yyyy-MM-dd}&hasta={Hoy:yyyy-MM-dd}");
+        Assert.Equal(HttpStatusCode.BadRequest, alReves.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, muyLargo.StatusCode);
+
+        var cierres = await Api.GetFromJsonAsync<List<CierreResumenDto>>(
+            $"{Rutas.Reportes}/cierres?desde={Hoy:yyyy-MM-dd}&hasta={Hoy:yyyy-MM-dd}");
+        Assert.NotNull(cierres);
+        Assert.All(cierres!, c => Assert.Equal(c.EfectivoContado - c.EfectivoEsperado, c.Diferencia));
+    }
+
+    // ───────────────────────────── Ayudantes ─────────────────────────────
+
+    private async Task<ReporteVentasDto> ReporteAsync(DateOnly desde, DateOnly hasta)
+    {
+        var respuesta = await Api.GetAsync($"{Rutas.Reportes}/ventas?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}");
+        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+        return (await respuesta.Content.ReadFromJsonAsync<ReporteVentasDto>())!;
+    }
+
+    private async Task<ProductoDto> CrearProductoAsync(decimal precio, decimal costo, decimal iva = 19m)
+    {
+        var codigo = "R" + Guid.NewGuid().ToString("N")[..12];
+        var respuesta = await Api.PostAsJsonAsync(Rutas.Productos,
+            new GuardarProductoDto(codigo, "Producto " + codigo, precio, costo, iva, 100m));
+        respuesta.EnsureSuccessStatusCode();
+        return (await respuesta.Content.ReadFromJsonAsync<ProductoDto>())!;
+    }
+
+    private async Task<VentaDto> VenderAsync(ProductoDto producto, decimal cantidad)
+    {
+        var total = producto.PrecioVenta * cantidad;
+        var respuesta = await Api.PostAsJsonAsync(Rutas.Ventas, new RegistrarVentaDto(
+            Guid.NewGuid(), ServidorDePrueba.NumeroCaja,
+            [new LineaVentaDto(producto.Id, cantidad)],
+            [new PagoDto(MetodoPago.Efectivo, total)],
+            total));
+        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+        return (await respuesta.Content.ReadFromJsonAsync<VentaDto>())!;
+    }
+}

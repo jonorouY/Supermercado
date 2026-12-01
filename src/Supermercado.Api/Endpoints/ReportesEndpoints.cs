@@ -1,0 +1,178 @@
+using Microsoft.EntityFrameworkCore;
+using Supermercado.Api.Datos;
+using Supermercado.Api.Seguridad;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Reportes;
+using Supermercado.Contratos.Ventas;
+
+namespace Supermercado.Api.Endpoints;
+
+/// <summary>
+/// Reportes para el dueño: ventas, ganancia, productos, medios de pago, cajeros, IVA y cierres de caja.
+/// Solo administradores. (Más adelante se podrá exigir el módulo Reportes de la licencia.)
+/// </summary>
+public static class ReportesEndpoints
+{
+    private const int MaximoProductos = 500;
+
+    public static void MapReportes(this IEndpointRouteBuilder app)
+    {
+        var grupo = app.MapGroup(Rutas.Reportes)
+            .WithTags("Reportes")
+            .RequireAuthorization(Politicas.Administrador);
+
+        grupo.MapGet("/ventas", Ventas);
+        grupo.MapGet("/cierres", Cierres);
+    }
+
+    private static async Task<IResult> Ventas(DateOnly desde, DateOnly hasta, PosDbContext db, TimeProvider reloj,
+        CancellationToken ct)
+    {
+        if (RangoReporte.Revisar(desde, hasta) is { } error)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Rango"] = [error] });
+
+        // Los días se cuentan con la hora del PC servidor (Colombia), no la hora UTC.
+        var zona = reloj.LocalTimeZone;
+        var inicio = VentasEndpoints.InicioDelDiaUtc(desde, zona);
+        var fin = VentasEndpoints.InicioDelDiaUtc(hasta.AddDays(1), zona);
+
+        var enRango = db.Ventas.AsNoTracking().Where(v => v.FechaHora >= inicio && v.FechaHora < fin);
+        var vigentes = enRango.Where(v => v.AnuladaEl == null);
+
+        // Una fila por venta (pocos datos), para agrupar por día y cajero con la hora local.
+        var ventas = await vigentes
+            .Select(v => new
+            {
+                v.FechaHora,
+                v.Total,
+                v.Subtotal,
+                v.TotalIva,
+                v.UsuarioId,
+                Costo = v.Detalles.Sum(d => d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo)),
+            })
+            .ToListAsync(ct);
+
+        var anuladas = await enRango.Where(v => v.AnuladaEl != null)
+            .GroupBy(v => 1)
+            .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.Total) })
+            .FirstOrDefaultAsync(ct);
+
+        var porDia = ventas
+            .GroupBy(v => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(v.FechaHora, zona).DateTime))
+            .OrderBy(g => g.Key)
+            .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Total - v.Costo))))
+            .ToList();
+
+        var nombres = await db.Usuarios.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Nombre, ct);
+        var porCajero = ventas
+            .GroupBy(v => v.UsuarioId)
+            .Select(g => new VentasPorCajeroDto(
+                g.Key is { } id && nombres.TryGetValue(id, out var nombre) ? nombre : "(sin cajero)",
+                g.Count(), g.Sum(v => v.Total)))
+            .OrderByDescending(c => c.Total)
+            .ToList();
+
+        var porMetodo = (await vigentes
+                .SelectMany(v => v.Pagos)
+                .GroupBy(p => p.MetodoPago)
+                .Select(g => new { Metodo = g.Key, Cantidad = g.Select(p => p.VentaId).Distinct().Count(), Total = g.Sum(p => p.Valor) })
+                .ToListAsync(ct))
+            .Select(m => new VentasPorMetodoDto(m.Metodo, m.Cantidad, m.Total))
+            .OrderByDescending(m => m.Total)
+            .ToList();
+
+        var detalles = vigentes
+            .SelectMany(v => v.Detalles)
+            .Select(d => new
+            {
+                d.ProductoId,
+                d.PorcentajeIva,
+                d.Cantidad,
+                d.Base,
+                d.Iva,
+                d.Total,
+                Costo = d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo),
+            });
+
+        var porIva = (await detalles
+                .GroupBy(d => d.PorcentajeIva)
+                .Select(g => new { Porcentaje = g.Key, Base = g.Sum(d => d.Base), Iva = g.Sum(d => d.Iva), Total = g.Sum(d => d.Total) })
+                .ToListAsync(ct))
+            .OrderByDescending(i => i.Porcentaje)
+            .Select(i => new ResumenIvaDto(i.Porcentaje, i.Base, i.Iva, i.Total))
+            .ToList();
+
+        var productos = await detalles
+            .GroupBy(d => d.ProductoId)
+            .Select(g => new { ProductoId = g.Key, Cantidad = g.Sum(d => d.Cantidad), Total = g.Sum(d => d.Total), Costo = g.Sum(d => d.Costo) })
+            .OrderByDescending(p => p.Total)
+            .Take(MaximoProductos)
+            .ToListAsync(ct);
+        var ids = productos.Select(p => p.ProductoId).ToList();
+        var datosProductos = await db.Productos.AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.CodigoBarras, p.Nombre }, ct);
+
+        var totalVentas = ventas.Sum(v => v.Total);
+        var costoTotal = Redondear(ventas.Sum(v => v.Costo));
+
+        return Results.Ok(new ReporteVentasDto(
+            desde,
+            hasta,
+            ventas.Count,
+            totalVentas,
+            ventas.Sum(v => v.Subtotal),
+            ventas.Sum(v => v.TotalIva),
+            costoTotal,
+            totalVentas - costoTotal,
+            anuladas?.Cantidad ?? 0,
+            anuladas?.Total ?? 0,
+            porDia,
+            porMetodo,
+            porCajero,
+            porIva,
+            productos.Select(p => new ProductoVendidoDto(
+                    p.ProductoId,
+                    datosProductos.GetValueOrDefault(p.ProductoId)?.CodigoBarras ?? "",
+                    datosProductos.GetValueOrDefault(p.ProductoId)?.Nombre ?? $"Producto {p.ProductoId}",
+                    p.Cantidad,
+                    p.Total,
+                    Redondear(p.Total - p.Costo)))
+                .ToList()));
+    }
+
+    /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>
+    private static async Task<IResult> Cierres(DateOnly desde, DateOnly hasta, PosDbContext db, TimeProvider reloj,
+        CancellationToken ct)
+    {
+        if (RangoReporte.Revisar(desde, hasta) is { } error)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Rango"] = [error] });
+
+        var zona = reloj.LocalTimeZone;
+        var inicio = VentasEndpoints.InicioDelDiaUtc(desde, zona);
+        var fin = VentasEndpoints.InicioDelDiaUtc(hasta.AddDays(1), zona);
+
+        var cierres = await db.Turnos.AsNoTracking()
+            .Where(t => t.CerradoEl >= inicio && t.CerradoEl < fin)
+            .OrderByDescending(t => t.CerradoEl)
+            .Select(t => new CierreResumenDto(
+                t.Id,
+                t.NumeroCaja,
+                t.Usuario!.Nombre,
+                t.AbiertoEl,
+                t.CerradoEl!.Value,
+                t.CerradoPor != null ? t.CerradoPor.Nombre : null,
+                t.CantidadVentas,
+                t.TotalVentas,
+                t.BaseInicial,
+                t.EfectivoEsperado ?? 0,
+                t.EfectivoContado ?? 0,
+                t.Diferencia ?? 0,
+                t.Observaciones))
+            .ToListAsync(ct);
+
+        return Results.Ok(cierres);
+    }
+
+    private static decimal Redondear(decimal valor) => Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+}

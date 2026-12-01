@@ -83,6 +83,7 @@ app.MapUsuarios();
 app.MapTurnos();
 app.MapNegocio();
 app.MapRespaldos();
+app.MapReportes();
 
 app.Run();
 

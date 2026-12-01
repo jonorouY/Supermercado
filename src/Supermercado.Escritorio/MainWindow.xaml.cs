@@ -183,6 +183,11 @@ public partial class MainWindow : Window
                 MovimientosDeCaja();
                 break;
 
+            case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await VerReportesAsync();
+                break;
+
             case Key.F12:
                 e.Handled = true;
                 await CobrarAsync();
@@ -409,6 +414,22 @@ public partial class MainWindow : Window
             MostrarInfo(ventana.Anuladas.Count == 1
                 ? $"Se anuló la venta #{ventana.Anuladas[0].Id}."
                 : $"Se anularon {ventana.Anuladas.Count} ventas.");
+    }
+
+    /// <summary>Ctrl+R: reportes de ventas, ganancia, IVA y cierres. Solo administrador.</summary>
+    private async Task VerReportesAsync()
+    {
+        var admin = PedirAdministrador("Ver los reportes de ventas.");
+        if (admin is null)
+            return;
+        try
+        {
+            new VentanaReportes(admin.Api) { Owner = this }.ShowDialog();
+        }
+        finally
+        {
+            await admin.TerminarAsync();
+        }
     }
 
     /// <summary>F11: retiros, gastos e ingresos de dinero en el turno.</summary>

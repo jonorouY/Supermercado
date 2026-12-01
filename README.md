@@ -173,6 +173,7 @@ Después, cada vez que se abre la caja:
 | **F2** | **Ventas del turno**: ver cada venta con sus productos, reimprimir cualquiera (F5) o **anularla** (Supr, ver abajo). |
 | **F5** | **Reimprimir** el tiquete de la última venta de esta caja. |
 | **F11** | **Retiros, gastos e ingresos** de dinero en el turno (ver abajo). |
+| **Ctrl + R** | **Reportes**: ventas, ganancia, productos más vendidos, medios de pago, cajeros, IVA y cierres. Solo administrador. |
 | **F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
 | **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
 
@@ -223,6 +224,26 @@ usuario y contraseña.
 - Solo se pueden anular ventas del **turno abierto**: un cierre ya cuadrado no se cambia.
 - La venta no se borra: queda marcada como anulada, con la fecha, quién la anuló y el motivo.
   Se puede imprimir el comprobante (el tiquete sale con **\*\*\* ANULADA \*\*\***).
+
+### Reportes (Ctrl + R)
+
+Escoja las fechas (o un botón rápido: *Hoy, Ayer, Últimos 7 días, Este mes, Mes pasado, Este año*) y
+presione **Enter**. Si quien está en la caja es cajero, un administrador debe autorizar.
+
+| Pestaña | Qué muestra |
+|---|---|
+| **Resumen** | Total vendido, número de ventas, ticket promedio, **ganancia** y margen, costo, IVA, anuladas; y una tabla por día. |
+| **Productos** | Los más vendidos (en pesos), con cantidad, ganancia y margen. Clic en un encabezado para ordenar. |
+| **Medios de pago y cajeros** | Cuánto entró por efectivo, tarjeta, Nequi...; y cuánto vendió cada cajero. |
+| **IVA** | Base e IVA por tarifa (19 %, 5 %, 0 %), de apoyo para la declaración. |
+| **Cierres de caja** | Cada cierre con lo esperado, lo contado y si sobró o faltó. |
+
+- **Ganancia = lo vendido − costo.** Cada venta guarda el costo que tenía el producto en ese momento, así
+  que cambiar el costo después no altera la ganancia de las ventas viejas. (En ventas hechas antes de esta
+  versión se usa el costo actual del producto.) Mantenga el costo de los productos al día (F8).
+- Las ventas **anuladas no suman**; se muestran aparte.
+- **Exportar a Excel** (o **Ctrl + E**) guarda un archivo `.csv` que Excel abre directo, con todas las pestañas.
+- Un reporte puede abarcar hasta un año.
 
 ### Retiros, gastos e ingresos de caja (F11)
 
@@ -466,6 +487,8 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | POST | `/api/turnos/{id}/cerrar` | Cerrar turno con el efectivo contado; devuelve el cuadre |
 | GET | `/api/turnos/{id}` · `/api/turnos?fecha=2026-11-30` | Un turno · turnos de un día (solo administrador) |
 | GET/POST | `/api/turnos/{id}/movimientos` | Retiros, gastos e ingresos del turno. Registrar: `{ "tipo": "Gasto", "valor": 35000, "concepto": "..." }`, solo administrador y turno abierto |
+| GET | `/api/reportes/ventas?desde=2026-12-01&hasta=2026-12-31` | Reporte de ventas, ganancia, productos, medios de pago, cajeros e IVA (solo administrador) |
+| GET | `/api/reportes/cierres?desde=...&hasta=...` | Cierres de caja del periodo (solo administrador) |
 | GET/POST | `/api/respaldos` | Estado de las copias de seguridad · sacar una copia ahora (solo administrador) |
 | GET/PUT | `/api/negocio` | Datos del negocio para el tiquete (cambiarlos: solo administrador) |
 
