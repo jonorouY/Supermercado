@@ -71,11 +71,10 @@ public sealed class Carrito
         IdOperacion = Guid.NewGuid();
     }
 
-    public RegistrarVentaDto CrearVenta(int numeroCaja, decimal recibido) => new(
+    public RegistrarVentaDto CrearVenta(int numeroCaja, IReadOnlyList<PagoDto> pagos) => new(
         IdOperacion,
         numeroCaja,
         Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad)).ToList(),
-        MetodoPago.Efectivo,
-        recibido,
+        pagos,
         Total);
 }

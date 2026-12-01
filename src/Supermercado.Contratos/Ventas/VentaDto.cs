@@ -2,6 +2,8 @@ namespace Supermercado.Contratos.Ventas;
 
 /// <summary>Una venta guardada, como la devuelve el servidor.</summary>
 /// <param name="Subtotal">Suma de las bases (sin IVA).</param>
+/// <param name="MetodoPago">El medio con que se pagó, o Mixto si se usaron varios (el detalle está en Pagos).</param>
+/// <param name="Recibido">Todo lo que entregó el cliente, sumando todos los medios.</param>
 public sealed record VentaDto(
     long Id,
     DateTimeOffset FechaHora,
@@ -12,6 +14,7 @@ public sealed record VentaDto(
     MetodoPago MetodoPago,
     decimal Recibido,
     decimal Cambio,
+    IReadOnlyList<PagoDto> Pagos,
     IReadOnlyList<DetalleVentaDto> Lineas,
     IReadOnlyList<ResumenIvaDto> DesgloseIva);
 

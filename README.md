@@ -3,7 +3,7 @@
 Programa de punto de venta (POS) para supermercados, hecho en C# con .NET 10, para Windows 10/11.
 
 Ya tiene el servidor, la base de datos, los productos, la **pantalla de venta de la caja** (lector de
-código de barras, carrito, IVA, cobro en efectivo con cambio), **usuarios** (administrador y cajeros),
+código de barras, carrito, IVA, cobro en efectivo, tarjeta, Nequi, Daviplata, transferencia o pago mixto), **usuarios** (administrador y cajeros),
 **turnos de caja con cierre y cuadre**, y el sistema de licencias por planes.
 El inventario, los reportes, etc. se irán agregando encima de esto.
 
@@ -112,11 +112,25 @@ como un teclado que escribe el código y presiona Enter, así que no hay que con
 | **↑ ↓** | Escoger un producto de la lista. |
 | **F4** | Cambiar la cantidad del producto escogido. |
 | **Supr** | Quitar el producto escogido. |
-| **F12** | Cobrar: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y Enter. Muestra el cambio. |
+| **F12** | Cobrar (ver abajo *Medios de pago*). Si paga exacto en efectivo: F12 y Enter. |
 | **F8** | Administrar productos: crear, modificar, desactivar (ver abajo). |
 | **Esc** | Cancelar la venta (pide confirmación). |
 
 A la derecha se ven el total, el subtotal sin IVA y el IVA separado por tarifa (19 %, 5 %).
+
+### Medios de pago
+
+Al presionar **F12** sale la ventana de cobro con una casilla por medio de pago: **Efectivo**,
+**Tarjeta** (débito/crédito), **Nequi**, **Daviplata** y **Transferencia** bancaria.
+
+- **Todo en efectivo**: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y Enter. Muestra el cambio.
+- **Todo con tarjeta / Nequi / Daviplata / transferencia**: presione **F2** (tarjeta), **F3** (Nequi),
+  **F4** (Daviplata) o **F5** (transferencia): se llena con el total. Si quiere, escriba el número de
+  aprobación al lado. Enter para cobrar.
+- **Pago mixto**: escriba en cada casilla cuánto paga con ese medio. Por ejemplo, total $50.000:
+  F3 y escriba 20.000 en Nequi, y en Efectivo el billete que le dieron (50.000). La ventana va
+  mostrando cuánto **falta** o el **cambio**.
+- Solo el efectivo da cambio: tarjeta y transferencias no pueden sumar más que el total.
 
 ### Primer uso, ingreso y turnos
 
@@ -133,7 +147,7 @@ Después, cada vez que se abre la caja:
 
 | Tecla | Qué hace |
 |---|---|
-| **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que *debería haber* (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
+| **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base, sin vouchers) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que entró por **otros medios** (tarjeta, Nequi, Daviplata, transferencias, para revisar contra el datáfono y las apps), lo que *debería haber* en efectivo (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
 | **F7** | Cambiar de usuario (salir). El turno **no** se cierra: el mismo cajero puede volver a ingresar y seguir. |
 | **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
 | **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
@@ -298,13 +312,13 @@ productos necesita un administrador.
 | POST | `/api/productos` | Crea un producto |
 | PUT | `/api/productos/{id}` | Modifica un producto |
 | DELETE | `/api/productos/{id}` | Desactiva un producto (no se borra, para no perder el historial) |
-| POST | `/api/ventas` | Registra una venta y descuenta el inventario |
+| POST | `/api/ventas` | Registra una venta (con uno o varios pagos) y descuenta el inventario |
 | GET | `/api/ventas/{id}` | Una venta con sus productos y el desglose de IVA |
 | GET | `/api/ventas?fecha=2026-11-30&numeroCaja=1` | Ventas de un día (hoy si no se indica), opcionalmente de una caja |
 
 ## Pendiente / próximos pasos
 
-- Otros medios de pago (tarjeta, transferencia), anular ventas, retiros y gastos pagados desde la caja
+- Anular ventas, retiros y gastos pagados desde la caja
   (se restarán en el cuadre).
 - Imprimir el tiquete de la venta y el cierre de caja.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).

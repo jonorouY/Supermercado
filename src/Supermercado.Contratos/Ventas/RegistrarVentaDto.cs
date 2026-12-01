@@ -15,16 +15,20 @@ public sealed record LineaVentaDto(int ProductoId, decimal Cantidad);
 /// El total que la caja le mostró al cliente. Si un precio cambió mientras tanto, el servidor
 /// rechaza la venta para que el cajero no cobre un valor distinto al que dijo.
 /// </param>
+/// <param name="Pagos">
+/// Cómo pagó el cliente: uno o varios medios (pago mixto). En efectivo va lo que entregó; el servidor
+/// calcula el cambio.
+/// </param>
 public sealed record RegistrarVentaDto(
     Guid IdOperacion,
     int NumeroCaja,
     IReadOnlyList<LineaVentaDto> Lineas,
-    MetodoPago MetodoPago,
-    decimal Recibido,
+    IReadOnlyList<PagoDto> Pagos,
     decimal TotalEsperado)
 {
     public const int MaximoLineas = 500;
     public const decimal MaximaCantidad = 10_000m;
+    public const decimal MaximoDinero = 100_000_000m;
 
     public Dictionary<string, string[]> Validar()
     {
@@ -45,8 +49,16 @@ public sealed record RegistrarVentaDto(
         else if (Lineas.Any(l => decimal.Round(l.Cantidad, 3) != l.Cantidad))
             errores[nameof(Lineas)] = ["Las cantidades pueden tener máximo 3 decimales."];
 
-        if (Recibido < 0)
-            errores[nameof(Recibido)] = ["El valor recibido no puede ser negativo."];
+        if (Pagos is null || Pagos.Count == 0)
+            errores[nameof(Pagos)] = ["Falta indicar cómo pagó el cliente."];
+        else if (Pagos.Any(p => p.MetodoPago == MetodoPago.Mixto || !Enum.IsDefined(p.MetodoPago)))
+            errores[nameof(Pagos)] = ["Medio de pago no válido."];
+        else if (Pagos.GroupBy(p => p.MetodoPago).Any(g => g.Count() > 1))
+            errores[nameof(Pagos)] = ["Cada medio de pago puede ir una sola vez."];
+        else if (Pagos.Any(p => p.Valor <= 0 || p.Valor > MaximoDinero))
+            errores[nameof(Pagos)] = [$"Cada pago debe ser mayor que cero y menor que {MaximoDinero:N0}."];
+        else if (Pagos.Any(p => p.Referencia?.Trim().Length > PagoDto.MaximoReferencia))
+            errores[nameof(Pagos)] = [$"La referencia del pago puede tener máximo {PagoDto.MaximoReferencia} caracteres."];
 
         return errores;
     }

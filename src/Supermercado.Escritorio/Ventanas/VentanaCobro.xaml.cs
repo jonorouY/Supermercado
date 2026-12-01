@@ -1,76 +1,199 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 
 namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
-/// Pide cuánto dinero entregó el cliente y muestra el cambio (tecla F12 en la caja).
-/// Si se deja vacío, se asume que pagó exacto.
+/// Cobro de la venta (tecla F12 en la caja). El cliente puede pagar en efectivo, con tarjeta, Nequi,
+/// Daviplata, transferencia, o mezclando varios (pago mixto). Muestra cuánto falta o el cambio.
+/// Si todo se deja vacío, se asume que pagó exacto en efectivo.
 /// </summary>
 public partial class VentanaCobro : Window
 {
     private readonly decimal _total;
+    private readonly List<FilaPago> _filas = [];
+
+    /// <summary>Un medio de pago en la ventana: su casilla de valor y (si no es efectivo) la de referencia.</summary>
+    private sealed record FilaPago(MetodoPago Metodo, Key? Tecla, TextBox Valor, TextBox? Referencia);
 
     public VentanaCobro(decimal total)
     {
         InitializeComponent();
         _total = total;
         TextoTotal.Text = total.ToString("C0");
-        MostrarCambio();
+        CrearFilas();
+        MostrarResultado();
     }
 
-    /// <summary>Dinero que entregó el cliente.</summary>
-    public decimal Recibido { get; private set; }
+    /// <summary>Lo que entregó el cliente con cada medio (en efectivo, lo que entregó antes del cambio).</summary>
+    public IReadOnlyList<PagoDto> Pagos { get; private set; } = [];
 
-    private void Window_Loaded(object sender, RoutedEventArgs e) => CajaRecibido.Focus();
+    private void CrearFilas()
+    {
+        // Efectivo no tiene tecla: es donde empieza el cursor. Los demás: F2, F3, F4, F5.
+        Key?[] teclas = [null, Key.F2, Key.F3, Key.F4, Key.F5];
+        for (var i = 0; i < MetodosPago.Todos.Count; i++)
+        {
+            var metodo = MetodosPago.Todos[i];
+            var tecla = teclas[i];
+            var fila = TablaPagos.RowDefinitions.Count;
+            TablaPagos.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-    private void CajaRecibido_TextChanged(object sender, TextChangedEventArgs e) => MostrarCambio();
+            var etiqueta = new TextBlock
+            {
+                Text = (tecla is null ? "" : $"{tecla}  ") + metodo.Nombre(),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 6, 16, 0),
+                FontWeight = metodo == MetodoPago.Efectivo ? FontWeights.SemiBold : FontWeights.Normal,
+            };
+            var valor = new TextBox
+            {
+                FontSize = metodo == MetodoPago.Efectivo ? 28 : 22,
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalContentAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 6, 0, 0),
+            };
+            valor.TextChanged += (_, _) => MostrarResultado();
+            valor.GotKeyboardFocus += (_, _) => valor.SelectAll();
 
-    private void MostrarCambio()
+            TextBox? referencia = null;
+            if (metodo != MetodoPago.Efectivo)
+            {
+                referencia = new TextBox
+                {
+                    FontSize = 16,
+                    Padding = new Thickness(4, 2, 4, 2),
+                    Margin = new Thickness(8, 6, 0, 0),
+                    MaxLength = PagoDto.MaximoReferencia,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetRow(referencia, fila);
+                Grid.SetColumn(referencia, 2);
+                TablaPagos.Children.Add(referencia);
+            }
+
+            Grid.SetRow(etiqueta, fila);
+            Grid.SetRow(valor, fila);
+            Grid.SetColumn(valor, 1);
+            TablaPagos.Children.Add(etiqueta);
+            TablaPagos.Children.Add(valor);
+            _filas.Add(new FilaPago(metodo, tecla, valor, referencia));
+        }
+    }
+
+    private FilaPago Efectivo => _filas[0];
+
+    private void Window_Loaded(object sender, RoutedEventArgs e) => Efectivo.Valor.Focus();
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        // F2..F5: poner en ese medio lo que falta por pagar y pasar a su casilla.
+        var fila = _filas.FirstOrDefault(f => f.Tecla == e.Key);
+        if (fila is not null)
+        {
+            e.Handled = true;
+            var otros = _filas.Where(f => f != fila && f.Metodo != MetodoPago.Efectivo).Sum(f => LeerValor(f) ?? 0);
+            var efectivo = LeerValor(Efectivo) ?? 0;
+            var falta = Math.Max(0, _total - otros - efectivo);
+            fila.Valor.Text = falta > 0 ? Numeros.MostrarPrecio(falta) : "";
+            fila.Valor.Focus();
+            fila.Valor.SelectAll();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>Valor escrito en una casilla: null si está vacía o no es un número.</summary>
+    private static decimal? LeerValor(FilaPago fila) =>
+        Numeros.IntentarLeerDinero(fila.Valor.Text, out var valor) ? valor : null;
+
+    private bool TodoVacio => _filas.All(f => string.IsNullOrWhiteSpace(f.Valor.Text));
+
+    /// <summary>
+    /// Arma la lista de pagos con lo escrito. Devuelve false (y la casilla con el error) si algo no es un número.
+    /// </summary>
+    private bool LeerPagos(out List<PagoDto> pagos, out TextBox? casillaMala)
+    {
+        pagos = [];
+        casillaMala = null;
+
+        // Todo vacío: pagó exacto en efectivo.
+        if (TodoVacio)
+        {
+            pagos.Add(new PagoDto(MetodoPago.Efectivo, _total));
+            return true;
+        }
+
+        foreach (var fila in _filas)
+        {
+            if (string.IsNullOrWhiteSpace(fila.Valor.Text))
+                continue;
+            if (LeerValor(fila) is not { } valor)
+            {
+                casillaMala = fila.Valor;
+                return false;
+            }
+            if (valor > 0)
+                pagos.Add(new PagoDto(fila.Metodo, valor, string.IsNullOrWhiteSpace(fila.Referencia?.Text) ? null : fila.Referencia!.Text.Trim()));
+        }
+        return true;
+    }
+
+    private void MostrarResultado()
     {
         TextoError.Text = "";
-        if (!LeerRecibido(out var recibido))
+        if (!LeerPagos(out var pagos, out _))
         {
-            TextoCambio.Text = "-";
+            EtiquetaResultado.Text = "Cambio:";
+            TextoResultado.Text = "-";
+            TextoResultado.Foreground = Brushes.Gray;
             return;
         }
 
-        var cambio = CalculadoraVenta.CalcularCambio(_total, recibido);
-        TextoCambio.Text = cambio >= 0 ? cambio.ToString("C0") : "Falta " + (-cambio).ToString("C0");
-        TextoCambio.Foreground = cambio >= 0 ? System.Windows.Media.Brushes.DarkGreen : System.Windows.Media.Brushes.Firebrick;
-    }
-
-    private bool LeerRecibido(out decimal recibido)
-    {
-        if (string.IsNullOrWhiteSpace(CajaRecibido.Text))
+        var resultado = CalculadoraPagos.Calcular(_total, pagos);
+        if (resultado.EsValido)
         {
-            recibido = _total;
-            return true;
+            EtiquetaResultado.Text = "Cambio:";
+            TextoResultado.Text = resultado.Cambio.ToString("C0");
+            TextoResultado.Foreground = Brushes.DarkGreen;
         }
-        return Numeros.IntentarLeerDinero(CajaRecibido.Text, out recibido);
+        else
+        {
+            var falta = CalculadoraPagos.Falta(_total, pagos);
+            EtiquetaResultado.Text = falta > 0 ? "Falta:" : "Revise:";
+            TextoResultado.Text = falta > 0 ? falta.ToString("C0") : "Se pasó";
+            TextoResultado.Foreground = Brushes.Firebrick;
+        }
     }
 
     private void Cobrar_Click(object sender, RoutedEventArgs e)
     {
-        if (!LeerRecibido(out var recibido))
+        if (!LeerPagos(out var pagos, out var casillaMala))
         {
-            TextoError.Text = "Escriba el valor recibido, por ejemplo 50000.";
-            CajaRecibido.Focus();
-            CajaRecibido.SelectAll();
+            Error("Escriba los valores en números, por ejemplo 50000 o 50.000.", casillaMala);
             return;
         }
 
-        if (recibido < _total)
+        var resultado = CalculadoraPagos.Calcular(_total, pagos);
+        if (!resultado.EsValido)
         {
-            TextoError.Text = "El dinero recibido no alcanza para el total.";
-            CajaRecibido.Focus();
-            CajaRecibido.SelectAll();
+            Error(resultado.Error!, Efectivo.Valor);
             return;
         }
 
-        Recibido = recibido;
+        Pagos = pagos;
         DialogResult = true;
+    }
+
+    private void Error(string mensaje, TextBox? casilla)
+    {
+        System.Media.SystemSounds.Beep.Play();
+        TextoError.Text = mensaje;
+        casilla?.Focus();
+        casilla?.SelectAll();
     }
 }
