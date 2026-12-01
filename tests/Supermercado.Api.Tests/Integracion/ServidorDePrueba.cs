@@ -53,6 +53,10 @@ public sealed class ServidorDePrueba : IAsyncLifetime
         (await Admin.PostAsJsonAsync(Rutas.Turnos, new AbrirTurnoDto(NumeroCaja, 0m))).EnsureSuccessStatusCode();
     }
 
+    /// <summary>Un cliente que no ha ingresado (para probar que se exige sesión).</summary>
+    public HttpClient CrearClienteSinSesion() =>
+        _fabrica?.CreateClient() ?? throw new InvalidOperationException("No hay PostgreSQL para las pruebas.");
+
     public async Task DisposeAsync()
     {
         if (_fabrica is not null)
@@ -107,6 +111,16 @@ public sealed class ServidorDePrueba : IAsyncLifetime
         }
         return null;
     }
+}
+
+/// <summary>
+/// Todas las clases de pruebas con PostgreSQL comparten un mismo servidor y corren una tras otra
+/// (si no, cada una borraría la base de pruebas mientras la otra la usa).
+/// </summary>
+[CollectionDefinition(Nombre)]
+public sealed class ColeccionPostgres : ICollectionFixture<ServidorDePrueba>
+{
+    public const string Nombre = "PostgreSQL";
 }
 
 /// <summary>Prueba que necesita PostgreSQL: se omite (no falla) si no está disponible.</summary>

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Dominio;
+using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Ventas;
 
@@ -14,9 +15,24 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Sesion> Sesiones => Set<Sesion>();
     public DbSet<TurnoCaja> Turnos => Set<TurnoCaja>();
     public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();
+    public DbSet<DatosNegocio> DatosNegocio => Set<DatosNegocio>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<DatosNegocio>(negocio =>
+        {
+            negocio.ToTable("datos_negocio");
+            negocio.Property(n => n.Id).ValueGeneratedNever();
+            negocio.Property(n => n.Nombre).HasMaxLength(DatosNegocioDto.MaximoCorto).IsRequired();
+            negocio.Property(n => n.RazonSocial).HasMaxLength(DatosNegocioDto.MaximoCorto);
+            negocio.Property(n => n.Nit).HasMaxLength(30);
+            negocio.Property(n => n.Direccion).HasMaxLength(DatosNegocioDto.MaximoCorto);
+            negocio.Property(n => n.Ciudad).HasMaxLength(DatosNegocioDto.MaximoCorto);
+            negocio.Property(n => n.Telefono).HasMaxLength(50);
+            negocio.Property(n => n.Encabezado).HasMaxLength(DatosNegocioDto.MaximoLargo);
+            negocio.Property(n => n.MensajePie).HasMaxLength(DatosNegocioDto.MaximoLargo);
+        });
+
         modelBuilder.Entity<Producto>(producto =>
         {
             producto.ToTable("productos");

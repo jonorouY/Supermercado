@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
@@ -131,6 +132,23 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cierre.");
+    }
+
+    // ───────────────────────────── Datos del negocio (tiquete) ─────────────────────────────
+
+    public async Task<DatosNegocioDto> ObtenerNegocioAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Negocio), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<DatosNegocioDto>(ct) ?? DatosNegocioDto.Vacio;
+    }
+
+    public async Task<DatosNegocioDto> GuardarNegocioAsync(DatosNegocioDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PutAsJsonAsync(Relativa(Rutas.Negocio), datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<DatosNegocioDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió los datos del negocio.");
     }
 
     public async Task<bool> ServidorDisponibleAsync(CancellationToken ct = default)
