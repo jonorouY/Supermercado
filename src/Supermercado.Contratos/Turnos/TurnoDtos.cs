@@ -61,7 +61,9 @@ public sealed record TurnoDto(
     decimal? EfectivoEsperado,
     decimal? EfectivoContado,
     decimal? Diferencia,
-    string? Observaciones)
+    string? Observaciones,
+    int CantidadAnuladas = 0,
+    decimal TotalAnulado = 0)
 {
     public bool Abierto => CerradoEl is null;
 

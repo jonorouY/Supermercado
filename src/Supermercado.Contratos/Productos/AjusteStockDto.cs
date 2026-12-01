@@ -17,6 +17,9 @@ public enum TipoMovimiento
 
     /// <summary>Se vendió en una caja (resta). Lo registra el servidor al guardar la venta.</summary>
     Venta,
+
+    /// <summary>Se anuló una venta y el producto volvió al inventario (suma).</summary>
+    Anulacion,
 }
 
 /// <summary>

@@ -282,13 +282,14 @@ public partial class VentanaInventario : Window
             TipoMovimiento.Compra => "Llegó mercancía",
             TipoMovimiento.Ajuste => "Ajuste",
             TipoMovimiento.Venta => "Venta",
+            TipoMovimiento.Anulacion => "Venta anulada",
             _ => Movimiento.Tipo.ToString(),
         };
 
         public string Cantidad => FormatoCambio(Movimiento.Cantidad);
 
         public string Detalle => Movimiento.VentaId is { } venta
-            ? $"Venta #{venta}"
+            ? $"Venta #{venta}" + (string.IsNullOrWhiteSpace(Movimiento.Nota) ? "" : " · " + Movimiento.Nota)
             : Movimiento.Nota ?? "";
     }
 }

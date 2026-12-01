@@ -31,6 +31,76 @@ public static class VentasEndpoints
         grupo.MapPost("/", Registrar);
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar);
+        grupo.MapPost("/{id:long}/anular", Anular).RequireAuthorization(Politicas.Administrador);
+    }
+
+    /// <summary>
+    /// Anula una venta: deja de contar en el cierre de caja y los productos vuelven al inventario.
+    /// Solo ventas de un turno que siga abierto (un cierre ya hecho no se cambia). Solo administradores.
+    /// </summary>
+    private static async Task<IResult> Anular(long id, AnularVentaDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+
+        // "FOR UPDATE": si dos administradores anulan la misma venta a la vez, el segundo espera y ve que ya está anulada.
+        var venta = (await db.Ventas
+            .FromSql($"SELECT * FROM ventas WHERE \"Id\" = {id} FOR UPDATE")
+            .ToListAsync(ct)).FirstOrDefault();
+        if (venta is null)
+            return Results.NotFound();
+
+        if (venta.AnuladaEl is not null)
+            return Results.Problem(title: "La venta ya está anulada",
+                detail: $"La venta #{id} ya se había anulado.", statusCode: StatusCodes.Status409Conflict);
+
+        // El turno debe seguir abierto; "FOR SHARE" impide que se cierre mientras se anula.
+        var turnoAbierto = venta.TurnoId is { } turnoId && (await db.Turnos
+            .FromSql($"SELECT * FROM turnos_caja WHERE \"Id\" = {turnoId} AND \"CerradoEl\" IS NULL FOR SHARE")
+            .AsNoTracking()
+            .ToListAsync(ct)).Count > 0;
+        if (!turnoAbierto)
+            return Results.Problem(title: "El turno ya se cerró",
+                detail: $"La venta #{id} es de un turno que ya se cerró y cuadró: no se puede anular.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        await db.Entry(venta).Collection(v => v.Detalles).LoadAsync(ct);
+        await db.Entry(venta).Collection(v => v.Pagos).LoadAsync(ct);
+
+        var ahora = reloj.GetUtcNow();
+        var usuarioId = yo.UsuarioId();
+        var motivo = datos.Motivo.Trim();
+        venta.AnuladaEl = ahora;
+        venta.AnuladaPorId = usuarioId;
+        venta.MotivoAnulacion = motivo;
+
+        // Los productos vuelven al inventario (en orden de Id, igual que al vender, para no bloquearse).
+        foreach (var grupo in venta.Detalles.GroupBy(d => d.ProductoId).OrderBy(g => g.Key))
+        {
+            var cantidad = grupo.Sum(d => d.Cantidad);
+            await Inventario.SumarStockAsync(db, grupo.Key, cantidad, ahora, ct);
+            db.MovimientosInventario.Add(new MovimientoInventario
+            {
+                ProductoId = grupo.Key,
+                Tipo = TipoMovimiento.Anulacion,
+                Cantidad = cantidad,
+                VentaId = venta.Id,
+                UsuarioId = usuarioId,
+                Nota = motivo.Length <= AjusteStockDto.MaximoNota ? motivo : motivo[..AjusteStockDto.MaximoNota],
+                FechaHora = ahora,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaccion.CommitAsync(ct);
+
+        venta.Detalles = [.. venta.Detalles.OrderBy(d => d.Id)];
+        venta.Pagos = [.. venta.Pagos.OrderBy(p => p.Id)];
+        return Results.Ok(ADto(venta));
     }
 
     /// <summary>
@@ -204,11 +274,23 @@ public static class VentasEndpoints
 
     /// <summary>
     /// Ventas de un día (hoy si no se indica), de la más reciente a la más antigua.
-    /// Se puede filtrar por número de caja.
+    /// Se puede filtrar por número de caja. Con turnoId trae las ventas de ese turno (de cualquier día).
     /// </summary>
     private static async Task<IResult> Listar(PosDbContext db, TimeProvider reloj, DateOnly? fecha, int? numeroCaja,
-        CancellationToken ct = default)
+        long? turnoId, CancellationToken ct = default)
     {
+        if (turnoId is not null)
+        {
+            var delTurno = await db.Ventas.AsNoTracking()
+                .Where(v => v.TurnoId == turnoId)
+                .OrderByDescending(v => v.Id)
+                .Take(MaximoEnListado)
+                .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count,
+                    v.AnuladaEl != null))
+                .ToListAsync(ct);
+            return Results.Ok(delTurno);
+        }
+
         // El "día" se toma con la hora del PC servidor (Colombia), no la hora UTC.
         var zona = reloj.LocalTimeZone;
         var dia = fecha ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(reloj.GetUtcNow(), zona).DateTime);
@@ -222,7 +304,8 @@ public static class VentasEndpoints
         var ventas = await consulta
             .OrderByDescending(v => v.Id)
             .Take(MaximoEnListado)
-            .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count))
+            .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count,
+                v.AnuladaEl != null))
             .ToListAsync(ct);
 
         return Results.Ok(ventas);
@@ -271,5 +354,7 @@ public static class VentasEndpoints
             .Select(d => new DetalleVentaDto(d.ProductoId, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
                 d.PorcentajeIva, d.Base, d.Iva, d.Total))
             .ToList(),
-        CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))));
+        CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))),
+        v.AnuladaEl,
+        v.MotivoAnulacion);
 }

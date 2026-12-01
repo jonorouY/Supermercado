@@ -119,10 +119,17 @@ public static class TurnosEndpoints
         }
 
         var porMetodo = await TotalesPorMetodoAsync(db, turno.Id, ct);
-        var totales = await db.Ventas.Where(v => v.TurnoId == turno.Id)
+        // Las ventas anuladas no cuentan en los totales ni en el efectivo esperado; se informan aparte.
+        var totales = await db.Ventas.Where(v => v.TurnoId == turno.Id && v.AnuladaEl == null)
             .GroupBy(v => 1)
             .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.Total), Iva = g.Sum(v => v.TotalIva) })
             .FirstOrDefaultAsync(ct);
+        var anuladas = await db.Ventas.Where(v => v.TurnoId == turno.Id && v.AnuladaEl != null)
+            .GroupBy(v => 1)
+            .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.Total) })
+            .FirstOrDefaultAsync(ct);
+        turno.CantidadAnuladas = anuladas?.Cantidad ?? 0;
+        turno.TotalAnulado = anuladas?.Total ?? 0;
 
         turno.CerradoEl = reloj.GetUtcNow();
         turno.CerradoPorId = usuarioId;
@@ -212,7 +219,7 @@ public static class TurnosEndpoints
     private static async Task<List<TotalPorMetodoPagoDto>> TotalesPorMetodoAsync(PosDbContext db, long turnoId, CancellationToken ct)
     {
         var filas = await db.Ventas.AsNoTracking()
-            .Where(v => v.TurnoId == turnoId)
+            .Where(v => v.TurnoId == turnoId && v.AnuladaEl == null)
             .SelectMany(v => v.Pagos)
             .GroupBy(p => p.MetodoPago)
             .Select(g => new { MetodoPago = g.Key, Cantidad = g.Select(p => p.VentaId).Distinct().Count(), Total = g.Sum(p => p.Valor) })
@@ -242,5 +249,7 @@ public static class TurnosEndpoints
         t.EfectivoEsperado,
         t.EfectivoContado,
         t.Diferencia,
-        t.Observaciones);
+        t.Observaciones,
+        t.CantidadAnuladas,
+        t.TotalAnulado);
 }

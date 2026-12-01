@@ -46,4 +46,9 @@ public class TurnoCaja
     public decimal? Diferencia { get; set; }
 
     public string? Observaciones { get; set; }
+
+    /// <summary>Ventas anuladas en el turno (no cuentan en los totales). Se llena al cerrar.</summary>
+    public int CantidadAnuladas { get; set; }
+
+    public decimal TotalAnulado { get; set; }
 }

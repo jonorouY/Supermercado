@@ -111,6 +111,36 @@ public class TiqueteTests
         Assert.StartsWith("---", lineas[0].Texto);
     }
 
+    [Theory]
+    [MemberData(nameof(Anchos))]
+    public void La_venta_anulada_sale_marcada_y_sin_salirse_del_papel(int columnas)
+    {
+        var anulada = Venta() with { AnuladaEl = DateTimeOffset.Now, MotivoAnulacion = "El cliente no llevó los productos" };
+        var lineas = DisenoTiquete.Venta(Negocio, anulada, "Ana", columnas);
+
+        RevisarAncho(lineas, columnas);
+        Assert.Equal(2, lineas.Count(l => l.Texto.Contains("ANULADA") && l.Grande)); // arriba y abajo
+        Assert.Contains(lineas, l => l.Texto.Contains("Motivo: El cliente"));
+    }
+
+    [Fact]
+    public void El_cierre_muestra_las_anuladas()
+    {
+        var texto = string.Join("\n", DisenoTiquete.Cierre(Negocio, Turno() with { CantidadAnuladas = 2, TotalAnulado = 8_000m }, 48)
+            .Select(l => l.Texto));
+        Assert.Contains("Anuladas (2, no suman)", texto);
+        Assert.Contains("$8.000", texto);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("  a ", false)]
+    [InlineData("Error al cobrar", true)]
+    public void Anular_exige_motivo(string motivo, bool valido)
+    {
+        Assert.Equal(valido, new AnularVentaDto(motivo).Validar().Count == 0);
+    }
+
     [Fact]
     public void El_cierre_dice_si_falta_dinero()
     {

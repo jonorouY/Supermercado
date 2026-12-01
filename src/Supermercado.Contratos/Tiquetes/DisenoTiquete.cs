@@ -38,6 +38,8 @@ public static class DisenoTiquete
         Encabezado(t, negocio, columnas);
 
         t.Add(Separador(columnas));
+        if (venta.Anulada)
+            MarcaAnulada(t, venta, columnas);
         t.Add(new(DosColumnas($"Venta #{venta.Id}", $"Caja {venta.NumeroCaja}", columnas)));
         t.Add(new(Fecha(venta.FechaHora)));
         if (!string.IsNullOrWhiteSpace(cajero))
@@ -74,8 +76,24 @@ public static class DisenoTiquete
                 t.Add(new(TresColumnas(Porcentaje(iva.Porcentaje), Dinero(iva.Base), Dinero(iva.Iva), columnas)));
         }
 
+        if (venta.Anulada)
+        {
+            t.Add(Separador(columnas));
+            MarcaAnulada(t, venta, columnas);
+        }
+
         Pie(t, negocio, columnas);
         return t;
+    }
+
+    /// <summary>Aviso grande de que la venta no es válida, con la fecha y el motivo.</summary>
+    private static void MarcaAnulada(List<LineaTiquete> t, VentaDto venta, int columnas)
+    {
+        t.AddRange(Envolver("*** ANULADA ***", columnas / 2).Select(l => new LineaTiquete(l, Alineacion.Centro, true, true)));
+        if (venta.AnuladaEl is { } anulada)
+            t.Add(new("Anulada: " + Fecha(anulada), Alineacion.Centro));
+        if (!string.IsNullOrWhiteSpace(venta.MotivoAnulacion))
+            t.AddRange(Envolver("Motivo: " + venta.MotivoAnulacion, columnas).Select(l => new LineaTiquete(l, Alineacion.Centro)));
     }
 
     public static IReadOnlyList<LineaTiquete> Cierre(DatosNegocioDto negocio, TurnoDto turno, int columnas)
@@ -99,6 +117,8 @@ public static class DisenoTiquete
         t.Add(new(DosColumnas("Ventas", turno.CantidadVentas.ToString(Colombia), columnas)));
         t.Add(new(DosColumnas("Total vendido", Dinero(turno.TotalVentas), columnas), Negrita: true));
         t.Add(new(DosColumnas("IVA incluido", Dinero(turno.TotalIva), columnas)));
+        if (turno.CantidadAnuladas > 0)
+            t.Add(new(DosColumnas($"Anuladas ({turno.CantidadAnuladas}, no suman)", Dinero(turno.TotalAnulado), columnas)));
 
         if (turno.PorMetodoPago.Count > 0)
         {
