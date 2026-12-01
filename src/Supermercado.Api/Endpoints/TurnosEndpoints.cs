@@ -119,13 +119,16 @@ public static class TurnosEndpoints
         }
 
         var porMetodo = await TotalesPorMetodoAsync(db, turno.Id, ct);
-        var totalIva = await db.Ventas.Where(v => v.TurnoId == turno.Id).SumAsync(v => v.TotalIva, ct);
+        var totales = await db.Ventas.Where(v => v.TurnoId == turno.Id)
+            .GroupBy(v => 1)
+            .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.Total), Iva = g.Sum(v => v.TotalIva) })
+            .FirstOrDefaultAsync(ct);
 
         turno.CerradoEl = reloj.GetUtcNow();
         turno.CerradoPorId = usuarioId;
-        turno.CantidadVentas = porMetodo.Sum(m => m.CantidadVentas);
-        turno.TotalVentas = porMetodo.Sum(m => m.Total);
-        turno.TotalIva = totalIva;
+        turno.CantidadVentas = totales?.Cantidad ?? 0;
+        turno.TotalVentas = totales?.Total ?? 0;
+        turno.TotalIva = totales?.Iva ?? 0;
         turno.VentasEfectivo = porMetodo.Where(m => m.MetodoPago == MetodoPago.Efectivo).Sum(m => m.Total);
         turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo);
         turno.EfectivoContado = datos.EfectivoContado;
@@ -202,12 +205,17 @@ public static class TurnosEndpoints
         return null;
     }
 
+    /// <summary>
+    /// Cuánto entró por cada medio de pago en el turno. Una venta con pago mixto cuenta en cada medio
+    /// que usó, con la parte que se pagó con él.
+    /// </summary>
     private static async Task<List<TotalPorMetodoPagoDto>> TotalesPorMetodoAsync(PosDbContext db, long turnoId, CancellationToken ct)
     {
         var filas = await db.Ventas.AsNoTracking()
             .Where(v => v.TurnoId == turnoId)
-            .GroupBy(v => v.MetodoPago)
-            .Select(g => new { MetodoPago = g.Key, Cantidad = g.Count(), Total = g.Sum(v => v.Total) })
+            .SelectMany(v => v.Pagos)
+            .GroupBy(p => p.MetodoPago)
+            .Select(g => new { MetodoPago = g.Key, Cantidad = g.Select(p => p.VentaId).Distinct().Count(), Total = g.Sum(p => p.Valor) })
             .ToListAsync(ct);
         return filas.Select(f => new TotalPorMetodoPagoDto(f.MetodoPago, f.Cantidad, f.Total))
             .OrderBy(f => f.MetodoPago)

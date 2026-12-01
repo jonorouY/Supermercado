@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Dominio;
+using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Datos;
 
@@ -53,6 +54,19 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
                 .WithOne()
                 .HasForeignKey(d => d.VentaId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            venta.HasMany(v => v.Pagos)
+                .WithOne()
+                .HasForeignKey(p => p.VentaId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VentaPago>(pago =>
+        {
+            pago.ToTable("ventas_pagos");
+            pago.Property(p => p.MetodoPago).HasConversion<string>().HasMaxLength(30);
+            pago.Property(p => p.Valor).HasPrecision(14, 2);
+            pago.Property(p => p.Referencia).HasMaxLength(PagoDto.MaximoReferencia);
         });
 
         modelBuilder.Entity<VentaDetalle>(detalle =>

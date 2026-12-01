@@ -13,7 +13,7 @@
         <!-- Paso 1: contar el dinero (sin ver cuánto debería haber) -->
         <StackPanel x:Name="PanelConteo">
             <TextBlock TextWrapping="Wrap" Margin="0,16,0,4"
-                       Text="Cuente todo el dinero en efectivo que hay en la caja (incluida la base) y escriba el total:" />
+                       Text="Cuente todo el dinero en efectivo que hay en la caja (incluida la base) y escriba el total. No sume vouchers de tarjeta ni transferencias:" />
             <TextBox x:Name="CajaContado" FontSize="30" Padding="4" HorizontalContentAlignment="Right" />
             <TextBlock Text="Observaciones (opcional):" Margin="0,12,0,4" />
             <TextBox x:Name="CajaObservaciones" Padding="4" MaxLength="500" TextWrapping="Wrap" Height="56"

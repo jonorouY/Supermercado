@@ -31,13 +31,37 @@ public class Venta
 
     public decimal Total { get; set; }
 
+    /// <summary>El medio con que se pagó, o Mixto si se usaron varios (el detalle está en <see cref="Pagos"/>).</summary>
     public MetodoPago MetodoPago { get; set; }
 
+    /// <summary>Todo lo que entregó el cliente, sumando todos los medios.</summary>
     public decimal Recibido { get; set; }
 
     public decimal Cambio { get; set; }
 
     public List<VentaDetalle> Detalles { get; set; } = [];
+
+    /// <summary>Cuánto se pagó con cada medio (efectivo ya sin el cambio). Suman el total de la venta.</summary>
+    public List<VentaPago> Pagos { get; set; } = [];
+}
+
+/// <summary>
+/// Lo que se pagó con un medio dentro de una venta (tabla "ventas_pagos"). Una venta con pago mixto
+/// tiene varios; una venta normal tiene uno.
+/// </summary>
+public class VentaPago
+{
+    public long Id { get; set; }
+
+    public long VentaId { get; set; }
+
+    public MetodoPago MetodoPago { get; set; }
+
+    /// <summary>Valor que quedó pagado con este medio. En efectivo, ya sin el cambio.</summary>
+    public decimal Valor { get; set; }
+
+    /// <summary>Número de aprobación del datáfono o de la transferencia (opcional).</summary>
+    public string? Referencia { get; set; }
 }
 
 /// <summary>

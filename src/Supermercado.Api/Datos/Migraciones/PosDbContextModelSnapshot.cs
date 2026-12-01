@@ -364,6 +364,37 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("ventas_detalle", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.VentaPago", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("MetodoPago")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<long>("VentaId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VentaId");
+
+                    b.ToTable("ventas_pagos", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>
                 {
                     b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
@@ -423,9 +454,20 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Navigation("Producto");
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.VentaPago", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Venta", null)
+                        .WithMany("Pagos")
+                        .HasForeignKey("VentaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.Venta", b =>
                 {
                     b.Navigation("Detalles");
+
+                    b.Navigation("Pagos");
                 });
 #pragma warning restore 612, 618
         }

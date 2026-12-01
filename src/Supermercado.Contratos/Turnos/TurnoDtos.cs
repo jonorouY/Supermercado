@@ -43,7 +43,7 @@ public sealed record CerrarTurnoDto(decimal EfectivoContado, string? Observacion
 /// Mientras está abierto, los totales y el cuadre vienen vacíos (el cajero cuenta "a ciegas",
 /// sin ver cuánto debería haber, para que el conteo sea honesto).
 /// </summary>
-/// <param name="EfectivoEsperado">Base + ventas en efectivo. Lo que debería haber en la caja.</param>
+/// <param name="EfectivoEsperado">Base + ventas en efectivo. Lo que debería haber en la caja (sin tarjeta ni transferencias).</param>
 /// <param name="Diferencia">Contado − esperado. Positivo: sobra dinero. Negativo: falta.</param>
 public sealed record TurnoDto(
     long Id,
@@ -64,9 +64,18 @@ public sealed record TurnoDto(
     string? Observaciones)
 {
     public bool Abierto => CerradoEl is null;
+
+    /// <summary>
+    /// Lo que entró por tarjeta, Nequi, Daviplata y transferencias. No está en la caja: se revisa
+    /// contra el datáfono y las apps, no se cuenta con el efectivo.
+    /// </summary>
+    public decimal OtrosMedios => PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).Sum(m => m.Total);
 }
 
-/// <summary>Cuántas ventas y cuánto dinero entró por un medio de pago (efectivo, tarjeta...).</summary>
+/// <summary>
+/// Cuántas ventas y cuánto dinero entró por un medio de pago (efectivo, tarjeta...).
+/// Una venta con pago mixto cuenta en cada medio que usó, solo con la parte pagada con él.
+/// </summary>
 public sealed record TotalPorMetodoPagoDto(MetodoPago MetodoPago, int CantidadVentas, decimal Total);
 
 /// <summary>

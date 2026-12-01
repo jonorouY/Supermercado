@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 using Supermercado.Escritorio.Servicios;
 
@@ -114,10 +115,21 @@ public partial class VentanaCierreTurno : Window
         Fila("Ventas realizadas", t.CantidadVentas.ToString("N0"));
         Fila("Total vendido", t.TotalVentas.ToString("C0"), negrita: true);
         Fila("  IVA incluido", t.TotalIva.ToString("C0"));
-        foreach (var m in t.PorMetodoPago)
-            Fila($"  {m.MetodoPago} ({m.CantidadVentas})", m.Total.ToString("C0"));
+
+        // Tarjeta y transferencias no están en la caja: se revisan contra el datáfono y las apps.
+        var otros = t.PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).ToList();
+        if (otros.Count > 0)
+        {
+            Fila("", "");
+            Fila("Otros medios (revisar en datáfono / apps)", "", negrita: true);
+            foreach (var m in otros)
+                Fila($"  {m.MetodoPago.Nombre()} ({m.CantidadVentas})", m.Total.ToString("C0"));
+            Fila("  Total otros medios", t.OtrosMedios.ToString("C0"), negrita: true);
+        }
+
         Fila("", "");
-        Fila("Base inicial", t.BaseInicial.ToString("C0"));
+        Fila("Efectivo en la caja", "", negrita: true);
+        Fila("  Base inicial", t.BaseInicial.ToString("C0"));
         Fila("+ Ventas en efectivo", (t.EfectivoEsperado - t.BaseInicial)?.ToString("C0") ?? "-");
         Fila("= Debería haber", t.EfectivoEsperado?.ToString("C0") ?? "-", negrita: true);
         Fila("Contado", t.EfectivoContado?.ToString("C0") ?? "-", negrita: true);

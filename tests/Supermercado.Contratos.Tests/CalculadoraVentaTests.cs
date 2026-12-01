@@ -84,7 +84,7 @@ public class CalculadoraVentaTests
 public class RegistrarVentaDtoTests
 {
     private static RegistrarVentaDto Venta(params LineaVentaDto[] lineas) =>
-        new(Guid.NewGuid(), 1, lineas, MetodoPago.Efectivo, 10000m, 2800m);
+        new(Guid.NewGuid(), 1, lineas, [new PagoDto(MetodoPago.Efectivo, 10000m)], 2800m);
 
     [Fact]
     public void Venta_correcta_no_tiene_errores() =>
@@ -106,5 +106,103 @@ public class RegistrarVentaDtoTests
     {
         var venta = Venta(new LineaVentaDto(1, 1m)) with { IdOperacion = Guid.Empty };
         Assert.Contains(nameof(RegistrarVentaDto.IdOperacion), venta.Validar().Keys);
+    }
+
+    [Fact]
+    public void Sin_pagos_no_es_valida()
+    {
+        var venta = Venta(new LineaVentaDto(1, 1m)) with { Pagos = [] };
+        Assert.Contains(nameof(RegistrarVentaDto.Pagos), venta.Validar().Keys);
+    }
+
+    [Fact]
+    public void Mixto_no_es_un_medio_de_pago_valido()
+    {
+        var venta = Venta(new LineaVentaDto(1, 1m)) with { Pagos = [new PagoDto(MetodoPago.Mixto, 2800m)] };
+        Assert.Contains(nameof(RegistrarVentaDto.Pagos), venta.Validar().Keys);
+    }
+
+    [Fact]
+    public void Medio_repetido_no_es_valido()
+    {
+        var venta = Venta(new LineaVentaDto(1, 1m)) with
+        {
+            Pagos = [new PagoDto(MetodoPago.Tarjeta, 1000m), new PagoDto(MetodoPago.Tarjeta, 1800m)],
+        };
+        Assert.Contains(nameof(RegistrarVentaDto.Pagos), venta.Validar().Keys);
+    }
+
+    [Fact]
+    public void Pago_en_cero_no_es_valido()
+    {
+        var venta = Venta(new LineaVentaDto(1, 1m)) with { Pagos = [new PagoDto(MetodoPago.Nequi, 0m)] };
+        Assert.Contains(nameof(RegistrarVentaDto.Pagos), venta.Validar().Keys);
+    }
+}
+
+public class CalculadoraPagosTests
+{
+    [Fact]
+    public void Efectivo_con_cambio()
+    {
+        var r = CalculadoraPagos.Calcular(25087m, [new PagoDto(MetodoPago.Efectivo, 30000m)]);
+        Assert.True(r.EsValido);
+        Assert.Equal(4913m, r.Cambio);
+        Assert.Equal(30000m, r.Recibido);
+        Assert.Equal(MetodoPago.Efectivo, r.Metodo);
+        Assert.Equal(25087m, Assert.Single(r.Aplicados).Valor);
+    }
+
+    [Fact]
+    public void Solo_tarjeta_exacto()
+    {
+        var r = CalculadoraPagos.Calcular(25087m, [new PagoDto(MetodoPago.Tarjeta, 25087m, "123456")]);
+        Assert.True(r.EsValido);
+        Assert.Equal(0m, r.Cambio);
+        Assert.Equal(MetodoPago.Tarjeta, r.Metodo);
+        Assert.Equal("123456", Assert.Single(r.Aplicados).Referencia);
+    }
+
+    [Fact]
+    public void Tarjeta_no_puede_pasar_del_total()
+    {
+        var r = CalculadoraPagos.Calcular(25087m, [new PagoDto(MetodoPago.Tarjeta, 30000m)]);
+        Assert.False(r.EsValido);
+    }
+
+    [Fact]
+    public void Mixto_efectivo_y_nequi_con_cambio_del_efectivo()
+    {
+        // Total 50.000: paga 20.000 por Nequi y entrega un billete de 50.000 para el resto (30.000).
+        var r = CalculadoraPagos.Calcular(50000m,
+            [new PagoDto(MetodoPago.Efectivo, 50000m), new PagoDto(MetodoPago.Nequi, 20000m)]);
+        Assert.True(r.EsValido);
+        Assert.Equal(MetodoPago.Mixto, r.Metodo);
+        Assert.Equal(20000m, r.Cambio);
+        Assert.Equal(30000m, r.Aplicados.Single(p => p.MetodoPago == MetodoPago.Efectivo).Valor);
+        Assert.Equal(20000m, r.Aplicados.Single(p => p.MetodoPago == MetodoPago.Nequi).Valor);
+        Assert.Equal(50000m, r.Aplicados.Sum(p => p.Valor));
+    }
+
+    [Fact]
+    public void Mixto_que_no_alcanza()
+    {
+        var r = CalculadoraPagos.Calcular(50000m,
+            [new PagoDto(MetodoPago.Efectivo, 10000m), new PagoDto(MetodoPago.Daviplata, 20000m)]);
+        Assert.False(r.EsValido);
+        Assert.Equal(20000m, CalculadoraPagos.Falta(50000m,
+            [new PagoDto(MetodoPago.Efectivo, 10000m), new PagoDto(MetodoPago.Daviplata, 20000m)]));
+    }
+
+    [Fact]
+    public void Efectivo_que_se_devuelve_completo_no_queda_como_pago()
+    {
+        // Pagó todo con tarjeta y además entregó efectivo: se le devuelve todo el efectivo.
+        var r = CalculadoraPagos.Calcular(10000m,
+            [new PagoDto(MetodoPago.Efectivo, 5000m), new PagoDto(MetodoPago.Tarjeta, 10000m)]);
+        Assert.True(r.EsValido);
+        Assert.Equal(5000m, r.Cambio);
+        Assert.Equal(MetodoPago.Tarjeta, r.Metodo);
+        Assert.Single(r.Aplicados);
     }
 }

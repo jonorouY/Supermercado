@@ -484,14 +484,17 @@ public partial class MainWindow : Window
         TextoEstado.Text = "Guardando venta...";
         try
         {
-            var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Recibido));
+            var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos));
 
             _carrito.Nueva();
             ActualizarTotales();
-            TextoUltimaVenta.Text = $"Venta #{venta.Id}  ·  Total {venta.Total:C0}  ·  Recibido {venta.Recibido:C0}";
+            var comoPago = string.Join(" + ", venta.Pagos.Select(p => $"{p.MetodoPago} {p.Valor:C0}"));
+            TextoUltimaVenta.Text = $"Venta #{venta.Id}  ·  Total {venta.Total:C0}  ·  {comoPago}";
             TextoCambio.Text = venta.Cambio.ToString("C0");
             PanelUltimaVenta.Visibility = Visibility.Visible;
-            MostrarInfo($"Venta #{venta.Id} guardada. Entregue el cambio: {venta.Cambio:C0}");
+            MostrarInfo(venta.Cambio > 0
+                ? $"Venta #{venta.Id} guardada. Entregue el cambio: {venta.Cambio:C0}"
+                : $"Venta #{venta.Id} guardada ({venta.MetodoPago.Nombre()}). No hay cambio.");
             TextoEstado.Text = "Conectado";
         }
         catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.PreciosCambiaron)

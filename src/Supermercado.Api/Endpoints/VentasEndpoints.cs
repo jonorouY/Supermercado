@@ -81,8 +81,6 @@ public static class VentasEndpoints
             NumeroCaja = datos.NumeroCaja,
             UsuarioId = usuarioId,
             TurnoId = turnoAbierto!.Id,
-            MetodoPago = datos.MetodoPago,
-            Recibido = datos.Recibido,
         };
 
         foreach (var linea in datos.Lineas)
@@ -116,14 +114,22 @@ public static class VentasEndpoints
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        venta.Cambio = CalculadoraVenta.CalcularCambio(venta.Total, datos.Recibido);
-        if (venta.MetodoPago == MetodoPago.Efectivo && venta.Cambio < 0)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
+        // Reparte lo que entregó el cliente entre los medios de pago y calcula el cambio (solo en efectivo).
+        var pagos = CalculadoraPagos.Calcular(venta.Total, datos.Pagos);
+        if (!pagos.EsValido)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Pagos)] = [pagos.Error!] });
+
+        venta.MetodoPago = pagos.Metodo;
+        venta.Recibido = pagos.Recibido;
+        venta.Cambio = pagos.Cambio;
+        venta.Pagos = pagos.Aplicados
+            .Select(p => new VentaPago
             {
-                [nameof(datos.Recibido)] = [string.Create(Colombia, $"El dinero recibido (${datos.Recibido:N0}) no alcanza para el total (${venta.Total:N0}).")],
-            });
-        }
+                MetodoPago = p.MetodoPago,
+                Valor = p.Valor,
+                Referencia = string.IsNullOrWhiteSpace(p.Referencia) ? null : p.Referencia.Trim(),
+            })
+            .ToList();
 
         await using var transaccion = await db.Database.BeginTransactionAsync(ct);
         try
@@ -182,6 +188,7 @@ public static class VentasEndpoints
     {
         var venta = await db.Ventas.AsNoTracking()
             .Include(v => v.Detalles.OrderBy(d => d.Id))
+            .Include(v => v.Pagos.OrderBy(p => p.Id))
             .FirstOrDefaultAsync(v => v.Id == id, ct);
         return venta is null ? Results.NotFound() : Results.Ok(ADto(venta));
     }
@@ -237,6 +244,7 @@ public static class VentasEndpoints
     private static Task<Venta?> BuscarPorOperacionAsync(PosDbContext db, Guid idOperacion, CancellationToken ct) =>
         db.Ventas.AsNoTracking()
             .Include(v => v.Detalles.OrderBy(d => d.Id))
+            .Include(v => v.Pagos.OrderBy(p => p.Id))
             .FirstOrDefaultAsync(v => v.IdOperacion == idOperacion, ct);
 
     private static VentaDto ADto(Venta v) => new(
@@ -249,6 +257,7 @@ public static class VentasEndpoints
         v.MetodoPago,
         v.Recibido,
         v.Cambio,
+        v.Pagos.Select(p => new PagoDto(p.MetodoPago, p.Valor, p.Referencia)).ToList(),
         v.Detalles
             .Select(d => new DetalleVentaDto(d.ProductoId, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
                 d.PorcentajeIva, d.Base, d.Iva, d.Total))
