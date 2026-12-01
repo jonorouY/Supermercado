@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Supermercado.Contratos.Productos;
 using Supermercado.Escritorio.Servicios;
 
@@ -15,10 +16,16 @@ namespace Supermercado.Escritorio.Ventanas;
 /// </summary>
 public partial class VentanaGestionProductos : Window
 {
+    /// <summary>Cada cuánto se vuelve a pedir la lista, para ver los cambios hechos desde otras cajas.</summary>
+    private static readonly TimeSpan IntervaloActualizacion = TimeSpan.FromSeconds(5);
+
     private readonly ClienteApi _api;
     private readonly string? _codigoNuevo;
+    private readonly DispatcherTimer _temporizador;
     private string? _ultimaBusqueda;
     private bool _ocupado;
+    private bool _cargando;
+    private bool _sinConexion;
 
     /// <param name="codigoNuevo">
     /// Si viene un código (uno que no existía al pasarlo por la caja), se abre de una vez el formulario
@@ -29,6 +36,11 @@ public partial class VentanaGestionProductos : Window
         InitializeComponent();
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
+
+        _temporizador = new DispatcherTimer { Interval = IntervaloActualizacion };
+        _temporizador.Tick += async (_, _) => await ActualizarEnSilencioAsync();
+        Activated += async (_, _) => await ActualizarEnSilencioAsync();
+        Closed += (_, _) => _temporizador.Stop();
     }
 
     /// <summary>True si se creó, modificó o desactivó algún producto (la caja actualiza sus precios).</summary>
@@ -41,6 +53,7 @@ public partial class VentanaGestionProductos : Window
     {
         CajaBusqueda.Focus();
         await BuscarAsync();
+        _temporizador.Start();
 
         if (_codigoNuevo is not null)
         {
@@ -135,18 +148,12 @@ public partial class VentanaGestionProductos : Window
         _ultimaBusqueda = CajaBusqueda.Text;
         seleccionarId ??= Seleccionado?.Id;
         MostrarInfo("Buscando...");
+        _cargando = true;
         try
         {
             var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true);
-            var filas = productos.Select(p => new FilaProducto(p)).ToList();
-            TablaProductos.ItemsSource = filas;
-
-            var fila = filas.FirstOrDefault(f => f.Producto.Id == seleccionarId) ?? filas.FirstOrDefault();
-            if (fila is not null)
-            {
-                TablaProductos.SelectedItem = fila;
-                TablaProductos.ScrollIntoView(fila);
-            }
+            MostrarProductos(productos, seleccionarId);
+            _sinConexion = false;
 
             MostrarInfo(productos.Count switch
             {
@@ -160,6 +167,62 @@ public partial class VentanaGestionProductos : Window
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
             MostrarError("No se pudo cargar la lista: " + ex.Message);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    /// <summary>
+    /// Vuelve a pedir la lista con la última búsqueda hecha, para ver lo que cambiaron otras cajas.
+    /// No suena ni cambia el mensaje de abajo (salvo si se pierde o se recupera la conexión), y conserva
+    /// el producto seleccionado. No hace nada mientras se busca, se guarda o hay un formulario abierto.
+    /// </summary>
+    private async Task ActualizarEnSilencioAsync()
+    {
+        if (_cargando || _ocupado || !IsLoaded || OwnedWindows.Count > 0)
+            return;
+
+        _cargando = true;
+        try
+        {
+            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, CasillaInactivos.IsChecked == true);
+            var actuales = (TablaProductos.ItemsSource as IEnumerable<FilaProducto>)?.Select(f => f.Producto);
+            if (actuales is null || !actuales.SequenceEqual(productos))
+                MostrarProductos(productos, Seleccionado?.Id);
+
+            if (_sinConexion)
+            {
+                _sinConexion = false;
+                MostrarInfo("Se recuperó la conexión con el servidor.");
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            if (!_sinConexion)
+            {
+                _sinConexion = true;
+                MostrarError("Se perdió la conexión con el servidor. La lista puede no estar al día; se reintentará sola.");
+            }
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    /// <summary>Pone los productos en la tabla y deja seleccionado el indicado (o el primero).</summary>
+    private void MostrarProductos(IReadOnlyCollection<ProductoDto> productos, int? seleccionarId)
+    {
+        var filas = productos.Select(p => new FilaProducto(p)).ToList();
+        TablaProductos.ItemsSource = filas;
+
+        var fila = filas.FirstOrDefault(f => f.Producto.Id == seleccionarId) ?? filas.FirstOrDefault();
+        if (fila is not null)
+        {
+            TablaProductos.SelectedItem = fila;
+            TablaProductos.ScrollIntoView(fila);
         }
     }
 
