@@ -36,9 +36,12 @@ public static class ProductosEndpoints
         grupo.MapGet("/{id:int}/movimientos", Movimientos).RequireAuthorization(Politicas.Administrador);
     }
 
-    /// <summary>Lista productos. Se puede buscar por nombre o código, y paginar.</summary>
+    /// <summary>
+    /// Lista productos. Se puede buscar por nombre o código, y paginar. Con stockBajo=true trae solo los
+    /// que llegaron a su mínimo (los que hay que pedir), del más urgente al menos urgente.
+    /// </summary>
     private static async Task<IResult> Listar(PosDbContext db, string? buscar, bool incluirInactivos = false,
-        int pagina = 1, int tamano = 100, CancellationToken ct = default)
+        int pagina = 1, int tamano = 100, bool stockBajo = false, CancellationToken ct = default)
     {
         tamano = Math.Clamp(tamano, 1, MaximoPorPagina);
         pagina = Math.Max(1, pagina);
@@ -46,6 +49,21 @@ public static class ProductosEndpoints
         var consulta = db.Productos.AsNoTracking();
         if (!incluirInactivos)
             consulta = consulta.Where(p => p.Activo);
+        if (stockBajo)
+        {
+            consulta = consulta.Where(p => p.StockMinimo > 0 && p.Stock <= p.StockMinimo);
+            if (!string.IsNullOrWhiteSpace(buscar))
+            {
+                var filtro = $"%{buscar.Trim()}%";
+                consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, filtro) || EF.Functions.ILike(p.CodigoBarras, filtro));
+            }
+            return Results.Ok(await consulta
+                .OrderBy(p => p.Stock - p.StockMinimo).ThenBy(p => p.Nombre)
+                .Skip((pagina - 1) * tamano)
+                .Take(tamano)
+                .Select(p => ADto(p))
+                .ToListAsync(ct));
+        }
 
         if (!string.IsNullOrWhiteSpace(buscar))
         {
@@ -228,6 +246,8 @@ public static class ProductosEndpoints
         producto.Costo = datos.Costo;
         producto.PorcentajeIva = datos.PorcentajeIva;
         producto.Activo = datos.Activo;
+        if (datos.StockMinimo is decimal minimo) // null = dejar el que tenía
+            producto.StockMinimo = minimo;
         producto.ActualizadoEl = ahora;
     }
 
@@ -289,5 +309,6 @@ public static class ProductosEndpoints
             statusCode: StatusCodes.Status409Conflict);
 
     private static ProductoDto ADto(Producto p) =>
-        new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version);
+        new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version,
+            p.StockMinimo);
 }

@@ -13,6 +13,10 @@ namespace Supermercado.Contratos.Productos;
 /// Al modificar: la <see cref="ProductoDto.Version"/> que se leyó. Si otra persona guardó el producto
 /// mientras tanto, el servidor responde 409 en vez de borrar sus cambios. Null = no revisar.
 /// </param>
+/// <param name="StockMinimo">
+/// Cuando el inventario llega a este número, el producto sale en "stock bajo" (hay que pedir).
+/// 0 = no avisar. Null al modificar = dejar el que tenía.
+/// </param>
 public sealed record GuardarProductoDto(
     string CodigoBarras,
     string Nombre,
@@ -22,7 +26,8 @@ public sealed record GuardarProductoDto(
     decimal Stock,
     bool Activo = true,
     decimal? StockAnterior = null,
-    int? Version = null)
+    int? Version = null,
+    decimal? StockMinimo = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -64,6 +69,16 @@ public sealed record GuardarProductoDto(
         // que aquí solo se evita un valor absurdo que desborde la base de datos.
         if (StockAnterior is decimal anterior && Math.Abs(anterior) > MaximoStock * 10)
             errores[nameof(StockAnterior)] = ["El inventario anterior no es válido."];
+
+        if (StockMinimo is decimal minimo)
+        {
+            if (minimo < 0)
+                errores[nameof(StockMinimo)] = ["El stock mínimo no puede ser negativo (use 0 para no avisar)."];
+            else if (minimo > MaximoStock)
+                errores[nameof(StockMinimo)] = [$"El stock mínimo no puede pasar de {MaximoStock:N0}."];
+            else if (decimal.Round(minimo, 3) != minimo)
+                errores[nameof(StockMinimo)] = ["El stock mínimo puede tener máximo 3 decimales."];
+        }
 
         if (PorcentajeIva is < 0 or > 100)
             errores[nameof(PorcentajeIva)] = ["El IVA debe estar entre 0 y 100."];

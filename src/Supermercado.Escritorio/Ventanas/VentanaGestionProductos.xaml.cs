@@ -31,11 +31,13 @@ public partial class VentanaGestionProductos : Window
     /// Si viene un código (uno que no existía al pasarlo por la caja), se abre de una vez el formulario
     /// para crear ese producto.
     /// </param>
-    public VentanaGestionProductos(ClienteApi api, string? codigoNuevo = null)
+    /// <param name="soloStockBajo">Abrir mostrando solo los productos por pedir (desde la alerta de stock bajo).</param>
+    public VentanaGestionProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
     {
         InitializeComponent();
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
+        CasillaStockBajo.IsChecked = soloStockBajo;
 
         _temporizador = new DispatcherTimer { Interval = IntervaloActualizacion };
         _temporizador.Tick += async (_, _) => await ActualizarEnSilencioAsync();
@@ -116,6 +118,12 @@ public partial class VentanaGestionProductos : Window
                 await BuscarAsync();
                 break;
 
+            case Key.F6:
+                e.Handled = true;
+                CasillaStockBajo.IsChecked = CasillaStockBajo.IsChecked != true;
+                await BuscarAsync();
+                break;
+
             // Desde la búsqueda, las flechas mueven la selección de la tabla.
             case Key.Down or Key.Up when CajaBusqueda.IsKeyboardFocusWithin && TablaProductos.Items.Count > 0:
                 e.Handled = true;
@@ -158,12 +166,15 @@ public partial class VentanaGestionProductos : Window
         _cargando = true;
         try
         {
-            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true);
+            var soloBajos = CasillaStockBajo.IsChecked == true;
+            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true, soloBajos);
             MostrarProductos(productos, seleccionarId);
             _sinConexion = false;
 
             MostrarInfo(productos.Count switch
             {
+                0 when soloBajos => "Ningún producto está en stock bajo. (Solo salen los que tienen un mínimo y llegaron a él.)",
+                _ when soloBajos => $"{productos.Count} productos por pedir (llegaron a su mínimo). Presione F3 para registrar lo que llegue.",
                 0 => "No se encontraron productos. Presione F2 para crear uno nuevo.",
                 ClienteApi.MaximoProductosPorBusqueda =>
                     $"Se muestran los primeros {productos.Count} productos. Escriba parte del nombre o código para encontrar otros.",
@@ -194,7 +205,8 @@ public partial class VentanaGestionProductos : Window
         _cargando = true;
         try
         {
-            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, CasillaInactivos.IsChecked == true);
+            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, CasillaInactivos.IsChecked == true,
+                CasillaStockBajo.IsChecked == true);
             var actuales = (TablaProductos.ItemsSource as IEnumerable<FilaProducto>)?.Select(f => f.Producto);
             if (actuales is null || !actuales.SequenceEqual(productos))
                 MostrarProductos(productos, Seleccionado?.Id);
@@ -382,7 +394,9 @@ public partial class VentanaGestionProductos : Window
         public decimal Costo => Producto.Costo;
         public decimal PorcentajeIva => Producto.PorcentajeIva;
         public decimal Stock => Producto.Stock;
+        public string Minimo => Producto.StockMinimo > 0 ? Producto.StockMinimo.ToString("0.###") : "";
+        public bool StockBajo => Producto.Activo && Producto.StockBajo;
         public bool Activo => Producto.Activo;
-        public string Estado => Producto.Activo ? "Activo" : "Desactivado";
+        public string Estado => !Producto.Activo ? "Desactivado" : Producto.StockBajo ? "Pedir" : "Activo";
     }
 }

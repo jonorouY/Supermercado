@@ -100,6 +100,35 @@ public partial class MainWindow : Window
         {
             TextoLicencia.Text = "Licencia: ?";
         }
+
+        await AvisarStockBajoAsync();
+    }
+
+    /// <summary>Al entrar, el administrador ve cuántos productos llegaron a su mínimo (hay que pedirlos).</summary>
+    private async Task AvisarStockBajoAsync()
+    {
+        if (!EsAdministrador || _turno is null) // sin turno ya se muestra otro aviso más importante
+            return;
+        try
+        {
+            var bajos = await _api.ListarProductosAsync(null, soloStockBajo: true);
+            if (bajos.Count == 0)
+                return;
+
+            MostrarInfo($"Stock bajo: {bajos.Count} productos por pedir (F8 y luego F6 para verlos).");
+            var aviso = new VentanaAvisoStockBajo(bajos) { Owner = this };
+            aviso.ShowDialog();
+            if (aviso.VerEnProductos)
+                await GestionarProductosAsync(soloStockBajo: true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // No es importante: si falla, simplemente no se avisa.
+        }
+        finally
+        {
+            CajaCodigo.Focus();
+        }
     }
 
     // ───────────────────────────── Teclado ─────────────────────────────
@@ -304,7 +333,7 @@ public partial class MainWindow : Window
     /// abre directo el formulario para crearlo y luego lo agrega a la venta.
     /// Un cajero necesita que un administrador autorice con su usuario y contraseña.
     /// </summary>
-    private async Task GestionarProductosAsync()
+    private async Task GestionarProductosAsync(bool soloStockBajo = false)
     {
         var pendiente = _noEncontrado;
         _noEncontrado = null;
@@ -315,7 +344,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var ventana = new VentanaGestionProductos(admin.Api, pendiente?.Codigo) { Owner = this };
+            var ventana = new VentanaGestionProductos(admin.Api, pendiente?.Codigo, soloStockBajo) { Owner = this };
             ventana.ShowDialog();
 
             if (ventana.CreadoDesdeCaja is { } creado && pendiente is { } p)

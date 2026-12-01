@@ -55,6 +55,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             producto.Property(p => p.Costo).HasPrecision(14, 2);
             producto.Property(p => p.PorcentajeIva).HasPrecision(5, 2);
             producto.Property(p => p.Stock).HasPrecision(14, 3);
+            producto.Property(p => p.StockMinimo).HasPrecision(14, 3);
 
             // El código de barras no se puede repetir, y buscar por él debe ser instantáneo.
             producto.HasIndex(p => p.CodigoBarras).IsUnique();
