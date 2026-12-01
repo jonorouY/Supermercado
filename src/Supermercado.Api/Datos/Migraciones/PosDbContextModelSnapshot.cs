@@ -493,6 +493,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<decimal?>("CostoUnitario")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<decimal>("Iva")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");

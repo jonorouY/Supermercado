@@ -95,6 +95,12 @@ public class VentaDetalle
     /// <summary>Precio por unidad con IVA incluido.</summary>
     public decimal PrecioUnitario { get; set; }
 
+    /// <summary>
+    /// Costo del producto al momento de la venta (para calcular la ganancia aunque después cambie).
+    /// Null en ventas hechas antes de que existiera: los reportes usan el costo actual del producto.
+    /// </summary>
+    public decimal? CostoUnitario { get; set; }
+
     public decimal PorcentajeIva { get; set; }
 
     public decimal Base { get; set; }

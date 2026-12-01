@@ -127,6 +127,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             detalle.Property(d => d.Nombre).HasMaxLength(200).IsRequired();
             detalle.Property(d => d.Cantidad).HasPrecision(14, 3);
             detalle.Property(d => d.PrecioUnitario).HasPrecision(14, 2);
+            detalle.Property(d => d.CostoUnitario).HasPrecision(14, 2);
             detalle.Property(d => d.PorcentajeIva).HasPrecision(5, 2);
             detalle.Property(d => d.Base).HasPrecision(14, 2);
             detalle.Property(d => d.Iva).HasPrecision(14, 2);

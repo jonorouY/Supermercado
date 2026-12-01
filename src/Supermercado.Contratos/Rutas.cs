@@ -12,4 +12,5 @@ public static class Rutas
     public const string Turnos = "/api/turnos";
     public const string Negocio = "/api/negocio";
     public const string Respaldos = "/api/respaldos";
+    public const string Reportes = "/api/reportes";
 }

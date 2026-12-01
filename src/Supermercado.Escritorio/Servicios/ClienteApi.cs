@@ -7,6 +7,7 @@ using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Reportes;
 using Supermercado.Contratos.Respaldos;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
@@ -169,6 +170,26 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<MovimientoCajaDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el movimiento.");
+    }
+
+    // ───────────────────────────── Reportes (administrador) ─────────────────────────────
+
+    /// <summary>Reporte de ventas. Con meses de datos puede tardar, por eso usa un límite de tiempo más largo.</summary>
+    public async Task<ReporteVentasDto> ReporteVentasAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        using var largo = new HttpClient { BaseAddress = _http.BaseAddress, Timeout = TimeSpan.FromMinutes(2) };
+        largo.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+        using var respuesta = await largo.GetAsync($"{Relativa(Rutas.Reportes)}/ventas?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ReporteVentasDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el reporte.");
+    }
+
+    public async Task<IReadOnlyList<CierreResumenDto>> ReporteCierresAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Reportes)}/cierres?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<CierreResumenDto>>(ct) ?? [];
     }
 
     // ───────────────────────────── Copias de seguridad (administrador) ─────────────────────────────

@@ -165,6 +165,7 @@ public static class VentasEndpoints
                 Nombre = producto.Nombre,
                 Cantidad = linea.Cantidad,
                 PrecioUnitario = producto.PrecioVenta,
+                CostoUnitario = producto.Costo,
                 PorcentajeIva = producto.PorcentajeIva,
                 Base = valores.Base,
                 Iva = valores.Iva,
