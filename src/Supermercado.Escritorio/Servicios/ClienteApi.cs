@@ -212,6 +212,26 @@ public sealed class ClienteApi : IDisposable
     }
 
     /// <summary>
+    /// Suma o resta inventario (llegó mercancía, conteo, daño...). Devuelve el producto con el stock nuevo.
+    /// </summary>
+    public async Task<ProductoDto> AjustarStockAsync(int id, AjusteStockDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Productos)}/{id}/ajustes-stock", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el producto.");
+    }
+
+    /// <summary>Historial de inventario de un producto, del más reciente al más antiguo.</summary>
+    public async Task<IReadOnlyList<MovimientoInventarioDto>> MovimientosAsync(int id, int limite = 200,
+        CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Productos)}/{id}/movimientos?limite={limite}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<MovimientoInventarioDto>>(ct) ?? [];
+    }
+
+    /// <summary>
     /// Envía la venta al servidor. Si el servidor la rechaza (precio cambió, falta dinero...)
     /// lanza <see cref="ErrorApiException"/> con el mensaje para mostrar al cajero.
     /// </summary>

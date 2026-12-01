@@ -12,7 +12,7 @@
         <!-- Atajos de teclado -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   Esc: volver a la caja" />
+                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   Esc: volver a la caja" />
         </Border>
 
         <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
@@ -33,6 +33,7 @@
                           Click="CasillaInactivos_Click" />
                 <Button Content="Nuevo (F2)" Padding="12,4" Focusable="False" Click="Nuevo_Click" />
                 <Button Content="Modificar (Enter)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Modificar_Click" />
+                <Button Content="Inventario (F3)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Inventario_Click" />
                 <Button x:Name="BotonActivar" Content="Desactivar (Supr)" Padding="12,4" Margin="8,0,0,0" Focusable="False"
                         Click="Activar_Click" />
             </StackPanel>

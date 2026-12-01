@@ -1,0 +1,89 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaInventario"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Inventario del producto"
+        Width="900" Height="620" MinWidth="700" MinHeight="450"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <!-- Atajos de teclado -->
+        <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
+            <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
+                       Text="F2: llegó mercancía   ·   F3: conteo físico   ·   F4: daño o pérdida   ·   Enter: guardar   ·   Esc: volver" />
+        </Border>
+
+        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
+
+        <!-- Producto y stock actual -->
+        <StackPanel DockPanel.Dock="Top" Margin="12,12,12,0">
+            <TextBlock x:Name="TextoProducto" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="TextoStock" FontSize="18" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <!-- Formulario del movimiento -->
+        <Border DockPanel.Dock="Top" Margin="12" Padding="12" BorderBrush="#FFCCD3DB" BorderThickness="1"
+                CornerRadius="4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,10">
+                    <RadioButton x:Name="OpcionCompra" Content="Llegó mercancía (F2)" GroupName="Tipo" IsChecked="True"
+                                 VerticalContentAlignment="Center" Focusable="False" Checked="Opcion_Checked" />
+                    <RadioButton x:Name="OpcionConteo" Content="Conteo físico (F3)" GroupName="Tipo" Margin="20,0,0,0"
+                                 VerticalContentAlignment="Center" Focusable="False" Checked="Opcion_Checked" />
+                    <RadioButton x:Name="OpcionPerdida" Content="Daño o pérdida (F4)" GroupName="Tipo" Margin="20,0,0,0"
+                                 VerticalContentAlignment="Center" Focusable="False" Checked="Opcion_Checked" />
+                </StackPanel>
+
+                <TextBlock x:Name="EtiquetaCantidad" Grid.Row="1" Text="Cantidad que llegó:" VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+                <TextBox x:Name="CajaCantidad" Grid.Row="1" Grid.Column="1" FontSize="22" Padding="4" Width="200"
+                         HorizontalAlignment="Left" TextChanged="CajaCantidad_TextChanged" />
+
+                <TextBlock x:Name="TextoResultado" Grid.Row="2" Grid.Column="1" Margin="0,4,0,0" Foreground="#FF2B3A4A" />
+
+                <TextBlock Grid.Row="3" Text="Nota:" VerticalAlignment="Center" Margin="0,8,10,0" />
+                <TextBox x:Name="CajaNota" Grid.Row="3" Grid.Column="1" Padding="4" Margin="0,8,0,0" MaxLength="200"
+                         ToolTip="Opcional. Por ejemplo: Factura 123 de Distribuidora X, o: se rompieron en bodega." />
+
+                <Button Grid.Row="4" Grid.Column="1" Content="Guardar (Enter)" Padding="12,4" Margin="0,12,0,0"
+                        HorizontalAlignment="Left" Focusable="False" Click="Guardar_Click" />
+            </Grid>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Top" Text="Historial de inventario (lo más reciente arriba):" Margin="12,0,12,4"
+                   FontWeight="SemiBold" />
+
+        <DataGrid x:Name="TablaMovimientos" Margin="12,0,12,8"
+                  AutoGenerateColumns="False" IsReadOnly="True" Focusable="False"
+                  CanUserAddRows="False" SelectionMode="Single"
+                  HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA">
+            <DataGrid.Resources>
+                <Style x:Key="Derecha" TargetType="TextBlock">
+                    <Setter Property="HorizontalAlignment" Value="Right" />
+                    <Setter Property="Margin" Value="0,0,6,0" />
+                </Style>
+            </DataGrid.Resources>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha}" Width="170" />
+                <DataGridTextColumn Header="Movimiento" Binding="{Binding Tipo}" Width="170" />
+                <DataGridTextColumn Header="Cantidad" Binding="{Binding Cantidad}" Width="110"
+                                    ElementStyle="{StaticResource Derecha}" />
+                <DataGridTextColumn Header="Detalle" Binding="{Binding Detalle}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
