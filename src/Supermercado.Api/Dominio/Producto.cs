@@ -31,6 +31,11 @@ public class Producto
     /// </summary>
     public string? CodigoBalanza { get; set; }
 
+    /// <summary>Categoría del producto (opcional).</summary>
+    public int? CategoriaId { get; set; }
+
+    public Categoria? Categoria { get; set; }
+
     /// <summary>Los productos no se borran: se desactivan, para no perder el historial de ventas.</summary>
     public bool Activo { get; set; } = true;
 

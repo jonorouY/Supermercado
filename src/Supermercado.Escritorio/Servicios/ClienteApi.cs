@@ -245,10 +245,13 @@ public sealed class ClienteApi : IDisposable
     public const int MaximoProductosPorBusqueda = 200;
 
     /// <param name="soloStockBajo">Solo los que llegaron a su mínimo (hay que pedir), del más urgente al menos.</param>
+    /// <param name="categoriaId">Solo los de esa categoría; 0 = los que no tienen categoría; null = todos.</param>
     public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, bool incluirInactivos = false,
-        bool soloStockBajo = false, CancellationToken ct = default)
+        bool soloStockBajo = false, int? categoriaId = null, CancellationToken ct = default)
     {
         var url = Relativa(Rutas.Productos) + $"?tamano={MaximoProductosPorBusqueda}";
+        if (categoriaId is not null)
+            url += $"&categoriaId={categoriaId}";
         if (incluirInactivos)
             url += "&incluirInactivos=true";
         if (soloStockBajo)
@@ -400,6 +403,36 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<VentaDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta.");
+    }
+
+    // ───────────────────────────── Categorías ─────────────────────────────
+
+    public async Task<IReadOnlyList<CategoriaDto>> ListarCategoriasAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Categorias), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<CategoriaDto>>(ct) ?? [];
+    }
+
+    /// <summary>Crea (id null) o renombra una categoría. Solo administrador.</summary>
+    public async Task<CategoriaDto> GuardarCategoriaAsync(int? id, string nombre, CancellationToken ct = default)
+    {
+        var datos = new GuardarCategoriaDto(nombre);
+        using var respuesta = id is null
+            ? await _http.PostAsJsonAsync(Relativa(Rutas.Categorias), datos, ct)
+            : await _http.PutAsJsonAsync($"{Relativa(Rutas.Categorias)}/{id}", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<CategoriaDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la categoría.");
+    }
+
+    /// <summary>Elimina una categoría (sus productos quedan sin categoría). Solo administrador.</summary>
+    public async Task EliminarCategoriaAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Categorias)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return; // ya no estaba
+        await AsegurarExitoAsync(respuesta, ct);
     }
 
     // ───────────────────────────── Ventas en espera ─────────────────────────────

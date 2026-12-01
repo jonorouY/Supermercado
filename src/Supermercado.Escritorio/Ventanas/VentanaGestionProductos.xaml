@@ -12,7 +12,7 @@
         <!-- Atajos de teclado -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   F6: solo stock bajo   ·   F7: importar Excel   ·   Esc: volver a la caja" />
+                       Text="Enter: buscar / modificar   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: inventario   ·   Supr: desactivar o activar   ·   F5: ver desactivados   ·   F6: solo stock bajo   ·   F7: importar Excel   ·   F8: categorías   ·   Esc: volver a la caja" />
         </Border>
 
         <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
@@ -28,6 +28,10 @@
             <TextBox x:Name="CajaBusqueda" Grid.Column="1" Padding="4"
                      ToolTip="Nombre o código de barras. Presione Enter para buscar." />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+                <TextBlock Text="Categoría:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="ListaFiltroCategoria" MinWidth="150" MaxWidth="220" Margin="0,0,12,0" Padding="4"
+                          DisplayMemberPath="Texto" SelectionChanged="FiltroCategoria_SelectionChanged"
+                          ToolTip="Ver solo los productos de una categoría." />
                 <CheckBox x:Name="CasillaStockBajo" Content="Solo stock bajo (F6)" VerticalAlignment="Center"
                           VerticalContentAlignment="Center" Margin="0,0,12,0" Focusable="False"
                           Click="CasillaInactivos_Click"
@@ -39,6 +43,7 @@
                 <Button Content="Modificar (Enter)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Modificar_Click" />
                 <Button Content="Inventario (F3)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Inventario_Click" />
                 <Button Content="Importar Excel (F7)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Importar_Click" />
+                <Button Content="Categorías (F8)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Categorias_Click" />
                 <Button x:Name="BotonActivar" Content="Desactivar (Supr)" Padding="12,4" Margin="8,0,0,0" Focusable="False"
                         Click="Activar_Click" />
             </StackPanel>
@@ -90,6 +95,7 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="160" />
                 <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" />
+                <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="140" />
                 <DataGridTextColumn Header="Precio" Binding="{Binding PrecioVenta, StringFormat=C0}" Width="110"
                                     ElementStyle="{StaticResource Derecha}" />
                 <DataGridTextColumn Header="Costo" Binding="{Binding Costo, StringFormat=C0}" Width="110"
