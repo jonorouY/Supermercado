@@ -41,6 +41,9 @@ public partial class MainWindow : Window
     private VentaAbierta _actual;
     private Carrito _carrito;
 
+    // Cómo arma la balanza sus etiquetas (F10). Se lee del servidor al abrir la caja y al guardar la configuración.
+    private FormatoBalanza _formatoBalanza = FormatoBalanza.PorDefecto;
+
     // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
     private bool _cerrarSinPreguntar;
 
@@ -114,8 +117,22 @@ public partial class MainWindow : Window
             TextoLicencia.Text = "Licencia: ?";
         }
 
+        await LeerFormatoBalanzaAsync();
         await RestaurarVentasAsync();
         await AvisarStockBajoAsync();
+    }
+
+    /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas.</summary>
+    private async Task LeerFormatoBalanzaAsync()
+    {
+        try
+        {
+            _formatoBalanza = (await _api.ObtenerNegocioAsync()).FormatoBalanza;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // Se queda el formato común.
+        }
     }
 
     /// <summary>Al entrar, el administrador ve cuántos productos llegaron a su mínimo (hay que pedirlos).</summary>
@@ -306,13 +323,40 @@ public partial class MainWindow : Window
         try
         {
             ProductoDto? producto;
+            LecturaBalanza? balanza = null;
             try
             {
                 producto = await _api.ObtenerPorCodigoAsync(codigo);
+
+                // Si no es el código de un producto, puede ser una etiqueta de la balanza (producto + peso).
+                if (producto is null)
+                {
+                    balanza = CodigoBalanza.Interpretar(codigo, _formatoBalanza, out var errorBalanza);
+                    if (errorBalanza is not null)
+                    {
+                        MostrarError(errorBalanza);
+                        return;
+                    }
+                    if (balanza is not null)
+                        producto = await _api.ObtenerPorCodigoBalanzaAsync(balanza.CodigoProducto);
+                }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
             {
                 MostrarError($"No se pudo consultar el producto ({ex.Message}). Revise la conexión con el servidor.");
+                return;
+            }
+
+            if (balanza is not null)
+            {
+                if (producto is null)
+                {
+                    MostrarError($"Etiqueta de balanza: ningún producto tiene el código de balanza {balanza.CodigoProducto}. " +
+                                 "Asígneselo al producto en F8 (campo \"Código de balanza\").");
+                    return;
+                }
+                // "2*etiqueta" = dos paquetes iguales.
+                Agregar(producto, Math.Round(balanza.Peso * cantidad, 3));
                 return;
             }
 
@@ -788,9 +832,12 @@ public partial class MainWindow : Window
         try
         {
             if (new VentanaConfiguracion(admin.Api, _impresion) { Owner = this }.ShowDialog() == true)
+            {
+                await LeerFormatoBalanzaAsync(); // por si cambió el formato de la balanza
                 MostrarInfo(_impresion.Configuracion.HayImpresora
                     ? $"Configuración guardada. Impresora: {_impresion.Configuracion.NombreImpresora}."
                     : "Configuración guardada. Esta caja no tiene impresora.");
+            }
         }
         finally
         {

@@ -30,6 +30,20 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEl")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("BalanzaDecimalesPeso")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BalanzaDigitosCodigo")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BalanzaDigitosPeso")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BalanzaPrefijo")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.Property<string>("Ciudad")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -170,6 +184,10 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEl")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CodigoBalanza")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
                     b.Property<string>("CodigoBarras")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -208,6 +226,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CodigoBalanza")
+                        .IsUnique()
+                        .HasFilter("\"CodigoBalanza\" IS NOT NULL");
 
                     b.HasIndex("CodigoBarras")
                         .IsUnique();

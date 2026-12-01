@@ -93,6 +93,41 @@
                 </ScrollViewer>
             </TabItem>
 
+            <!-- ─────────── Balanza ─────────── -->
+            <TabItem Header="Balanza">
+                <StackPanel Margin="12">
+                    <TextBlock TextWrapping="Wrap" Foreground="#FF555555" Margin="0,0,0,12"
+                               Text="Cómo arma la balanza el código de barras de sus etiquetas (13 números). Es igual para todas las cajas. Si no sabe, deje el formato común: prefijo 2, código de 5 dígitos, peso de 5 dígitos con 3 decimales (gramos). A cada producto que se pesa póngale su código de balanza en F8." />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Style="{StaticResource Etiqueta}" Text="Prefijo (con qué empieza):" />
+                        <TextBox x:Name="CajaBalanzaPrefijo" Grid.Column="1" MaxLength="3" Text="2" TextChanged="Balanza_TextChanged" />
+
+                        <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Dígitos del código del producto:" />
+                        <TextBox x:Name="CajaBalanzaDigitosCodigo" Grid.Row="1" Grid.Column="1" MaxLength="1" Text="5" TextChanged="Balanza_TextChanged" />
+
+                        <TextBlock Grid.Row="2" Style="{StaticResource Etiqueta}" Text="Dígitos del peso:" />
+                        <TextBox x:Name="CajaBalanzaDigitosPeso" Grid.Row="2" Grid.Column="1" MaxLength="1" Text="5" TextChanged="Balanza_TextChanged" />
+
+                        <TextBlock Grid.Row="3" Style="{StaticResource Etiqueta}" Text="Decimales del peso:" />
+                        <TextBox x:Name="CajaBalanzaDecimales" Grid.Row="3" Grid.Column="1" MaxLength="1" Text="3" TextChanged="Balanza_TextChanged"
+                                 ToolTip="3 = el peso viene en gramos (00755 = 0,755 kg)." />
+                    </Grid>
+                    <TextBlock x:Name="TextoEjemploBalanza" Margin="0,14,0,0" FontFamily="Consolas" FontSize="15" TextWrapping="Wrap" />
+                </StackPanel>
+            </TabItem>
+
             <!-- ─────────── Impresora de esta caja ─────────── -->
             <TabItem Header="Impresora de esta caja">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

@@ -204,11 +204,51 @@ public partial class VentanaConfiguracion : Window
         CajaEncabezado.Text = d.Encabezado ?? "";
         CajaMensajePie.Text = d.MensajePie ?? "";
         CajaDescuentoMaximo.Text = d.DescuentoMaximoCajero.ToString("0.##", Colombia);
+
+        var balanza = d.FormatoBalanza;
+        CajaBalanzaPrefijo.Text = balanza.Prefijo;
+        CajaBalanzaDigitosCodigo.Text = balanza.DigitosCodigo.ToString(Colombia);
+        CajaBalanzaDigitosPeso.Text = balanza.DigitosPeso.ToString(Colombia);
+        CajaBalanzaDecimales.Text = balanza.DecimalesPeso.ToString(Colombia);
     }
 
     private DatosNegocioDto NegocioDelFormulario() => new DatosNegocioDto(
         CajaNombre.Text, CajaRazonSocial.Text, CajaNit.Text, CajaDireccion.Text, CajaCiudad.Text,
-        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text, LeerDescuentoMaximo()).Limpio();
+        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text, LeerDescuentoMaximo(), BalanzaDelFormulario()).Limpio();
+
+    /// <summary>El formato de la balanza escrito (los números no válidos quedan en -1 y Validar los rechaza).</summary>
+    private Supermercado.Contratos.Productos.FormatoBalanza BalanzaDelFormulario()
+    {
+        static int Leer(string texto) => int.TryParse(texto.Trim(), out var n) ? n : -1;
+        return new(CajaBalanzaPrefijo.Text.Trim(), Leer(CajaBalanzaDigitosCodigo.Text), Leer(CajaBalanzaDigitosPeso.Text),
+            Leer(CajaBalanzaDecimales.Text));
+    }
+
+    /// <summary>Muestra cómo se lee una etiqueta con el formato escrito (o qué está mal).</summary>
+    private void Balanza_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!IsInitialized || TextoEjemploBalanza is null)
+            return;
+        var f = BalanzaDelFormulario();
+        var errores = f.Validar();
+        if (errores.Count > 0)
+        {
+            TextoEjemploBalanza.Foreground = System.Windows.Media.Brushes.Firebrick;
+            TextoEjemploBalanza.Text = string.Join("\n", errores.Values.SelectMany(v => v));
+            return;
+        }
+
+        // Ejemplo: producto 1, 0,755 kg (o lo que quepa con esos decimales).
+        var codigo = "1".PadLeft(f.DigitosCodigo, '0');
+        var pesoEjemplo = 0.755m;
+        var peso = ((long)(pesoEjemplo * (decimal)Math.Pow(10, f.DecimalesPeso))).ToString().PadLeft(f.DigitosPeso, '0');
+        var relleno = new string('0', f.DigitosRelleno);
+        TextoEjemploBalanza.Foreground = System.Windows.Media.Brushes.DimGray;
+        TextoEjemploBalanza.Text =
+            $"Ejemplo de etiqueta:  {f.Prefijo} | {codigo} | {(relleno.Length > 0 ? relleno + " | " : "")}{peso} | control\n" +
+            $"                      prefijo  código  {(relleno.Length > 0 ? "relleno  " : "")}peso\n" +
+            $"Se lee como: producto con código de balanza 1, {decimal.Parse(peso) / (decimal)Math.Pow(10, f.DecimalesPeso):0.###} kg.";
+    }
 
     /// <summary>Lee el tope de descuento ("10", "12,5" o "10 %"). Si no es un número devuelve -1 (Validar lo rechaza).</summary>
     private decimal LeerDescuentoMaximo()

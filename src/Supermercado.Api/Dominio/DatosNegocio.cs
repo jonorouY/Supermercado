@@ -29,5 +29,11 @@ public class DatosNegocio
     /// <summary>Máximo descuento (% por producto) que un cajero da sin autorización de un administrador.</summary>
     public decimal DescuentoMaximoCajero { get; set; } = Contratos.Negocio.DatosNegocioDto.DescuentoMaximoPorDefecto;
 
+    // Formato de las etiquetas de la balanza (ver Contratos.Productos.FormatoBalanza).
+    public string BalanzaPrefijo { get; set; } = "2";
+    public int BalanzaDigitosCodigo { get; set; } = 5;
+    public int BalanzaDigitosPeso { get; set; } = 5;
+    public int BalanzaDecimalesPeso { get; set; } = 3;
+
     public DateTimeOffset ActualizadoEl { get; set; }
 }
