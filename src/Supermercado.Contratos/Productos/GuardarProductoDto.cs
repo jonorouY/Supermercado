@@ -1,6 +1,18 @@
 namespace Supermercado.Contratos.Productos;
 
 /// <summary>Datos que se envían para crear o modificar un producto.</summary>
+/// <param name="Stock">
+/// Al crear: inventario inicial. Al modificar: lo que quedó escrito en el formulario; el servidor solo
+/// aplica la diferencia frente a <paramref name="StockAnterior"/> (así no se pierden las ventas que se
+/// hicieron mientras el formulario estaba abierto).
+/// </param>
+/// <param name="StockAnterior">
+/// Al modificar: el inventario que mostraba el formulario al abrirse. Si es null, el inventario no se toca.
+/// </param>
+/// <param name="Version">
+/// Al modificar: la <see cref="ProductoDto.Version"/> que se leyó. Si otra persona guardó el producto
+/// mientras tanto, el servidor responde 409 en vez de borrar sus cambios. Null = no revisar.
+/// </param>
 public sealed record GuardarProductoDto(
     string CodigoBarras,
     string Nombre,
@@ -8,7 +20,9 @@ public sealed record GuardarProductoDto(
     decimal Costo,
     decimal PorcentajeIva,
     decimal Stock,
-    bool Activo = true)
+    bool Activo = true,
+    decimal? StockAnterior = null,
+    int? Version = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -45,6 +59,11 @@ public sealed record GuardarProductoDto(
             errores[nameof(Stock)] = [$"El inventario no puede pasar de {MaximoStock:N0}."];
         else if (decimal.Round(Stock, 3) != Stock)
             errores[nameof(Stock)] = ["El inventario puede tener máximo 3 decimales."];
+
+        // El inventario que tenía el producto pudo quedar fuera del rango por ventas (muy negativo), así
+        // que aquí solo se evita un valor absurdo que desborde la base de datos.
+        if (StockAnterior is decimal anterior && Math.Abs(anterior) > MaximoStock * 10)
+            errores[nameof(StockAnterior)] = ["El inventario anterior no es válido."];
 
         if (PorcentajeIva is < 0 or > 100)
             errores[nameof(PorcentajeIva)] = ["El IVA debe estar entre 0 y 100."];

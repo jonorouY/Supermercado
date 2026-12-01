@@ -28,4 +28,10 @@ public class Producto
     public DateTimeOffset CreadoEl { get; set; }
 
     public DateTimeOffset ActualizadoEl { get; set; }
+
+    /// <summary>
+    /// Sube en 1 cada vez que alguien modifica el producto (no con las ventas). Si dos administradores
+    /// editan el mismo producto a la vez, el segundo recibe un aviso en lugar de borrar los cambios del primero.
+    /// </summary>
+    public int Version { get; set; }
 }

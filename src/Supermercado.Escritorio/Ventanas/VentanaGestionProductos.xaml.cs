@@ -248,7 +248,7 @@ public partial class VentanaGestionProductos : Window
                 var actual = await _api.ObtenerProductoAsync(producto.Id) ?? producto;
                 await _api.ActualizarProductoAsync(producto.Id, new GuardarProductoDto(
                     actual.CodigoBarras, actual.Nombre, actual.PrecioVenta, actual.Costo,
-                    actual.PorcentajeIva, actual.Stock, Activo: true));
+                    actual.PorcentajeIva, actual.Stock, Activo: true, Version: actual.Version));
             }
 
             HuboCambios = true;
