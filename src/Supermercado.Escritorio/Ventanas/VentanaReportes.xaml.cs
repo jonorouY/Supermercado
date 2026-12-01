@@ -139,6 +139,8 @@ public partial class VentanaReportes : Window
         Dato("Costo de lo vendido", Pesos(r.CostoTotal));
         Dato("Subtotal sin IVA", Pesos(r.Subtotal));
         Dato("IVA", Pesos(r.TotalIva));
+        if (r.TotalDescuentos > 0)
+            Dato($"Descuentos dados ({r.VentasConDescuento} ventas)", Pesos(r.TotalDescuentos));
         if (r.CantidadAnuladas > 0)
             Dato($"Anuladas ({r.CantidadAnuladas}, no suman)", Pesos(r.TotalAnulado));
 

@@ -21,7 +21,9 @@ public sealed record ReporteVentasDto(
     IReadOnlyList<VentasPorMetodoDto> PorMetodoPago,
     IReadOnlyList<VentasPorCajeroDto> PorCajero,
     IReadOnlyList<ResumenIvaDto> PorIva,
-    IReadOnlyList<ProductoVendidoDto> Productos)
+    IReadOnlyList<ProductoVendidoDto> Productos,
+    decimal TotalDescuentos = 0,
+    int VentasConDescuento = 0)
 {
     /// <summary>Ganancia como porcentaje de lo vendido.</summary>
     public decimal MargenPorcentaje => TotalVentas == 0 ? 0 : Math.Round(Ganancia * 100 / TotalVentas, 1);

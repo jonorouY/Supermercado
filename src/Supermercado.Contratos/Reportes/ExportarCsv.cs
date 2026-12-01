@@ -29,6 +29,7 @@ public static class ExportarCsv
         Fila(sb, "Costo de lo vendido", Numero(r.CostoTotal));
         Fila(sb, "Ganancia", Numero(r.Ganancia));
         Fila(sb, "Margen %", Numero(r.MargenPorcentaje));
+        Fila(sb, "Descuentos dados", r.VentasConDescuento.ToString(Colombia), Numero(r.TotalDescuentos));
         Fila(sb, "Ventas anuladas (no suman)", r.CantidadAnuladas.ToString(Colombia), Numero(r.TotalAnulado));
         sb.AppendLine();
 

@@ -54,6 +54,10 @@ public partial class MainWindow : Window
     // para crearlo y, al guardarlo, lo agrega a la venta.
     private (string Codigo, decimal Cantidad)? _noEncontrado;
 
+    // Sesión del administrador que autorizó descuentos por encima del tope del cajero en la venta en curso.
+    // Se envía al cobrar y se cierra al terminar la venta (cobrada o cancelada).
+    private AutorizacionAdmin? _autorizacionDescuento;
+
     public MainWindow(ClienteApi api, ConfiguracionCliente configuracion, UsuarioDto usuario, TurnoDto? turno)
     {
         InitializeComponent();
@@ -210,6 +214,11 @@ public partial class MainWindow : Window
             case Key.F11:
                 e.Handled = true;
                 MovimientosDeCaja();
+                break;
+
+            case Key.D when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await DarDescuentoAsync();
                 break;
 
             case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
@@ -578,9 +587,89 @@ public partial class MainWindow : Window
         var ventana = new VentanaCantidad(linea.Nombre, linea.Cantidad) { Owner = this };
         if (ventana.ShowDialog() == true)
         {
-            _carrito.CambiarCantidad(linea, ventana.Cantidad);
-            MostrarInfo($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}");
+            if (_carrito.CambiarCantidad(linea, ventana.Cantidad))
+                MostrarError($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}. Se quitó el descuento porque era mayor " +
+                             "que lo que vale ahora; si va, déselo otra vez con Ctrl+D.");
+            else
+                MostrarInfo($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}");
             ActualizarTotales();
+        }
+    }
+
+    /// <summary>
+    /// Ctrl+D: descuento al producto seleccionado, en % o en pesos. Si el cajero pasa de su tope, un administrador
+    /// debe autorizar con su usuario y contraseña (una sola vez por venta).
+    /// </summary>
+    private async Task DarDescuentoAsync()
+    {
+        if (TablaCarrito.SelectedItem is not LineaCarrito linea)
+        {
+            MostrarError("No hay ningún producto seleccionado. Use las flechas ↑ ↓ para escoger a cuál darle el descuento.");
+            return;
+        }
+
+        // El tope se lee cada vez del servidor, por si el administrador lo cambió.
+        decimal? tope = null;
+        if (!EsAdministrador)
+        {
+            try
+            {
+                tope = (await _api.ObtenerNegocioAsync()).DescuentoMaximoCajero;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+            {
+                MostrarError($"No se pudo consultar el descuento permitido ({ex.Message}). Revise la conexión con el servidor.");
+                return;
+            }
+        }
+
+        var ventana = new VentanaDescuento(linea, tope) { Owner = this };
+        if (ventana.ShowDialog() != true)
+            return;
+
+        if (ventana.Quitar)
+        {
+            _carrito.PonerDescuento(linea, null);
+            MostrarInfo($"Se quitó el descuento de {linea.Nombre}.");
+            ActualizarTotales();
+            return;
+        }
+
+        var descuento = ventana.Descuento!;
+        var anterior = linea.Descuento;
+        _carrito.PonerDescuento(linea, descuento);
+
+        if (tope is { } t && linea.PorcentajeDescontado > t && _autorizacionDescuento is null)
+        {
+            var admin = PedirAdministrador(
+                $"Autorizar descuento del {linea.PorcentajeDescontado:0.#} % a {linea.Nombre} (el tope del cajero es {t:0.##} %).");
+            if (admin is null)
+            {
+                _carrito.PonerDescuento(linea, anterior);
+                MostrarError("El descuento no se aplicó: necesita la autorización de un administrador.");
+                ActualizarTotales();
+                return;
+            }
+            _autorizacionDescuento = admin;
+        }
+
+        MostrarInfo($"{linea.Nombre}: descuento {descuento} (-{linea.DescuentoPesos:C0}). Queda en {linea.Total:C0}.");
+        ActualizarTotales();
+    }
+
+    /// <summary>Cierra la sesión del administrador que autorizó descuentos (al terminar o cancelar la venta).</summary>
+    private async Task TerminarAutorizacionDescuentoAsync()
+    {
+        if (_autorizacionDescuento is not { } admin)
+            return;
+        _autorizacionDescuento = null;
+        try
+        {
+            await admin.TerminarAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // Si no se pudo cerrar, la sesión vence sola.
         }
     }
 
@@ -624,6 +713,7 @@ public partial class MainWindow : Window
         _carrito.Nueva();
         MostrarInfo("Venta cancelada.");
         ActualizarTotales();
+        _ = TerminarAutorizacionDescuentoAsync();
     }
 
     // ───────────────────────────── Cobrar ─────────────────────────────
@@ -650,9 +740,11 @@ public partial class MainWindow : Window
         TextoEstado.Text = "Guardando venta...";
         try
         {
-            var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos));
+            var venta = await _api.RegistrarVentaAsync(
+                _carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos, _autorizacionDescuento?.Api.Token));
 
             _carrito.Nueva();
+            await TerminarAutorizacionDescuentoAsync();
             ActualizarTotales();
             var comoPago = string.Join(" + ", venta.Pagos.Select(p => $"{p.MetodoPago} {p.Valor:C0}"));
             TextoUltimaVenta.Text = $"Venta #{venta.Id}  ·  Total {venta.Total:C0}  ·  {comoPago}";
@@ -672,6 +764,21 @@ public partial class MainWindow : Window
             TextoEstado.Text = "Conectado";
             await ActualizarPreciosAsync();
             MostrarError("Algunos precios cambiaron y ya se actualizaron. Revise el nuevo total con el cliente y cobre otra vez (F12).");
+        }
+        catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.DescuentoSinAutorizacion)
+        {
+            // El tope bajó o la autorización venció: se pide de nuevo a un administrador.
+            TextoEstado.Text = "Conectado";
+            await TerminarAutorizacionDescuentoAsync();
+            _cobrando = false;
+            var admin = PedirAdministrador("Autorizar los descuentos de esta venta. " + ex.Message);
+            if (admin is null)
+            {
+                MostrarError(ex.Message + " Sin autorización, quite o baje los descuentos (Ctrl+D) para poder cobrar.");
+                return;
+            }
+            _autorizacionDescuento = admin;
+            MostrarInfo("Descuentos autorizados. Presione F12 para cobrar.");
         }
         catch (ErrorApiException ex)
         {
@@ -767,8 +874,8 @@ public partial class MainWindow : Window
             try
             {
                 var actual = await _api.ObtenerProductoAsync(linea.ProductoId);
-                if (actual is not null)
-                    _carrito.ActualizarProducto(linea, actual);
+                if (actual is not null && _carrito.ActualizarProducto(linea, actual))
+                    MostrarError($"{linea.Nombre}: se quitó el descuento porque el precio bajó y ya era mayor que lo que vale.");
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
             {
@@ -786,6 +893,9 @@ public partial class MainWindow : Window
         TextoArticulos.Text = _carrito.CantidadArticulos.ToString("0.###");
         TextoSubtotal.Text = _carrito.Subtotal.ToString("C2");
         TextoIva.Text = _carrito.TotalIva.ToString("C2");
+        var descuentos = _carrito.TotalDescuento;
+        FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TextoDescuentos.Text = "-" + descuentos.ToString("C0");
         ListaIva.ItemsSource = _carrito.DesgloseIva
             .Where(r => r.Porcentaje > 0)
             .Select(r => new { Texto = $"IVA {r.Porcentaje:0.##} % (base {r.Base:C0})", Valor = r.Iva })
@@ -817,6 +927,8 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
         }
+        if (!e.Cancel)
+            _ = TerminarAutorizacionDescuentoAsync();
         base.OnClosing(e);
     }
 

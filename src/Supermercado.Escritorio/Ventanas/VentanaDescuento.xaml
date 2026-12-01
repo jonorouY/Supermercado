@@ -1,0 +1,52 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaDescuento"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Descuento"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <StackPanel Margin="16" MinWidth="420">
+        <TextBlock x:Name="TextoProducto" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" MaxWidth="460" />
+        <TextBlock x:Name="TextoValor" Foreground="#FF555555" Margin="0,2,0,0" />
+
+        <StackPanel Orientation="Horizontal" Margin="0,14,0,4">
+            <RadioButton x:Name="OpcionPorcentaje" Content="Porcentaje (%)" GroupName="Tipo" IsChecked="True"
+                         VerticalContentAlignment="Center" Checked="Tipo_Checked" />
+            <RadioButton x:Name="OpcionValor" Content="Valor en pesos ($)" GroupName="Tipo" Margin="20,0,0,0"
+                         VerticalContentAlignment="Center" Checked="Tipo_Checked" />
+        </StackPanel>
+        <TextBlock Text="F1: porcentaje   ·   F2: pesos" Foreground="#FF777777" FontSize="13" />
+
+        <TextBlock x:Name="TextoEtiqueta" Text="Porcentaje de descuento:" Margin="0,10,0,4" />
+        <TextBox x:Name="CajaValor" FontSize="24" Padding="4" TextChanged="CajaValor_TextChanged" />
+
+        <Border Margin="0,12,0,0" Padding="10" Background="#FFF5F7FA" BorderBrush="#FFD0D7DE" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Descuento" />
+                <TextBlock x:Name="TextoDescuento" Grid.Column="1" Text="$ 0" Foreground="Firebrick" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="1" Text="Queda en" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <TextBlock x:Name="TextoQueda" Grid.Row="1" Grid.Column="1" FontSize="20" FontWeight="Bold" Margin="0,4,0,0" />
+            </Grid>
+        </Border>
+
+        <TextBlock x:Name="TextoTope" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="460" Foreground="#FF555555" />
+        <TextBlock x:Name="TextoError" Foreground="Firebrick" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="460" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BotonQuitar" Content="Quitar descuento (F3)" Padding="12,4" Margin="0,0,8,0"
+                    Click="Quitar_Click" Visibility="Collapsed" />
+            <Button Content="Aplicar (Enter)" IsDefault="True" Padding="12,4" Click="Aplicar_Click" />
+            <Button Content="Cancelar (Esc)" IsCancel="True" Padding="12,4" Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>

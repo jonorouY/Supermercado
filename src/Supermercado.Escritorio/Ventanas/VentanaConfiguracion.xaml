@@ -46,6 +46,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.ColumnSpan="2" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="#FF555555"
@@ -80,6 +81,14 @@
                         <TextBox x:Name="CajaMensajePie" Grid.Row="8" Grid.Column="1" MaxLength="500"
                                  AcceptsReturn="True" TextWrapping="Wrap" Height="70" VerticalScrollBarVisibility="Auto"
                                  ToolTip="Por ejemplo: ¡Gracias por su compra! Vuelva pronto." />
+
+                        <TextBlock Grid.Row="9" Style="{StaticResource Etiqueta}" Text="Descuento máximo del cajero (%):" />
+                        <StackPanel Grid.Row="9" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="CajaDescuentoMaximo" Width="80" MaxLength="6" Text="10"
+                                     ToolTip="Lo máximo que un cajero puede descontar a un producto (Ctrl+D) sin que un administrador lo autorice. 0 = todo descuento necesita autorización." />
+                            <TextBlock Text="Más que esto necesita la clave de un administrador." Foreground="#FF555555"
+                                       VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
             </TabItem>

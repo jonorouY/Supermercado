@@ -22,6 +22,9 @@ public sealed record VentaDto(
 {
     /// <summary>Una venta anulada no cuenta en el cierre de caja y su inventario se devolvió.</summary>
     public bool Anulada => AnuladaEl is not null;
+
+    /// <summary>Pesos descontados en toda la venta (lo que el cliente se ahorró).</summary>
+    public decimal TotalDescuento => Lineas.Sum(l => l.Descuento);
 }
 
 /// <summary>Anular una venta: el motivo queda guardado (cliente se arrepintió, error al cobrar...).</summary>
@@ -41,7 +44,12 @@ public sealed record AnularVentaDto(string Motivo)
     }
 }
 
-/// <summary>Una línea de la venta, con el nombre y precio que tenía el producto en ese momento.</summary>
+/// <summary>
+/// Una línea de la venta, con el nombre y precio que tenía el producto en ese momento.
+/// Total, Base e Iva ya tienen restado el descuento.
+/// </summary>
+/// <param name="Descuento">Pesos descontados en esta línea (0 si no tuvo descuento).</param>
+/// <param name="PorcentajeDescuento">El porcentaje que se escribió, si el descuento fue en %; null si fue en pesos.</param>
 public sealed record DetalleVentaDto(
     int ProductoId,
     string CodigoBarras,
@@ -51,7 +59,13 @@ public sealed record DetalleVentaDto(
     decimal PorcentajeIva,
     decimal Base,
     decimal Iva,
-    decimal Total);
+    decimal Total,
+    decimal Descuento = 0,
+    decimal? PorcentajeDescuento = null)
+{
+    /// <summary>Lo que valía la línea antes del descuento (precio × cantidad).</summary>
+    public decimal TotalSinDescuento => Total + Descuento;
+}
 
 /// <summary>Totales de un porcentaje de IVA (por ejemplo: todo lo que paga 19 %).</summary>
 public sealed record ResumenIvaDto(decimal Porcentaje, decimal Base, decimal Iva, decimal Total);

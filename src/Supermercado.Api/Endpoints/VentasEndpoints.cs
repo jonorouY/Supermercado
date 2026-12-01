@@ -8,6 +8,8 @@ using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Ventas;
 
@@ -154,10 +156,26 @@ public static class VentasEndpoints
             TurnoId = turnoAbierto!.Id,
         };
 
+        // Tope de descuento del cajero: por encima de él, un administrador debe autorizar.
+        var topeDescuento = await db.DatosNegocio.AsNoTracking()
+            .Where(d => d.Id == DatosNegocio.IdUnico)
+            .Select(d => (decimal?)d.DescuentoMaximoCajero)
+            .FirstOrDefaultAsync(ct) ?? DatosNegocioDto.DescuentoMaximoPorDefecto;
+        var pasaDelTope = false;
+
         foreach (var linea in datos.Lineas)
         {
             var producto = productos[linea.ProductoId];
-            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, producto.PorcentajeIva);
+            var sinDescuento = CalculadoraVenta.ValorSinDescuento(producto.PrecioVenta, linea.Cantidad);
+            if (linea.Descuento is { Tipo: TipoDescuento.Valor } enPesos && enPesos.Valor > sinDescuento)
+                problemas.Add(string.Create(Colombia,
+                    $"El descuento de '{producto.Nombre}' (${enPesos.Valor:N0}) es mayor que lo que vale (${sinDescuento:N0})."));
+
+            var descuento = CalculadoraVenta.CalcularDescuento(sinDescuento, linea.Descuento);
+            if (CalculadoraVenta.PorcentajeDescontado(sinDescuento, descuento) > topeDescuento)
+                pasaDelTope = true;
+
+            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, producto.PorcentajeIva, descuento);
             venta.Detalles.Add(new VentaDetalle
             {
                 ProductoId = producto.Id,
@@ -167,10 +185,28 @@ public static class VentasEndpoints
                 PrecioUnitario = producto.PrecioVenta,
                 CostoUnitario = producto.Costo,
                 PorcentajeIva = producto.PorcentajeIva,
+                Descuento = descuento,
+                PorcentajeDescuento = descuento > 0 && linea.Descuento?.Tipo == TipoDescuento.Porcentaje
+                    ? linea.Descuento.Valor
+                    : null,
                 Base = valores.Base,
                 Iva = valores.Iva,
                 Total = valores.Total,
             });
+        }
+        if (problemas.Count > 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
+
+        // Un cajero que pasó del tope necesita la sesión de un administrador que lo autorice.
+        if (pasaDelTope && !yo.EsAdministrador())
+        {
+            var adminId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
+            if (adminId is null)
+                return Results.Problem(title: Problemas.DescuentoSinAutorizacion,
+                    detail: string.Create(Colombia, $"Hay descuentos de más del {topeDescuento:0.##} %. ") +
+                            "Un administrador debe autorizarlos con su usuario y contraseña.",
+                    statusCode: StatusCodes.Status409Conflict);
+            venta.DescuentoAutorizadoPorId = adminId;
         }
 
         venta.Subtotal = venta.Detalles.Sum(d => d.Base);
@@ -334,6 +370,24 @@ public static class VentasEndpoints
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zona), TimeSpan.Zero);
     }
 
+    /// <summary>
+    /// Id del administrador dueño de la sesión <paramref name="token"/>, si la sesión sigue vigente y el usuario es un
+    /// administrador activo sin contraseña temporal pendiente. Null si no sirve para autorizar.
+    /// </summary>
+    private static async Task<int?> AdministradorQueAutorizaAsync(PosDbContext db, string? token, DateTimeOffset ahora,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
+
+        var huella = Tokens.Huella(token.Trim());
+        return await db.Sesiones.AsNoTracking()
+            .Where(s => s.TokenHash == huella && s.ExpiraEl > ahora)
+            .Where(s => s.Usuario!.Activo && s.Usuario.Rol == Rol.Administrador && !s.Usuario.DebeCambiarClave)
+            .Select(s => (int?)s.UsuarioId)
+            .FirstOrDefaultAsync(ct);
+    }
+
     private static Task<Venta?> BuscarPorOperacionAsync(PosDbContext db, Guid idOperacion, CancellationToken ct) =>
         db.Ventas.AsNoTracking()
             .Include(v => v.Detalles.OrderBy(d => d.Id))
@@ -353,7 +407,7 @@ public static class VentasEndpoints
         v.Pagos.Select(p => new PagoDto(p.MetodoPago, p.Valor, p.Referencia)).ToList(),
         v.Detalles
             .Select(d => new DetalleVentaDto(d.ProductoId, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
-                d.PorcentajeIva, d.Base, d.Iva, d.Total))
+                d.PorcentajeIva, d.Base, d.Iva, d.Total, d.Descuento, d.PorcentajeDescuento))
             .ToList(),
         CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))),
         v.AnuladaEl,

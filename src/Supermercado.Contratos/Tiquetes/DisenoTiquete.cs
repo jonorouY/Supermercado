@@ -56,6 +56,8 @@ public static class DisenoTiquete
         foreach (var iva in venta.DesgloseIva.Where(i => i.Iva != 0).OrderByDescending(i => i.Porcentaje))
             t.Add(new(DosColumnas($"IVA {Porcentaje(iva.Porcentaje)}", Dinero(iva.Iva), columnas)));
         t.Add(new(DosColumnas("TOTAL", Dinero(venta.Total), columnas / 2), Negrita: true, Grande: true));
+        if (venta.TotalDescuento > 0)
+            t.Add(new(DosColumnas("Usted ahorró", Dinero(venta.TotalDescuento), columnas), Negrita: true));
 
         t.Add(Separador(columnas));
         foreach (var pago in venta.Pagos)
@@ -251,9 +253,13 @@ public static class DisenoTiquete
         Centrado(t, negocio.MensajePie, columnas);
     }
 
+    /// <summary>
+    /// Un producto: nombre, cantidad y lo que vale SIN descuento; si tuvo descuento, debajo va una línea
+    /// "Descuento 10 %  -$1.000" (así las líneas suman el TOTAL).
+    /// </summary>
     private static void Producto(List<LineaTiquete> t, DetalleVentaDto linea, int columnas)
     {
-        var total = Dinero(linea.Total);
+        var total = Dinero(linea.TotalSinDescuento);
         var nombre = Envolver(linea.Nombre, columnas);
 
         if (linea.Cantidad == 1)
@@ -270,12 +276,19 @@ public static class DisenoTiquete
                 t.Add(new(ultima));
                 t.Add(new(total, Alineacion.Derecha));
             }
-            return;
+        }
+        else
+        {
+            t.AddRange(nombre.Select(l => new LineaTiquete(l)));
+            var detalle = $"  {Cantidad(linea.Cantidad)} x {Dinero(linea.PrecioUnitario)}";
+            t.Add(new(DosColumnas(detalle, total, columnas)));
         }
 
-        t.AddRange(nombre.Select(l => new LineaTiquete(l)));
-        var detalle = $"  {Cantidad(linea.Cantidad)} x {Dinero(linea.PrecioUnitario)}";
-        t.Add(new(DosColumnas(detalle, total, columnas)));
+        if (linea.Descuento > 0)
+        {
+            var texto = linea.PorcentajeDescuento is { } porcentaje ? $"  Descuento {Porcentaje(porcentaje)}" : "  Descuento";
+            t.Add(new(DosColumnas(texto, "-" + Dinero(linea.Descuento), columnas)));
+        }
     }
 
     private static void Centrado(List<LineaTiquete> t, string? texto, int columnas)

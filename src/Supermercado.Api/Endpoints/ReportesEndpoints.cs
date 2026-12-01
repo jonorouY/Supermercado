@@ -48,6 +48,7 @@ public static class ReportesEndpoints
                 v.Subtotal,
                 v.TotalIva,
                 v.UsuarioId,
+                Descuento = v.Detalles.Sum(d => d.Descuento),
                 Costo = v.Detalles.Sum(d => d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo)),
             })
             .ToListAsync(ct);
@@ -138,7 +139,9 @@ public static class ReportesEndpoints
                     p.Cantidad,
                     p.Total,
                     Redondear(p.Total - p.Costo)))
-                .ToList()));
+                .ToList(),
+            ventas.Sum(v => v.Descuento),
+            ventas.Count(v => v.Descuento > 0)));
     }
 
     /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>

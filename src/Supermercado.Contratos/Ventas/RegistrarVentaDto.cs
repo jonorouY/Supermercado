@@ -1,7 +1,9 @@
 namespace Supermercado.Contratos.Ventas;
 
-/// <summary>Un producto del carrito: cuál y cuántos (puede tener decimales si es por peso).</summary>
-public sealed record LineaVentaDto(int ProductoId, decimal Cantidad);
+/// <summary>
+/// Un producto del carrito: cuál y cuántos (puede tener decimales si es por peso), con su descuento si se le dio.
+/// </summary>
+public sealed record LineaVentaDto(int ProductoId, decimal Cantidad, DescuentoDto? Descuento = null);
 
 /// <summary>
 /// Lo que la caja envía al servidor al cobrar.
@@ -19,12 +21,17 @@ public sealed record LineaVentaDto(int ProductoId, decimal Cantidad);
 /// Cómo pagó el cliente: uno o varios medios (pago mixto). En efectivo va lo que entregó; el servidor
 /// calcula el cambio.
 /// </param>
+/// <param name="TokenAutorizacion">
+/// Sesión del administrador que autorizó descuentos por encima del tope del cajero (null si no hizo falta).
+/// El servidor revisa que sea de verdad de un administrador activo.
+/// </param>
 public sealed record RegistrarVentaDto(
     Guid IdOperacion,
     int NumeroCaja,
     IReadOnlyList<LineaVentaDto> Lineas,
     IReadOnlyList<PagoDto> Pagos,
-    decimal TotalEsperado)
+    decimal TotalEsperado,
+    string? TokenAutorizacion = null)
 {
     public const int MaximoLineas = 500;
     public const decimal MaximaCantidad = 10_000m;
@@ -48,6 +55,11 @@ public sealed record RegistrarVentaDto(
             errores[nameof(Lineas)] = [$"Cada cantidad debe ser mayor que cero y menor que {MaximaCantidad:N0}."];
         else if (Lineas.Any(l => decimal.Round(l.Cantidad, 3) != l.Cantidad))
             errores[nameof(Lineas)] = ["Las cantidades pueden tener máximo 3 decimales."];
+        else if (Lineas.Select(l => l.Descuento?.Revisar()).FirstOrDefault(e => e is not null) is { } errorDescuento)
+            errores[nameof(Lineas)] = [errorDescuento];
+
+        if (TokenAutorizacion?.Length > 200)
+            errores[nameof(TokenAutorizacion)] = ["Autorización no válida."];
 
         if (Pagos is null || Pagos.Count == 0)
             errores[nameof(Pagos)] = ["Falta indicar cómo pagó el cliente."];

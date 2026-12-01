@@ -203,11 +203,19 @@ public partial class VentanaConfiguracion : Window
         CajaTelefono.Text = d.Telefono ?? "";
         CajaEncabezado.Text = d.Encabezado ?? "";
         CajaMensajePie.Text = d.MensajePie ?? "";
+        CajaDescuentoMaximo.Text = d.DescuentoMaximoCajero.ToString("0.##", Colombia);
     }
 
     private DatosNegocioDto NegocioDelFormulario() => new DatosNegocioDto(
         CajaNombre.Text, CajaRazonSocial.Text, CajaNit.Text, CajaDireccion.Text, CajaCiudad.Text,
-        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text).Limpio();
+        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text, LeerDescuentoMaximo()).Limpio();
+
+    /// <summary>Lee el tope de descuento ("10", "12,5" o "10 %"). Si no es un número devuelve -1 (Validar lo rechaza).</summary>
+    private decimal LeerDescuentoMaximo()
+    {
+        var limpio = CajaDescuentoMaximo.Text.Replace("%", "").Trim().Replace('.', ',');
+        return decimal.TryParse(limpio, System.Globalization.NumberStyles.AllowDecimalPoint, Colombia, out var valor) ? valor : -1;
+    }
 
     // ───────────────────────────── Impresora ─────────────────────────────
 

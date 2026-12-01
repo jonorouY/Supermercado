@@ -40,6 +40,9 @@ public sealed class ClienteApi : IDisposable
     /// </summary>
     public bool TieneSesion => _http.DefaultRequestHeaders.Authorization is not null;
 
+    /// <summary>Token de la sesión actual (para que un administrador autorice algo en la venta del cajero).</summary>
+    public string? Token => _http.DefaultRequestHeaders.Authorization?.Parameter;
+
     private void PonerToken(string? token) =>
         _http.DefaultRequestHeaders.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
 

@@ -44,6 +44,9 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             negocio.Property(n => n.Telefono).HasMaxLength(50);
             negocio.Property(n => n.Encabezado).HasMaxLength(DatosNegocioDto.MaximoLargo);
             negocio.Property(n => n.MensajePie).HasMaxLength(DatosNegocioDto.MaximoLargo);
+            // (La migración le pone 10 % a la fila que ya existía; no se usa HasDefaultValue porque EF
+            // dejaría de guardar un 0 escrito por el administrador.)
+            negocio.Property(n => n.DescuentoMaximoCajero).HasPrecision(5, 2);
         });
 
         modelBuilder.Entity<Producto>(producto =>
@@ -91,6 +94,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             venta.Property(v => v.MetodoPago).HasConversion<string>().HasMaxLength(30);
             venta.Property(v => v.MotivoAnulacion).HasMaxLength(AnularVentaDto.MaximoMotivo);
             venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.AnuladaPorId).OnDelete(DeleteBehavior.Restrict);
+            venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.DescuentoAutorizadoPorId).OnDelete(DeleteBehavior.Restrict);
 
             // Si la caja reenvía la misma venta (por un corte de red), no se guarda dos veces.
             venta.HasIndex(v => v.IdOperacion).IsUnique();
@@ -130,6 +134,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             detalle.Property(d => d.PrecioUnitario).HasPrecision(14, 2);
             detalle.Property(d => d.CostoUnitario).HasPrecision(14, 2);
             detalle.Property(d => d.PorcentajeIva).HasPrecision(5, 2);
+            detalle.Property(d => d.Descuento).HasPrecision(14, 2);
+            detalle.Property(d => d.PorcentajeDescuento).HasPrecision(5, 2);
             detalle.Property(d => d.Base).HasPrecision(14, 2);
             detalle.Property(d => d.Iva).HasPrecision(14, 2);
             detalle.Property(d => d.Total).HasPrecision(14, 2);
