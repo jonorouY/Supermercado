@@ -64,10 +64,13 @@ public sealed class AnulacionTests(ServidorDePrueba servidor)
         var turnoId = await TurnoActualIdAsync();
         var ventas = (await Api.GetFromJsonAsync<List<VentaResumenDto>>($"{Rutas.Ventas}?turnoId={turnoId}"))!;
         var totalVigentes = ventas.Where(v => !v.Anulada).Sum(v => v.Total);
+        var movimientosCaja = (await Api.GetFromJsonAsync<List<MovimientoCajaDto>>($"{Rutas.Turnos}/{turnoId}/movimientos"))!;
+        var netoMovimientos = movimientosCaja.Sum(m => m.Tipo.Signo() * m.Valor);
 
-        // Todas las ventas de las pruebas se pagan exacto en efectivo y la base es 0:
-        // en la caja debe haber exactamente lo de las ventas vigentes.
-        var respuesta = await Api.PostAsJsonAsync($"{Rutas.Turnos}/{turnoId}/cerrar", new CerrarTurnoDto(totalVigentes));
+        // Todas las ventas de las pruebas se pagan exacto en efectivo y la base es 0: en la caja debe
+        // haber lo de las ventas vigentes más los ingresos y menos los retiros/gastos de otras pruebas.
+        var respuesta = await Api.PostAsJsonAsync($"{Rutas.Turnos}/{turnoId}/cerrar",
+            new CerrarTurnoDto(totalVigentes + netoMovimientos));
         Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
         var cierre = (await respuesta.Content.ReadFromJsonAsync<TurnoDto>())!;
 

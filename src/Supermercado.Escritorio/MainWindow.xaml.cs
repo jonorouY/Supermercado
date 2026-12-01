@@ -178,6 +178,11 @@ public partial class MainWindow : Window
                 MoverSeleccion(e.Key == Key.Down ? 1 : -1);
                 break;
 
+            case Key.F11:
+                e.Handled = true;
+                MovimientosDeCaja();
+                break;
+
             case Key.F12:
                 e.Handled = true;
                 await CobrarAsync();
@@ -404,6 +409,17 @@ public partial class MainWindow : Window
             MostrarInfo(ventana.Anuladas.Count == 1
                 ? $"Se anuló la venta #{ventana.Anuladas[0].Id}."
                 : $"Se anularon {ventana.Anuladas.Count} ventas.");
+    }
+
+    /// <summary>F11: retiros, gastos e ingresos de dinero en el turno.</summary>
+    private void MovimientosDeCaja()
+    {
+        if (_turno is null)
+        {
+            MostrarError("No hay turno abierto. Presione F6 para abrir uno.");
+            return;
+        }
+        new VentanaMovimientosCaja(_api, _turno, _impresion, ConAdministradorAsync) { Owner = this }.ShowDialog();
     }
 
     /// <summary>Sesión de administrador para una tarea. Si es temporal, se cierra al terminar.</summary>

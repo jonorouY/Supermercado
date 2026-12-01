@@ -117,6 +117,12 @@ public partial class VentanaCierreTurno : Window
         Fila("  IVA incluido", t.TotalIva.ToString("C0"));
         if (t.CantidadAnuladas > 0)
             Fila($"  Ventas anuladas ({t.CantidadAnuladas}, no suman)", t.TotalAnulado.ToString("C0"));
+        if (t.TotalIngresos > 0)
+            Fila("  + Ingresos a la caja", t.TotalIngresos.ToString("C0"));
+        if (t.TotalRetiros > 0)
+            Fila("  − Retiros", t.TotalRetiros.ToString("C0"));
+        if (t.TotalGastos > 0)
+            Fila("  − Gastos", t.TotalGastos.ToString("C0"));
 
         // Tarjeta y transferencias no están en la caja: se revisan contra el datáfono y las apps.
         var otros = t.PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).ToList();

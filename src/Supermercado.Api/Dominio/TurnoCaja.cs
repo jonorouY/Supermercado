@@ -51,4 +51,11 @@ public class TurnoCaja
     public int CantidadAnuladas { get; set; }
 
     public decimal TotalAnulado { get; set; }
+
+    /// <summary>Retiros, gastos e ingresos de caja del turno. Se llenan al cerrar.</summary>
+    public decimal TotalIngresos { get; set; }
+
+    public decimal TotalRetiros { get; set; }
+
+    public decimal TotalGastos { get; set; }
 }

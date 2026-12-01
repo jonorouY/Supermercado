@@ -63,7 +63,10 @@ public sealed record TurnoDto(
     decimal? Diferencia,
     string? Observaciones,
     int CantidadAnuladas = 0,
-    decimal TotalAnulado = 0)
+    decimal TotalAnulado = 0,
+    decimal TotalIngresos = 0,
+    decimal TotalRetiros = 0,
+    decimal TotalGastos = 0)
 {
     public bool Abierto => CerradoEl is null;
 

@@ -68,6 +68,46 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("datos_negocio", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.MovimientoCaja", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Concepto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("FechaHora")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<long>("TurnoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TurnoId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("movimientos_caja", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.MovimientoInventario", b =>
                 {
                     b.Property<long>("Id")
@@ -256,7 +296,19 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<decimal>("TotalGastos")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("TotalIngresos")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<decimal>("TotalIva")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("TotalRetiros")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
@@ -506,6 +558,23 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasIndex("VentaId");
 
                     b.ToTable("ventas_pagos", (string)null);
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.MovimientoCaja", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)
+                        .WithMany()
+                        .HasForeignKey("TurnoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.MovimientoInventario", b =>
