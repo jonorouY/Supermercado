@@ -42,10 +42,12 @@ public sealed class ImportarProductosTests(ServidorDePrueba servidor)
         Assert.Equal(existente.Nombre, actualizado.Nombre); // nombre vacío = no cambiar
         Assert.Equal(existente.Version + 1, actualizado.Version);
 
+        // Un producto nuevo empieza con inventario 0 aunque el archivo traiga otro número.
         var creado = (await Api.GetFromJsonAsync<ProductoDto>($"{Rutas.Productos}/codigo/{nuevo}"))!;
-        Assert.Equal(("Producto importado", 4000m, 3000m, 19m, 7m), (creado.Nombre, creado.PrecioVenta, creado.Costo, creado.PorcentajeIva, creado.Stock));
+        Assert.Equal(("Producto importado", 4000m, 3000m, 19m, 0m), (creado.Nombre, creado.PrecioVenta, creado.Costo, creado.PorcentajeIva, creado.Stock));
+        Assert.Contains("empieza en 0", revision.Filas.Single(f => f.NumeroFila == 3).Detalle);
         var movimientos = await Api.GetFromJsonAsync<List<MovimientoInventarioDto>>($"{Rutas.Productos}/{creado.Id}/movimientos");
-        Assert.Contains(movimientos!, m => m.Tipo == TipoMovimiento.InventarioInicial && m.Cantidad == 7m);
+        Assert.Empty(movimientos!);
 
         // Importar el mismo archivo otra vez: ya está todo al día.
         var otraVez = await ImportarAsync(filas[..2], soloRevisar: true);

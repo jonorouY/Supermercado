@@ -24,7 +24,8 @@ public partial class VentanaImportarProductos : Window
     {
         InitializeComponent();
         _api = api;
-        MostrarInfo("Escoja un archivo de Excel (.xlsx) o .csv. Si no tiene uno, descargue la plantilla y llénela.");
+        MostrarInfo("Escoja un archivo de Excel (.xlsx) o .csv. Para cambiar precios: \"Descargar mis productos\", " +
+                    "edítelo en Excel y vuelva a escogerlo. Para productos nuevos: \"Plantilla vacía\".");
     }
 
     /// <summary>True si se crearon o actualizaron productos.</summary>
@@ -58,27 +59,51 @@ public partial class VentanaImportarProductos : Window
 
     private async void Importar_Click(object sender, RoutedEventArgs e) => await ImportarAsync();
 
-    private void Plantilla_Click(object sender, RoutedEventArgs e)
+    private async void Plantilla_Click(object sender, RoutedEventArgs e) => await DescargarAsync(conMisProductos: false);
+
+    private async void MisProductos_Click(object sender, RoutedEventArgs e) => await DescargarAsync(conMisProductos: true);
+
+    /// <summary>Guarda la plantilla vacía, o con todos los productos activos para editarlos y reimportarlos.</summary>
+    private async Task DescargarAsync(bool conMisProductos)
     {
         var dialogo = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Guardar plantilla de productos",
-            FileName = "Plantilla productos.xlsx",
+            Title = conMisProductos ? "Guardar mis productos en Excel" : "Guardar plantilla de productos",
+            FileName = conMisProductos ? $"Mis productos {DateTime.Today:yyyy-MM-dd}.xlsx" : "Plantilla productos.xlsx",
             Filter = "Excel (*.xlsx)|*.xlsx",
         };
         if (dialogo.ShowDialog(this) != true)
             return;
+
+        _ocupado = true;
         try
         {
-            LectorPlanilla.CrearPlantilla(dialogo.FileName);
-            MostrarInfo("Plantilla guardada. Llénela en Excel, guárdela y luego escójala aquí (F2).");
-            if (MessageBox.Show(this, "¿Abrir la plantilla en Excel ahora?", "Plantilla", MessageBoxButton.YesNo,
+            IReadOnlyList<ProductoDto>? productos = null;
+            if (conMisProductos)
+            {
+                MostrarInfo("Trayendo los productos del servidor...");
+                productos = await _api.ListarTodosLosProductosAsync();
+            }
+
+            await Task.Run(() => LectorPlanilla.CrearPlantilla(dialogo.FileName, productos));
+            MostrarInfo(conMisProductos
+                ? $"Se guardaron {productos!.Count:N0} productos. Cambie lo que necesite en Excel, guarde y escójalo aquí (F2)."
+                : "Plantilla guardada. Llénela en Excel, guárdela y luego escójala aquí (F2).");
+            if (MessageBox.Show(this, "¿Abrir el archivo en Excel ahora?", "Excel", MessageBoxButton.YesNo,
                     MessageBoxImage.Question) == MessageBoxResult.Yes)
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialogo.FileName) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            MostrarError("No se pudo guardar la plantilla: " + ex.Message);
+            MostrarError("No se pudo guardar el archivo: " + ex.Message + " (¿Lo tiene abierto en Excel?)");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudieron traer los productos: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
         }
     }
 

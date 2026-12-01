@@ -300,8 +300,10 @@ Use **Imprimir prueba** para revisar: la fila de números debe ocupar todo el an
 
 Para cargar el catálogo inicial o **actualizar precios en lote**:
 
-1. **Descargar plantilla**: un Excel con las columnas *Código, Nombre, Precio, Costo, IVA, Inventario,
-   Mínimo* y una hoja de instrucciones. (También sirve un Excel propio o un .csv: las columnas se reconocen
+1. **Descargar mis productos** (para cambiar precios u otros datos): un Excel con todos sus productos activos.
+   Edítelo y vuelva a importarlo; solo se actualizan los que cambiaron. La columna gris *Stock actual* es
+   solo para ver. **Plantilla vacía** (para productos nuevos): las columnas *Código, Nombre, Precio, Costo,
+   IVA, Mínimo* y una hoja de instrucciones. (También sirve un Excel propio o un .csv: las columnas se reconocen
    por el nombre, en cualquier orden, con o sin tildes.)
 2. Llénelo, guárdelo y en el programa presione **Escoger archivo (F2)**.
 3. Antes de guardar se ve la **vista previa**: en verde los que se **crean**, en azul los que se
@@ -310,9 +312,10 @@ Para cargar el catálogo inicial o **actualizar precios en lote**:
 4. **Importar (Enter)**: se guarda todo junto. Las filas con error no se importan.
 
 - Si el código **ya existe**, se actualiza lo que traiga la fila (nombre, precio, costo, IVA, mínimo);
-  lo que esté vacío no se cambia. Su **inventario no se toca** (para no pisar las ventas): use F3.
-- Para productos **nuevos** son obligatorios el nombre, el precio y el IVA. El inventario queda en el
-  historial como "Inventario inicial".
+  lo que esté vacío no se cambia, y **conserva su inventario actual**.
+- Para productos **nuevos** son obligatorios el nombre, el precio y el IVA. **Empiezan con inventario 0**
+  (puede que no lo manejen o no lo tengan aún), aunque el archivo traiga una columna de inventario.
+- El inventario se registra después con **F3** (*Llegó mercancía* o *Conteo físico*).
 - Hasta 20.000 productos por archivo. Los `.xls` viejos: ábralos en Excel y guárdelos como `.xlsx`.
 
 ### Inventario (F3 en Administrar productos)

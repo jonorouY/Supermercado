@@ -258,6 +258,22 @@ public sealed class ClienteApi : IDisposable
         return await respuesta.Content.ReadFromJsonAsync<List<ProductoDto>>(ct) ?? [];
     }
 
+    /// <summary>Todos los productos activos (de a 500 por página), para exportarlos a Excel.</summary>
+    public async Task<IReadOnlyList<ProductoDto>> ListarTodosLosProductosAsync(CancellationToken ct = default)
+    {
+        const int tamano = 500;
+        var todos = new List<ProductoDto>();
+        for (var pagina = 1; ; pagina++)
+        {
+            using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Productos)}?tamano={tamano}&pagina={pagina}", ct);
+            await AsegurarExitoAsync(respuesta, ct);
+            var lote = await respuesta.Content.ReadFromJsonAsync<List<ProductoDto>>(ct) ?? [];
+            todos.AddRange(lote);
+            if (lote.Count < tamano)
+                return todos;
+        }
+    }
+
     /// <summary>Busca un producto por código de barras. Devuelve null si no existe.</summary>
     public async Task<ProductoDto?> ObtenerPorCodigoAsync(string codigoBarras, CancellationToken ct = default)
     {

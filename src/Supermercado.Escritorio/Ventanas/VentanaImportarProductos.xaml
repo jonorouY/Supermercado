@@ -16,10 +16,13 @@
 
         <StackPanel DockPanel.Dock="Top" Margin="12">
             <TextBlock TextWrapping="Wrap" Foreground="#FF555555"
-                       Text="Cargue muchos productos de una vez desde Excel. Los códigos nuevos se crean; los que ya existen se actualizan con lo que traiga el archivo (precio, costo, nombre, IVA, mínimo). El inventario de los que ya existen no se cambia." />
+                       Text="Cargue muchos productos de una vez desde Excel. Los códigos nuevos se crean con inventario 0; los que ya existen se actualizan con lo que traiga el archivo (precio, costo, nombre, IVA, mínimo) y conservan su inventario. El inventario se registra con F3 (llegó mercancía / conteo físico)." />
             <WrapPanel Margin="0,10,0,0">
                 <Button Content="Escoger archivo… (F2)" Padding="12,4" Click="Escoger_Click" />
-                <Button Content="Descargar plantilla" Padding="12,4" Margin="8,0,0,0" Click="Plantilla_Click" />
+                <Button Content="Descargar mis productos" Padding="12,4" Margin="8,0,0,0" Click="MisProductos_Click"
+                        ToolTip="Un Excel con todos sus productos: cambie lo que necesite (por ejemplo los precios) y vuelva a importarlo." />
+                <Button Content="Plantilla vacía" Padding="12,4" Margin="8,0,0,0" Click="Plantilla_Click"
+                        ToolTip="Un Excel vacío con las columnas, para cargar productos nuevos." />
                 <Button x:Name="BotonImportar" Content="Importar" Padding="12,4" Margin="24,0,0,0" FontWeight="Bold"
                         IsEnabled="False" Click="Importar_Click" />
             </WrapPanel>

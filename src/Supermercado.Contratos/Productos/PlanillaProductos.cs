@@ -9,8 +9,12 @@ namespace Supermercado.Contratos.Productos;
 /// </summary>
 public static class PlanillaProductos
 {
+    /// <summary>
+    /// Columnas de la plantilla. El inventario no va: los productos nuevos empiezan en 0 y los existentes
+    /// conservan el suyo (si un archivo trae la columna, se lee solo para avisar que no se usa).
+    /// </summary>
     public static readonly string[] EncabezadosPlantilla =
-        ["Código", "Nombre", "Precio", "Costo", "IVA", "Inventario", "Mínimo"];
+        ["Código", "Nombre", "Precio", "Costo", "IVA", "Mínimo"];
 
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
