@@ -554,6 +554,40 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("ventas_detalle", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.VentaEnEspera", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreadaEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Lineas")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("NumeroCaja")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreadaEl");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("ventas_en_espera", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.VentaPago", b =>
                 {
                     b.Property<long>("Id")
@@ -688,6 +722,17 @@ namespace Supermercado.Api.Datos.Migraciones
                         .IsRequired();
 
                     b.Navigation("Producto");
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.VentaEnEspera", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.VentaPago", b =>

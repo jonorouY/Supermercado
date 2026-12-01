@@ -391,6 +391,38 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta.");
     }
 
+    // ───────────────────────────── Ventas en espera ─────────────────────────────
+
+    /// <summary>Ventas en espera (todas, o solo las de una caja), de la más antigua a la más reciente.</summary>
+    public async Task<IReadOnlyList<VentaEnEsperaDto>> VentasEnEsperaAsync(int? numeroCaja = null, CancellationToken ct = default)
+    {
+        var url = Relativa(Rutas.VentasEnEspera) + (numeroCaja is null ? "" : $"?numeroCaja={numeroCaja}");
+        using var respuesta = await _http.GetAsync(url, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<VentaEnEsperaDto>>(ct) ?? [];
+    }
+
+    public async Task<VentaEnEsperaDto> PonerEnEsperaAsync(GuardarVentaEnEsperaDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.VentasEnEspera), datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<VentaEnEsperaDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta en espera.");
+    }
+
+    /// <summary>
+    /// Borra una venta en espera (al retomarla o descartarla). Devuelve false si ya no existía,
+    /// es decir, si otra caja la tomó primero.
+    /// </summary>
+    public async Task<bool> QuitarDeEsperaAsync(long id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.VentasEnEspera)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return false;
+        await AsegurarExitoAsync(respuesta, ct);
+        return true;
+    }
+
     /// <summary>Si la respuesta es un error, lo convierte en un mensaje entendible.</summary>
     private static async Task AsegurarExitoAsync(HttpResponseMessage respuesta, CancellationToken ct)
     {

@@ -18,6 +18,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();
     public DbSet<DatosNegocio> DatosNegocio => Set<DatosNegocio>();
     public DbSet<MovimientoCaja> MovimientosCaja => Set<MovimientoCaja>();
+    public DbSet<VentaEnEspera> VentasEnEspera => Set<VentaEnEspera>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,6 +31,15 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             movimiento.HasIndex(m => m.TurnoId);
             movimiento.HasOne<TurnoCaja>().WithMany().HasForeignKey(m => m.TurnoId).OnDelete(DeleteBehavior.Restrict);
             movimiento.HasOne(m => m.Usuario).WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VentaEnEspera>(espera =>
+        {
+            espera.ToTable("ventas_en_espera");
+            espera.Property(e => e.Nota).HasMaxLength(GuardarVentaEnEsperaDto.MaximoNota);
+            espera.Property(e => e.Lineas).HasColumnType("jsonb").IsRequired();
+            espera.HasIndex(e => e.CreadaEl);
+            espera.HasOne(e => e.Usuario).WithMany().HasForeignKey(e => e.UsuarioId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<DatosNegocio>(negocio =>
