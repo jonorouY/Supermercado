@@ -46,6 +46,7 @@ public static class NegocioEndpoints
         fila.Telefono = limpio.Telefono;
         fila.Encabezado = limpio.Encabezado;
         fila.MensajePie = limpio.MensajePie;
+        fila.DescuentoMaximoCajero = limpio.DescuentoMaximoCajero;
         fila.ActualizadoEl = reloj.GetUtcNow();
 
         await db.SaveChangesAsync(ct);
@@ -53,5 +54,6 @@ public static class NegocioEndpoints
     }
 
     private static DatosNegocioDto ADto(DatosNegocio d) =>
-        new(d.Nombre, d.RazonSocial, d.Nit, d.Direccion, d.Ciudad, d.Telefono, d.Encabezado, d.MensajePie);
+        new(d.Nombre, d.RazonSocial, d.Nit, d.Direccion, d.Ciudad, d.Telefono, d.Encabezado, d.MensajePie,
+            d.DescuentoMaximoCajero);
 }

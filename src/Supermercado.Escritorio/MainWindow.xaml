@@ -12,7 +12,7 @@
         <!-- Atajos de teclado (abajo) -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
+                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Ctrl+D: descuento   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
         </Border>
 
         <!-- Barra de estado -->
@@ -83,6 +83,13 @@
                                             ElementStyle="{StaticResource Derecha}" />
                         <DataGridTextColumn Header="IVA" Binding="{Binding PorcentajeIva, StringFormat={}{0:0.##} %}" Width="60"
                                             ElementStyle="{StaticResource Derecha}" />
+                        <DataGridTextColumn Header="Desc." Binding="{Binding TextoDescuento}" Width="100">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Derecha}">
+                                    <Setter Property="Foreground" Value="Firebrick" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="Total" Binding="{Binding Total, StringFormat=C0}" Width="130"
                                             ElementStyle="{StaticResource Derecha}" />
                     </DataGrid.Columns>
@@ -136,6 +143,16 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Total IVA" FontWeight="SemiBold" />
                         <TextBlock x:Name="TextoIva" Grid.Column="1" Text="$ 0" FontWeight="SemiBold" />
+                    </Grid>
+
+                    <!-- Lo que se ha descontado en la venta (solo si hay descuentos) -->
+                    <Grid x:Name="FilaDescuentos" Margin="0,4,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Descuentos" FontWeight="SemiBold" Foreground="Firebrick" />
+                        <TextBlock x:Name="TextoDescuentos" Grid.Column="1" FontWeight="SemiBold" Foreground="Firebrick" />
                     </Grid>
 
                     <!-- Resultado de la última venta, para que el cajero vea el cambio -->

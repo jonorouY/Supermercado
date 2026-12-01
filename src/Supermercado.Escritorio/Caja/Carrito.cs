@@ -21,6 +21,10 @@ public sealed class Carrito
     public decimal Subtotal => Lineas.Sum(l => l.Valores.Base);
     public decimal TotalIva => Lineas.Sum(l => l.Valores.Iva);
     public decimal CantidadArticulos => Lineas.Sum(l => l.Cantidad);
+    public decimal TotalDescuento => Lineas.Sum(l => l.DescuentoPesos);
+
+    /// <summary>True si algún producto tiene más descuento que el <paramref name="tope"/> (en %) del cajero.</summary>
+    public bool PasaDelTope(decimal tope) => Lineas.Any(l => l.PorcentajeDescontado > tope);
 
     public IReadOnlyList<ResumenIvaDto> DesgloseIva =>
         CalculadoraVenta.DesglosarIva(Lineas.Select(l => (l.PorcentajeIva, l.Valores)));
@@ -51,17 +55,42 @@ public sealed class Carrito
         Lineas.Remove(linea);
     }
 
-    public void CambiarCantidad(LineaCarrito linea, decimal cantidad)
+    /// <summary>Cambia la cantidad. Devuelve true si hubo que quitarle el descuento (ver <see cref="RevisarDescuento"/>).</summary>
+    public bool CambiarCantidad(LineaCarrito linea, decimal cantidad)
     {
         IdOperacion = Guid.NewGuid();
         linea.Cantidad = cantidad;
+        return RevisarDescuento(linea);
     }
 
-    /// <summary>Pone el precio actual del servidor a una línea (cuando un precio cambió).</summary>
-    public void ActualizarProducto(LineaCarrito linea, ProductoDto producto)
+    /// <summary>
+    /// Pone el precio actual del servidor a una línea (cuando un precio cambió).
+    /// Devuelve true si hubo que quitarle el descuento.
+    /// </summary>
+    public bool ActualizarProducto(LineaCarrito linea, ProductoDto producto)
     {
         IdOperacion = Guid.NewGuid();
         linea.Producto = producto;
+        return RevisarDescuento(linea);
+    }
+
+    /// <summary>Pone (o quita, con null) el descuento de una línea.</summary>
+    public void PonerDescuento(LineaCarrito linea, DescuentoDto? descuento)
+    {
+        IdOperacion = Guid.NewGuid();
+        linea.Descuento = descuento;
+    }
+
+    /// <summary>
+    /// Un descuento en pesos no puede ser mayor que lo que vale la línea: si la cantidad o el precio bajaron
+    /// tanto que ya no alcanza, se quita (y el cajero lo vuelve a dar si hace falta). Devuelve true si lo quitó.
+    /// </summary>
+    private static bool RevisarDescuento(LineaCarrito linea)
+    {
+        if (linea.Descuento is not { Tipo: TipoDescuento.Valor } enPesos || enPesos.Valor <= linea.ValorSinDescuento)
+            return false;
+        linea.Descuento = null;
+        return true;
     }
 
     /// <summary>Vacía el carrito y prepara una venta nueva.</summary>
@@ -71,10 +100,12 @@ public sealed class Carrito
         IdOperacion = Guid.NewGuid();
     }
 
-    public RegistrarVentaDto CrearVenta(int numeroCaja, IReadOnlyList<PagoDto> pagos) => new(
+    /// <param name="tokenAutorizacion">Sesión del administrador que autorizó descuentos por encima del tope (o null).</param>
+    public RegistrarVentaDto CrearVenta(int numeroCaja, IReadOnlyList<PagoDto> pagos, string? tokenAutorizacion = null) => new(
         IdOperacion,
         numeroCaja,
-        Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad)).ToList(),
+        Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList(),
         pagos,
-        Total);
+        Total,
+        tokenAutorizacion);
 }

@@ -9,4 +9,5 @@ public static class Problemas
     public const string PreciosCambiaron = "Los precios cambiaron";
     public const string SinTurno = "No hay turno abierto";
     public const string ProductoModificado = "Otra persona modificó el producto";
+    public const string DescuentoSinAutorizacion = "El descuento necesita autorización";
 }

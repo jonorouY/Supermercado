@@ -34,6 +34,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<decimal>("DescuentoMaximoCajero")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.Property<string>("Direccion")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -418,6 +422,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int?>("DescuentoAutorizadoPorId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("FechaHora")
                         .HasColumnType("timestamp with time zone");
 
@@ -462,6 +469,8 @@ namespace Supermercado.Api.Datos.Migraciones
 
                     b.HasIndex("AnuladaPorId");
 
+                    b.HasIndex("DescuentoAutorizadoPorId");
+
                     b.HasIndex("FechaHora");
 
                     b.HasIndex("IdOperacion")
@@ -501,6 +510,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<decimal>("Descuento")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<decimal>("Iva")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
@@ -509,6 +522,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<decimal?>("PorcentajeDescuento")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<decimal>("PorcentajeIva")
                         .HasPrecision(5, 2)
@@ -638,6 +655,11 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasOne("Supermercado.Api.Dominio.Usuario", null)
                         .WithMany()
                         .HasForeignKey("AnuladaPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("DescuentoAutorizadoPorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)

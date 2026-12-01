@@ -26,5 +26,8 @@ public class DatosNegocio
 
     public string? MensajePie { get; set; }
 
+    /// <summary>Máximo descuento (% por producto) que un cajero da sin autorización de un administrador.</summary>
+    public decimal DescuentoMaximoCajero { get; set; } = Contratos.Negocio.DatosNegocioDto.DescuentoMaximoPorDefecto;
+
     public DateTimeOffset ActualizadoEl { get; set; }
 }

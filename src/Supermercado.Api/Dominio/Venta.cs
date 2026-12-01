@@ -47,6 +47,12 @@ public class Venta
 
     public string? MotivoAnulacion { get; set; }
 
+    /// <summary>
+    /// Administrador que autorizó descuentos por encima del tope del cajero (null si no hizo falta,
+    /// o si el que vendió era administrador).
+    /// </summary>
+    public int? DescuentoAutorizadoPorId { get; set; }
+
     public List<VentaDetalle> Detalles { get; set; } = [];
 
     /// <summary>Cuánto se pagó con cada medio (efectivo ya sin el cambio). Suman el total de la venta.</summary>
@@ -102,6 +108,12 @@ public class VentaDetalle
     public decimal? CostoUnitario { get; set; }
 
     public decimal PorcentajeIva { get; set; }
+
+    /// <summary>Pesos descontados en esta línea (0 si no tuvo). Base, Iva y Total ya lo tienen restado.</summary>
+    public decimal Descuento { get; set; }
+
+    /// <summary>El porcentaje que escribió el cajero, si el descuento fue en %; null si fue en pesos o no hubo.</summary>
+    public decimal? PorcentajeDescuento { get; set; }
 
     public decimal Base { get; set; }
 

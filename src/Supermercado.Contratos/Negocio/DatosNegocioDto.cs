@@ -9,6 +9,10 @@ namespace Supermercado.Contratos.Negocio;
 /// <param name="Nit">NIT o cédula, por ejemplo "900.123.456-7".</param>
 /// <param name="Encabezado">Líneas extra bajo los datos: régimen, resolución, horario... (opcional).</param>
 /// <param name="MensajePie">Mensaje al final del tiquete, por ejemplo "¡Gracias por su compra!".</param>
+/// <param name="DescuentoMaximoCajero">
+/// Máximo descuento (en % de cada producto) que un cajero puede dar solo. Si da más, un administrador
+/// debe autorizarlo con su clave. 0 = todo descuento necesita autorización.
+/// </param>
 public sealed record DatosNegocioDto(
     string Nombre,
     string? RazonSocial = null,
@@ -17,10 +21,14 @@ public sealed record DatosNegocioDto(
     string? Ciudad = null,
     string? Telefono = null,
     string? Encabezado = null,
-    string? MensajePie = null)
+    string? MensajePie = null,
+    decimal DescuentoMaximoCajero = DatosNegocioDto.DescuentoMaximoPorDefecto)
 {
     public const int MaximoCorto = 100;
     public const int MaximoLargo = 500;
+
+    /// <summary>Tope de descuento del cajero mientras el administrador no ponga otro.</summary>
+    public const decimal DescuentoMaximoPorDefecto = 10m;
 
     /// <summary>Datos de un negocio que todavía no los ha llenado.</summary>
     public static DatosNegocioDto Vacio { get; } = new("");
@@ -41,6 +49,11 @@ public sealed record DatosNegocioDto(
         Revisar(errores, nameof(Encabezado), Encabezado, MaximoLargo);
         Revisar(errores, nameof(MensajePie), MensajePie, MaximoLargo);
 
+        if (DescuentoMaximoCajero < 0 || DescuentoMaximoCajero > 100)
+            errores[nameof(DescuentoMaximoCajero)] = ["El descuento máximo del cajero debe estar entre 0 y 100 %."];
+        else if (decimal.Round(DescuentoMaximoCajero, 2) != DescuentoMaximoCajero)
+            errores[nameof(DescuentoMaximoCajero)] = ["El descuento máximo puede tener máximo 2 decimales."];
+
         return errores;
     }
 
@@ -53,7 +66,8 @@ public sealed record DatosNegocioDto(
         Recortar(Ciudad),
         Recortar(Telefono),
         RecortarLineas(Encabezado),
-        RecortarLineas(MensajePie));
+        RecortarLineas(MensajePie),
+        DescuentoMaximoCajero);
 
     private static void Revisar(Dictionary<string, string[]> errores, string campo, string? valor, int maximo)
     {
