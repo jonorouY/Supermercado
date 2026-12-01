@@ -3,6 +3,7 @@ using Scalar.AspNetCore;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Endpoints;
 using Supermercado.Api.Licenciamiento;
+using Supermercado.Api.Respaldos;
 using Supermercado.Api.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,6 +29,11 @@ if (cadenaConexion.Contains("CAMBIAR_CLAVE", StringComparison.Ordinal))
 builder.Services.AddDbContextPool<PosDbContext>(opciones => opciones.UseNpgsql(cadenaConexion));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ServicioLicencia>();
+
+// Copias de seguridad de la base de datos (todos los días, y a mano desde F10 en la caja).
+builder.Services.Configure<OpcionesRespaldo>(builder.Configuration.GetSection(OpcionesRespaldo.Seccion));
+builder.Services.AddSingleton<ServicioRespaldo>();
+builder.Services.AddHostedService<RespaldoAutomatico>();
 builder.Services.AddSeguridad(); // usuarios: quién ingresó y qué puede hacer
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -76,6 +82,7 @@ app.MapSesion();
 app.MapUsuarios();
 app.MapTurnos();
 app.MapNegocio();
+app.MapRespaldos();
 
 app.Run();
 

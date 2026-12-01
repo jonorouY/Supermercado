@@ -41,6 +41,10 @@ public sealed class ServidorDePrueba : IAsyncLifetime
 
         // Las variables de entorno tienen prioridad sobre appsettings.Local.json (ver Program.cs).
         Environment.SetEnvironmentVariable("ConnectionStrings__Pos", conexion);
+        // Las copias de seguridad de las pruebas van a una carpeta temporal y nunca son automáticas.
+        Environment.SetEnvironmentVariable("Respaldos__Automatico", "false");
+        Environment.SetEnvironmentVariable("Respaldos__Carpeta", CarpetaCopias);
+        Environment.SetEnvironmentVariable("Respaldos__ArchivoConfiguracion", Path.Combine(CarpetaCopias, "respaldos.json"));
         _fabrica = new WebApplicationFactory<Program>();
         Admin = _fabrica.CreateClient();
 
@@ -57,10 +61,15 @@ public sealed class ServidorDePrueba : IAsyncLifetime
     public HttpClient CrearClienteSinSesion() =>
         _fabrica?.CreateClient() ?? throw new InvalidOperationException("No hay PostgreSQL para las pruebas.");
 
+    /// <summary>Carpeta temporal donde las pruebas guardan las copias de seguridad (se borra al terminar).</summary>
+    public string CarpetaCopias { get; } = Path.Combine(Path.GetTempPath(), "supermercado_pruebas_copias_" + Guid.NewGuid().ToString("N")[..8]);
+
     public async Task DisposeAsync()
     {
         if (_fabrica is not null)
             await _fabrica.DisposeAsync();
+        if (Directory.Exists(CarpetaCopias))
+            Directory.Delete(CarpetaCopias, recursive: true);
     }
 
     private static async Task BorrarBaseDePruebasAsync(string conexion)
