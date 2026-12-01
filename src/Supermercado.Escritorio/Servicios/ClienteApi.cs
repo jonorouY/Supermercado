@@ -261,6 +261,32 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta.");
     }
 
+    /// <summary>Ventas de un turno, de la más reciente a la más antigua.</summary>
+    public async Task<IReadOnlyList<VentaResumenDto>> VentasDelTurnoAsync(long turnoId, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Ventas)}?turnoId={turnoId}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<VentaResumenDto>>(ct) ?? [];
+    }
+
+    public async Task<VentaDto?> ObtenerVentaAsync(long id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Ventas)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<VentaDto>(ct);
+    }
+
+    /// <summary>Anula una venta (solo administrador): deja de contar en el cierre y el inventario se devuelve.</summary>
+    public async Task<VentaDto> AnularVentaAsync(long id, string motivo, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Ventas)}/{id}/anular", new AnularVentaDto(motivo), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<VentaDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la venta.");
+    }
+
     /// <summary>Si la respuesta es un error, lo convierte en un mensaje entendible.</summary>
     private static async Task AsegurarExitoAsync(HttpResponseMessage respuesta, CancellationToken ct)
     {

@@ -170,6 +170,7 @@ Después, cada vez que se abre la caja:
 | **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base, sin vouchers) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que entró por **otros medios** (tarjeta, Nequi, Daviplata, transferencias, para revisar contra el datáfono y las apps), lo que *debería haber* en efectivo (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
 | **F7** | Cambiar de usuario (salir). El turno **no** se cierra: el mismo cajero puede volver a ingresar y seguir. |
 | **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
+| **F2** | **Ventas del turno**: ver cada venta con sus productos, reimprimir cualquiera (F5) o **anularla** (Supr, ver abajo). |
 | **F5** | **Reimprimir** el tiquete de la última venta de esta caja. |
 | **F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
 | **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
@@ -208,6 +209,19 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 - Precios: `2800`, `2.800` o `$ 2.800` sirven igual. Para centavos use coma: `2800,50`.
   Inventario: use coma para productos por peso, por ejemplo `12,5` (kg).
 - Si el costo es mayor que el precio, o el precio es $ 0, el programa pregunta antes de guardar.
+
+### Anular una venta (F2 → Supr)
+
+Si el cliente se arrepiente o se cobró mal: **F2**, escoja la venta con las flechas y presione **Supr**.
+Escriba el motivo y confirme. Si quien está en la caja es cajero, un administrador debe autorizar con su
+usuario y contraseña.
+
+- Los productos **vuelven al inventario** (queda en el historial como "Venta anulada").
+- La venta **no cuenta en el cierre de caja**; el cierre muestra aparte cuántas se anularon.
+- Devuelva el dinero al cliente (lo pagado con tarjeta, Nequi, etc. se devuelve por ese mismo medio).
+- Solo se pueden anular ventas del **turno abierto**: un cierre ya cuadrado no se cambia.
+- La venta no se borra: queda marcada como anulada, con la fecha, quién la anuló y el motivo.
+  Se puede imprimir el comprobante (el tiquete sale con **\*\*\* ANULADA \*\*\***).
 
 ### Tiquete, impresora y datos del negocio (F10)
 
@@ -386,12 +400,13 @@ productos necesita un administrador.
 | GET | `/api/productos/{id}/movimientos` | Historial de inventario del producto (ventas, compras, ajustes) |
 | POST | `/api/ventas` | Registra una venta (con uno o varios pagos) y descuenta el inventario |
 | GET | `/api/ventas/{id}` | Una venta con sus productos y el desglose de IVA |
-| GET | `/api/ventas?fecha=2026-11-30&numeroCaja=1` | Ventas de un día (hoy si no se indica), opcionalmente de una caja |
+| GET | `/api/ventas?fecha=2026-11-30&numeroCaja=1` | Ventas de un día (hoy si no se indica), opcionalmente de una caja. Con `?turnoId=5`: las de ese turno |
+| POST | `/api/ventas/{id}/anular` | Anula una venta del turno abierto: `{ "motivo": "..." }`. Devuelve el inventario. Solo administrador |
 
 ## Pendiente / próximos pasos
 
-- Anular ventas, retiros y gastos pagados desde la caja
-  (se restarán en el cuadre).
+- Retiros y gastos pagados desde la caja (se restarán en el cuadre).
+- Devoluciones de ventas de turnos ya cerrados.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
 - Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo

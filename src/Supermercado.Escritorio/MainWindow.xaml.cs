@@ -121,6 +121,11 @@ public partial class MainWindow : Window
                 await AgregarDesdeTextoAsync(texto);
                 break;
 
+            case Key.F2:
+                e.Handled = true;
+                await VerVentasDelTurnoAsync();
+                break;
+
             case Key.F3:
                 e.Handled = true;
                 await BuscarProductoAsync();
@@ -358,6 +363,47 @@ public partial class MainWindow : Window
             return null;
         }
         return new AutorizacionAdmin(temporal, ventana.Sesion.Usuario.Id, Temporal: true);
+    }
+
+    /// <summary>
+    /// Ejecuta una acción con la sesión de un administrador (la propia, o la de uno que autorice).
+    /// Devuelve false si nadie autorizó.
+    /// </summary>
+    private async Task<bool> ConAdministradorAsync(string motivo, Func<ClienteApi, Task> accion)
+    {
+        var admin = PedirAdministrador(motivo);
+        if (admin is null)
+            return false;
+        try
+        {
+            await accion(admin.Api);
+            return true;
+        }
+        finally
+        {
+            await admin.TerminarAsync();
+        }
+    }
+
+    /// <summary>F2: ventas del turno, para reimprimir o anular.</summary>
+    private async Task VerVentasDelTurnoAsync()
+    {
+        if (_turno is null)
+        {
+            MostrarError("No hay turno abierto: no hay ventas para mostrar.");
+            return;
+        }
+
+        var ventana = new VentanaVentasTurno(_api, _turno, _impresion, _turno.Cajero, ConAdministradorAsync) { Owner = this };
+        ventana.ShowDialog();
+
+        // Si se anuló la última venta, F5 debe reimprimirla con la marca de anulada.
+        if (_ultimaVenta is { } ultima && ventana.Anuladas.FirstOrDefault(v => v.Id == ultima.Id) is { } anulada)
+            _ultimaVenta = anulada;
+        if (ventana.Anuladas.Count > 0)
+            MostrarInfo(ventana.Anuladas.Count == 1
+                ? $"Se anuló la venta #{ventana.Anuladas[0].Id}."
+                : $"Se anularon {ventana.Anuladas.Count} ventas.");
     }
 
     /// <summary>Sesión de administrador para una tarea. Si es temporal, se cierra al terminar.</summary>

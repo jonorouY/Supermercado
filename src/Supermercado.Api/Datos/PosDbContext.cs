@@ -75,6 +75,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             venta.Property(v => v.Recibido).HasPrecision(14, 2);
             venta.Property(v => v.Cambio).HasPrecision(14, 2);
             venta.Property(v => v.MetodoPago).HasConversion<string>().HasMaxLength(30);
+            venta.Property(v => v.MotivoAnulacion).HasMaxLength(AnularVentaDto.MaximoMotivo);
+            venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.AnuladaPorId).OnDelete(DeleteBehavior.Restrict);
 
             // Si la caja reenvía la misma venta (por un corte de red), no se guarda dos veces.
             venta.HasIndex(v => v.IdOperacion).IsUnique();
@@ -154,6 +156,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             turno.Property(t => t.EfectivoContado).HasPrecision(14, 2);
             turno.Property(t => t.Diferencia).HasPrecision(14, 2);
             turno.Property(t => t.Observaciones).HasMaxLength(500);
+            turno.Property(t => t.TotalAnulado).HasPrecision(14, 2);
 
             turno.HasOne(t => t.Usuario).WithMany().HasForeignKey(t => t.UsuarioId).OnDelete(DeleteBehavior.Restrict);
             turno.HasOne(t => t.CerradoPor).WithMany().HasForeignKey(t => t.CerradoPorId).OnDelete(DeleteBehavior.Restrict);

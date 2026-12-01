@@ -39,6 +39,14 @@ public class Venta
 
     public decimal Cambio { get; set; }
 
+    /// <summary>Cuándo se anuló (null: la venta está vigente). Una venta anulada no cuenta en el cierre.</summary>
+    public DateTimeOffset? AnuladaEl { get; set; }
+
+    /// <summary>El administrador que la anuló.</summary>
+    public int? AnuladaPorId { get; set; }
+
+    public string? MotivoAnulacion { get; set; }
+
     public List<VentaDetalle> Detalles { get; set; } = [];
 
     /// <summary>Cuánto se pagó con cada medio (efectivo ya sin el cambio). Suman el total de la venta.</summary>

@@ -1,0 +1,85 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaVentasTurno"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ventas del turno"
+        Width="1100" Height="650" MinWidth="800" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
+            <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
+                       Text="↑ ↓: escoger venta   ·   F5: reimprimir   ·   Supr: anular venta (administrador)   ·   Esc: volver a la caja" />
+        </Border>
+
+        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
+
+        <TextBlock x:Name="TextoTitulo" DockPanel.Dock="Top" Margin="12" FontSize="18" FontWeight="SemiBold" />
+
+        <Grid Margin="12,0,12,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="6*" />
+            </Grid.ColumnDefinitions>
+
+            <DataGrid x:Name="TablaVentas"
+                      AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" SelectionMode="Single"
+                      HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA"
+                      SelectionChanged="TablaVentas_SelectionChanged">
+                <DataGrid.Resources>
+                    <Style x:Key="Derecha" TargetType="TextBlock">
+                        <Setter Property="HorizontalAlignment" Value="Right" />
+                        <Setter Property="Margin" Value="0,0,6,0" />
+                    </Style>
+                </DataGrid.Resources>
+                <!-- Las anuladas se ven en gris y tachadas -->
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Anulada}" Value="True">
+                                <Setter Property="Foreground" Value="Gray" />
+                                <Setter Property="FontStyle" Value="Italic" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Venta" Binding="{Binding Numero}" Width="80" />
+                    <DataGridTextColumn Header="Hora" Binding="{Binding Hora}" Width="100" />
+                    <DataGridTextColumn Header="Pago" Binding="{Binding Pago}" Width="*" />
+                    <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="110"
+                                        ElementStyle="{StaticResource Derecha}" />
+                    <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="90" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock x:Name="TextoDetalle" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
+                           FontWeight="SemiBold" />
+                <TextBlock x:Name="TextoAnulada" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
+                           Foreground="Firebrick" />
+                <DataGrid x:Name="TablaLineas" Focusable="False"
+                          AutoGenerateColumns="False" IsReadOnly="True"
+                          CanUserAddRows="False" HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA">
+                    <DataGrid.Resources>
+                        <Style x:Key="Derecha" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                            <Setter Property="Margin" Value="0,0,6,0" />
+                        </Style>
+                    </DataGrid.Resources>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Producto" Binding="{Binding Nombre}" Width="*" />
+                        <DataGridTextColumn Header="Cant." Binding="{Binding Cantidad, StringFormat=0.###}" Width="70"
+                                            ElementStyle="{StaticResource Derecha}" />
+                        <DataGridTextColumn Header="Total" Binding="{Binding Total, StringFormat=C0}" Width="110"
+                                            ElementStyle="{StaticResource Derecha}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

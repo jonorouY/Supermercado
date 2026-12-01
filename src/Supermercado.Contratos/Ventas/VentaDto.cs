@@ -16,7 +16,30 @@ public sealed record VentaDto(
     decimal Cambio,
     IReadOnlyList<PagoDto> Pagos,
     IReadOnlyList<DetalleVentaDto> Lineas,
-    IReadOnlyList<ResumenIvaDto> DesgloseIva);
+    IReadOnlyList<ResumenIvaDto> DesgloseIva,
+    DateTimeOffset? AnuladaEl = null,
+    string? MotivoAnulacion = null)
+{
+    /// <summary>Una venta anulada no cuenta en el cierre de caja y su inventario se devolvió.</summary>
+    public bool Anulada => AnuladaEl is not null;
+}
+
+/// <summary>Anular una venta: el motivo queda guardado (cliente se arrepintió, error al cobrar...).</summary>
+public sealed record AnularVentaDto(string Motivo)
+{
+    public const int MaximoMotivo = 200;
+
+    public Dictionary<string, string[]> Validar()
+    {
+        var errores = new Dictionary<string, string[]>();
+        var motivo = Motivo?.Trim() ?? "";
+        if (motivo.Length < 3)
+            errores[nameof(Motivo)] = ["Escriba por qué se anula la venta (por ejemplo: el cliente no la llevó)."];
+        else if (motivo.Length > MaximoMotivo)
+            errores[nameof(Motivo)] = [$"El motivo no puede tener más de {MaximoMotivo} caracteres."];
+        return errores;
+    }
+}
 
 /// <summary>Una línea de la venta, con el nombre y precio que tenía el producto en ese momento.</summary>
 public sealed record DetalleVentaDto(
@@ -34,4 +57,5 @@ public sealed record DetalleVentaDto(
 public sealed record ResumenIvaDto(decimal Porcentaje, decimal Base, decimal Iva, decimal Total);
 
 /// <summary>Resumen corto de una venta para listados.</summary>
-public sealed record VentaResumenDto(long Id, DateTimeOffset FechaHora, int NumeroCaja, decimal Total, MetodoPago MetodoPago, int CantidadLineas);
+public sealed record VentaResumenDto(long Id, DateTimeOffset FechaHora, int NumeroCaja, decimal Total, MetodoPago MetodoPago,
+    int CantidadLineas, bool Anulada = false);

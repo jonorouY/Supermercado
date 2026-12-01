@@ -221,6 +221,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int>("CantidadAnuladas")
+                        .HasColumnType("integer");
+
                     b.Property<int>("CantidadVentas")
                         .HasColumnType("integer");
 
@@ -248,6 +251,10 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<string>("Observaciones")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("TotalAnulado")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<decimal>("TotalIva")
                         .HasPrecision(14, 2)
@@ -345,6 +352,12 @@ namespace Supermercado.Api.Datos.Migraciones
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset?>("AnuladaEl")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("AnuladaPorId")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("Cambio")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
@@ -359,6 +372,10 @@ namespace Supermercado.Api.Datos.Migraciones
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("NumeroCaja")
                         .HasColumnType("integer");
@@ -386,6 +403,8 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AnuladaPorId");
 
                     b.HasIndex("FechaHora");
 
@@ -539,6 +558,11 @@ namespace Supermercado.Api.Datos.Migraciones
 
             modelBuilder.Entity("Supermercado.Api.Dominio.Venta", b =>
                 {
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AnuladaPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)
                         .WithMany()
                         .HasForeignKey("TurnoId")
