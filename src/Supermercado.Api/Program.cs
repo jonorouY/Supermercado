@@ -78,6 +78,7 @@ app.MapGet("/", () => Results.Redirect(app.Environment.IsDevelopment() ? "/scala
 app.MapSistema();
 app.MapProductos();
 app.MapVentas();
+app.MapVentasEnEspera();
 app.MapSesion();
 app.MapUsuarios();
 app.MapTurnos();

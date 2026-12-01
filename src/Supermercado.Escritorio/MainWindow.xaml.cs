@@ -34,8 +34,15 @@ public partial class MainWindow : Window
 {
     private readonly ConfiguracionCliente _configuracion;
     private readonly ClienteApi _api;
-    private readonly Carrito _carrito = new();
     private readonly UsuarioDto _usuario;
+
+    // Ventas abiertas en esta caja (pestañas de arriba). _carrito es siempre el de la venta en pantalla.
+    private readonly List<VentaAbierta> _ventas = [];
+    private VentaAbierta _actual;
+    private Carrito _carrito;
+
+    // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
+    private bool _cerrarSinPreguntar;
 
     /// <summary>Turno abierto del cajero. Null si un administrador entró sin turno (no puede vender).</summary>
     private TurnoDto? _turno;
@@ -69,6 +76,8 @@ public partial class MainWindow : Window
         Title =$"Supermercado POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
         TextoCaja.Text = $"Caja {_configuracion.NumeroCaja}";
         TextoUsuario.Text = $"{usuario.Nombre} ({usuario.Rol})";
+        _actual = AbrirVenta(new Carrito());
+        _carrito = _actual.Carrito;
         TablaCarrito.ItemsSource = _carrito.Lineas;
         MostrarTurno();
     }
@@ -105,6 +114,7 @@ public partial class MainWindow : Window
             TextoLicencia.Text = "Licencia: ?";
         }
 
+        await RestaurarVentasAsync();
         await AvisarStockBajoAsync();
     }
 
@@ -152,6 +162,27 @@ public partial class MainWindow : Window
                 var texto = CajaCodigo.Text;
                 CajaCodigo.Clear(); // se limpia ya, para que el lector pueda pasar el siguiente
                 await AgregarDesdeTextoAsync(texto);
+                break;
+
+            case Key.F1:
+                e.Handled = true;
+                await NuevaVentaAsync();
+                break;
+
+            case Key.Tab when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
+                e.Handled = true;
+                await SiguienteVentaAsync();
+                break;
+
+            // Ctrl+1 ... Ctrl+9 (teclas de arriba o del teclado numérico): ir directo a esa venta.
+            case >= Key.D1 and <= Key.D9 when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await IrAVentaAsync(e.Key - Key.D0);
+                break;
+
+            case >= Key.NumPad1 and <= Key.NumPad9 when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await IrAVentaAsync(e.Key - Key.NumPad0);
                 break;
 
             case Key.F2:
@@ -233,7 +264,7 @@ public partial class MainWindow : Window
 
             case Key.Escape:
                 e.Handled = true;
-                CancelarVenta();
+                await CancelarVentaAsync();
                 break;
 
             default:
@@ -301,6 +332,257 @@ public partial class MainWindow : Window
         }
     }
 
+    // ───────────────────────────── Varias ventas a la vez (pestañas) ─────────────────────────────
+
+    /// <summary>
+    /// Una venta abierta en esta caja (una pestaña). Mientras no es la que está en pantalla, queda guardada
+    /// en el servidor: si la caja se cierra o se cae, vuelve a aparecer al abrirla.
+    /// </summary>
+    private sealed class VentaAbierta(int numero, Carrito carrito)
+    {
+        public int Numero { get; } = numero;
+        public Carrito Carrito { get; } = carrito;
+
+        /// <summary>Id de la copia guardada en el servidor (null si no tiene).</summary>
+        public long? RespaldoId { get; set; }
+
+        public string Nombre => $"Venta {Numero}";
+    }
+
+    /// <summary>Lo que muestra cada botón de venta (arriba).</summary>
+    private sealed record PestanaVenta(VentaAbierta Venta, string Texto, bool EsActual, string Ayuda);
+
+    /// <summary>
+    /// Agrega una venta con el número libre más bajo (si se cerró la Venta 1 y queda la Venta 2, la nueva vuelve
+    /// a ser la Venta 1) y la deja en orden entre los botones de arriba.
+    /// </summary>
+    private VentaAbierta AbrirVenta(Carrito carrito)
+    {
+        var numero = 1;
+        while (_ventas.Any(v => v.Numero == numero))
+            numero++;
+
+        var venta = new VentaAbierta(numero, carrito);
+        var posicion = _ventas.FindIndex(v => v.Numero > numero);
+        _ventas.Insert(posicion < 0 ? _ventas.Count : posicion, venta);
+        return venta;
+    }
+
+    /// <summary>F1: abre otra venta (para atender a otro cliente) sin perder la que está en pantalla.</summary>
+    private async Task NuevaVentaAsync()
+    {
+        if (_carrito.EstaVacio)
+        {
+            MostrarInfo($"{_actual.Nombre} está vacía: úsela para el nuevo cliente.");
+            return;
+        }
+
+        var nueva = AbrirVenta(new Carrito());
+        var anterior = _actual;
+        await CambiarAAsync(nueva);
+        MostrarInfo($"{nueva.Nombre} abierta. {anterior.Nombre} quedó guardada arriba: Ctrl+Tab o clic para volver a ella.");
+    }
+
+    /// <summary>Ctrl+1, Ctrl+2...: va directo a esa venta (la primera, la segunda... de las pestañas).</summary>
+    private async Task IrAVentaAsync(int posicion)
+    {
+        if (posicion < 1 || posicion > _ventas.Count)
+        {
+            MostrarError(_ventas.Count == 1
+                ? "Solo hay una venta abierta. F1: abrir otra."
+                : $"Hay {_ventas.Count} ventas abiertas: use Ctrl+1 a Ctrl+{_ventas.Count}.");
+            return;
+        }
+        var destino = _ventas[posicion - 1];
+        await CambiarAAsync(destino);
+        MostrarInfo($"{destino.Nombre}: {_carrito.Total:C0}.");
+    }
+
+    /// <summary>Ctrl+Tab: pasa a la siguiente venta abierta.</summary>
+    private async Task SiguienteVentaAsync()
+    {
+        if (_ventas.Count < 2)
+        {
+            MostrarInfo("Solo hay una venta abierta. F1: abrir otra para atender a otro cliente.");
+            return;
+        }
+        var siguiente = _ventas[(_ventas.IndexOf(_actual) + 1) % _ventas.Count];
+        await CambiarAAsync(siguiente);
+        MostrarInfo($"{siguiente.Nombre}: {_carrito.Total:C0}.");
+    }
+
+    /// <summary>Clic en el botón de una venta (arriba): pasa a esa venta.</summary>
+    private async void BotonVenta_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cobrando || (sender as FrameworkElement)?.Tag is not PestanaVenta pestana)
+            return;
+        if (pestana.Venta != _actual)
+        {
+            await CambiarAAsync(pestana.Venta);
+            MostrarInfo($"{pestana.Venta.Nombre}: {_carrito.Total:C0}.");
+        }
+        CajaCodigo.Focus();
+    }
+
+    /// <summary>Botón "+ Nueva venta" (igual que F1).</summary>
+    private async void NuevaVenta_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cobrando)
+            return;
+        await NuevaVentaAsync();
+        CajaCodigo.Focus();
+    }
+
+    /// <summary>
+    /// Pone en pantalla otra venta. La que se deja se guarda en el servidor (o se cierra si estaba vacía)
+    /// y la que se toma deja de estar guardada allá (ahora está en pantalla).
+    /// </summary>
+    private async Task CambiarAAsync(VentaAbierta destino)
+    {
+        if (destino == _actual)
+            return;
+
+        // La venta que se deja sigue en su pestaña (aunque esté vacía) para volver a ella cuando se quiera;
+        // solo se guarda copia en el servidor si tiene productos. Las pestañas se cierran con Esc.
+        var anterior = _actual;
+        if (anterior.Carrito.EstaVacio)
+            await BorrarRespaldoAsync(anterior);
+        else
+            await GuardarRespaldoAsync(anterior);
+        await TerminarAutorizacionDescuentoAsync(); // la autorización era para la venta que se dejó
+
+        _actual = destino;
+        _carrito = destino.Carrito;
+        _noEncontrado = null;
+        await BorrarRespaldoAsync(destino);
+
+        TablaCarrito.ItemsSource = _carrito.Lineas;
+        if (_carrito.Lineas.LastOrDefault() is { } ultima)
+            Seleccionar(ultima);
+        ActualizarTotales();
+    }
+
+    /// <summary>Guarda (o reemplaza) la copia de la venta en el servidor. Devuelve false si no se pudo.</summary>
+    private async Task<bool> GuardarRespaldoAsync(VentaAbierta venta)
+    {
+        try
+        {
+            await BorrarRespaldoAsync(venta);
+            var datos = new GuardarVentaEnEsperaDto(_configuracion.NumeroCaja, venta.Nombre,
+                venta.Carrito.Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList());
+            venta.RespaldoId = (await _api.PonerEnEsperaAsync(datos)).Id;
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError($"No se pudo guardar una copia de {venta.Nombre} en el servidor ({ex.Message}). " +
+                         "Sigue abierta arriba, pero si se cierra la caja se perdería.");
+            return false;
+        }
+    }
+
+    /// <summary>Borra la copia del servidor (si tiene). Si falla, se deja anotada y se borra la próxima vez.</summary>
+    private async Task BorrarRespaldoAsync(VentaAbierta venta)
+    {
+        if (venta.RespaldoId is not { } id)
+            return;
+        try
+        {
+            await _api.QuitarDeEsperaAsync(id); // false = ya no estaba: igual sirve
+            venta.RespaldoId = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // Se intenta de nuevo al volver a guardarla o tomarla.
+        }
+    }
+
+    /// <summary>
+    /// Al abrir la caja, vuelve a abrir las ventas que quedaron sin cobrar en ella (por ejemplo, si se cerró el
+    /// programa con varias ventas abiertas), con los precios de hoy.
+    /// </summary>
+    private async Task RestaurarVentasAsync()
+    {
+        IReadOnlyList<VentaEnEsperaDto> guardadas;
+        try
+        {
+            guardadas = await _api.VentasEnEsperaAsync(_configuracion.NumeroCaja);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            return;
+        }
+        if (guardadas.Count == 0)
+            return;
+
+        // Si la venta en pantalla está vacía, las guardadas toman su lugar (Venta 1, Venta 2...).
+        if (_carrito.EstaVacio && _ventas.Count == 1)
+        {
+            _ventas.Clear();
+        }
+
+        var omitidos = new List<string>();
+        var primera = (VentaAbierta?)null;
+        foreach (var guardada in guardadas)
+        {
+            var carrito = new Carrito();
+            foreach (var linea in guardada.Lineas)
+            {
+                ProductoDto? producto = null;
+                try { producto = await _api.ObtenerProductoAsync(linea.ProductoId); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
+                if (producto is not { Activo: true })
+                {
+                    omitidos.Add(linea.Nombre);
+                    continue;
+                }
+                var enCarrito = carrito.Agregar(producto, linea.Cantidad);
+                if (linea.Descuento is not null)
+                    carrito.PonerDescuento(enCarrito, linea.Descuento);
+            }
+
+            if (carrito.EstaVacio)
+            {
+                await _api.QuitarDeEsperaAsync(guardada.Id);
+                continue;
+            }
+            var venta = AbrirVenta(carrito);
+            venta.RespaldoId = guardada.Id;
+            primera ??= venta;
+        }
+
+        if (_ventas.Count == 0) // ninguna se pudo recuperar
+        {
+            var vacia = AbrirVenta(new Carrito());
+            primera = vacia;
+        }
+        if (!_ventas.Contains(_actual) && primera is not null)
+        {
+            _actual = primera;
+            _carrito = primera.Carrito;
+            await BorrarRespaldoAsync(primera);
+            TablaCarrito.ItemsSource = _carrito.Lineas;
+        }
+        ActualizarTotales();
+
+        var abiertas = _ventas.Count(v => !v.Carrito.EstaVacio);
+        var texto = $"Se recuperaron {abiertas} venta(s) sin cobrar de esta caja (arriba; Ctrl+Tab para cambiar).";
+        if (omitidos.Count > 0)
+            MostrarError(texto + " No se agregaron (ya no existen o están desactivados): " + string.Join(", ", omitidos) + ".");
+        else
+            MostrarInfo(texto);
+    }
+
+    /// <summary>Los botones de arriba, uno por venta abierta; la que está en pantalla va resaltada.</summary>
+    private void ActualizarPestanas() =>
+        BarraVentas.ItemsSource = _ventas
+            .Select((v, i) => new PestanaVenta(
+                v,
+                v.Carrito.EstaVacio ? $"{v.Nombre} (vacía)" : $"{v.Nombre}  ·  {v.Carrito.Total:C0}",
+                v == _actual,
+                i < 9 ? $"Clic o Ctrl+{i + 1} para ir a esta venta" : "Clic para ir a esta venta"))
+            .ToList();
+
     private void Agregar(ProductoDto producto, decimal cantidad)
     {
         if (!producto.Activo)
@@ -317,6 +599,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Al pasar el primer producto de la siguiente venta se oculta el cambio de la anterior
+        // (no antes: si al cobrar se pasó a otra venta abierta, el cajero aún debe ver el cambio).
+        PanelUltimaVenta.Visibility = Visibility.Collapsed;
         Seleccionar(linea);
         MostrarInfo($"{linea.Nombre}  ×{cantidad:0.###}  {linea.PrecioUnitario:C0}");
         ActualizarTotales();
@@ -528,9 +813,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!_carrito.EstaVacio)
+        // Todas las ventas abiertas (pestañas) deben cobrarse o cancelarse antes del cierre.
+        var sinCobrar = _ventas.Where(v => !v.Carrito.EstaVacio).ToList();
+        if (sinCobrar.Count > 0)
         {
-            MostrarError("Hay una venta en curso. Cóbrela (F12) o cancélela (Esc) antes de cerrar el turno.");
+            var cuales = string.Join(", ", sinCobrar.Select(v => v.Nombre));
+            MessageBox.Show(this,
+                $"Hay {sinCobrar.Count} venta(s) sin cobrar: {cuales}.\n\n" +
+                "Cóbrelas (F12) o cancélelas (Esc) antes de cerrar el turno. Use Ctrl+Tab para pasar de una a otra.",
+                "Ventas sin cobrar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_carrito.EstaVacio)
+                await SiguienteVentaAsync();
             return;
         }
 
@@ -563,10 +856,9 @@ public partial class MainWindow : Window
     /// <summary>F7: vuelve a la ventana de ingreso. El turno sigue abierto (el mismo cajero puede seguir después).</summary>
     private void CambiarUsuario()
     {
+        // Si hay ventas sin cobrar, OnClosing pregunta y las guarda antes de cerrar (o vuelve a Salir si se cancela).
         Resultado = ResultadoCaja.CambiarUsuario;
         Close();
-        if (IsVisible)
-            Resultado = ResultadoCaja.Salir; // canceló el cierre (había una venta sin cobrar)
     }
 
     private void MostrarTurno() =>
@@ -700,20 +992,45 @@ public partial class MainWindow : Window
         TablaCarrito.ScrollIntoView(linea);
     }
 
-    private void CancelarVenta()
+    /// <summary>
+    /// Esc: cancela la venta en pantalla (pregunta si tiene productos). Si hay otras ventas abiertas, además
+    /// se cierra su botón y se pasa a otra.
+    /// </summary>
+    private async Task CancelarVentaAsync()
     {
-        if (_carrito.EstaVacio)
+        if (_carrito.EstaVacio && _ventas.Count == 1)
             return;
 
-        var respuesta = MessageBox.Show(this, "¿Cancelar la venta y vaciar el carrito?", "Cancelar venta",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-        if (respuesta != MessageBoxResult.Yes)
+        if (!_carrito.EstaVacio && MessageBox.Show(this, $"¿Cancelar {_actual.Nombre} y vaciar el carrito?", "Cancelar venta",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
+        var cancelada = _actual;
         _carrito.Nueva();
-        MostrarInfo("Venta cancelada.");
+        await TerminarAutorizacionDescuentoAsync();
+
+        var cerrada = await CerrarVentaActualAsync();
         ActualizarTotales();
-        _ = TerminarAutorizacionDescuentoAsync();
+        MostrarInfo(cerrada
+            ? $"{cancelada.Nombre} cerrada. Ahora en {_actual.Nombre}: {_carrito.Total:C0}."
+            : $"{cancelada.Nombre} cancelada.");
+    }
+
+    /// <summary>
+    /// Después de cobrar o cancelar: si hay otras ventas abiertas, cierra el botón de la venta en pantalla
+    /// (ya vacía) y pasa a la anterior. Devuelve true si la cerró; si era la única, se queda para seguir vendiendo.
+    /// </summary>
+    private async Task<bool> CerrarVentaActualAsync()
+    {
+        if (_ventas.Count < 2)
+            return false;
+
+        var cerrar = _actual;
+        var indice = _ventas.IndexOf(cerrar);
+        await CambiarAAsync(_ventas[indice > 0 ? indice - 1 : 1]);
+        _ventas.Remove(cerrar);
+        await BorrarRespaldoAsync(cerrar);
+        return true;
     }
 
     // ───────────────────────────── Cobrar ─────────────────────────────
@@ -745,14 +1062,17 @@ public partial class MainWindow : Window
 
             _carrito.Nueva();
             await TerminarAutorizacionDescuentoAsync();
+            // Si hay otras ventas abiertas, el botón de la cobrada se cierra y se pasa a otra.
+            var cerrada = await CerrarVentaActualAsync();
             ActualizarTotales();
             var comoPago = string.Join(" + ", venta.Pagos.Select(p => $"{p.MetodoPago} {p.Valor:C0}"));
             TextoUltimaVenta.Text = $"Venta #{venta.Id}  ·  Total {venta.Total:C0}  ·  {comoPago}";
             TextoCambio.Text = venta.Cambio.ToString("C0");
             PanelUltimaVenta.Visibility = Visibility.Visible;
-            MostrarInfo(venta.Cambio > 0
-                ? $"Venta #{venta.Id} guardada. Entregue el cambio: {venta.Cambio:C0}"
-                : $"Venta #{venta.Id} guardada ({venta.MetodoPago.Nombre()}). No hay cambio.");
+            MostrarInfo((venta.Cambio > 0
+                ? $"Venta #{venta.Id} guardada. Entregue el cambio: {venta.Cambio:C0}."
+                : $"Venta #{venta.Id} guardada ({venta.MetodoPago.Nombre()}). No hay cambio.")
+                + (cerrada ? $" Ahora en {_actual.Nombre}: {_carrito.Total:C0}." : ""));
             TextoEstado.Text = "Conectado";
 
             _ultimaVenta = venta;
@@ -901,9 +1221,7 @@ public partial class MainWindow : Window
             .Select(r => new { Texto = $"IVA {r.Porcentaje:0.##} % (base {r.Base:C0})", Valor = r.Iva })
             .ToList();
 
-        // Al empezar una venta nueva se oculta el cambio de la anterior.
-        if (!_carrito.EstaVacio)
-            PanelUltimaVenta.Visibility = Visibility.Collapsed;
+        ActualizarPestanas();
     }
 
     private void MostrarInfo(string mensaje)
@@ -919,17 +1237,48 @@ public partial class MainWindow : Window
         TextoMensaje.Text = mensaje;
     }
 
+    /// <summary>
+    /// Antes de cerrar, las ventas sin cobrar que no tienen copia en el servidor (la de pantalla, normalmente)
+    /// se guardan allá: vuelven a aparecer al abrir esta caja.
+    /// </summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_carrito.EstaVacio &&
-            MessageBox.Show(this, "Hay una venta sin cobrar. ¿Cerrar de todas formas?", "Cerrar caja",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        var sinGuardar = _ventas.Where(v => !v.Carrito.EstaVacio && v.RespaldoId is null).ToList();
+        if (!_cerrarSinPreguntar && sinGuardar.Count > 0)
         {
             e.Cancel = true;
+            var sinCobrar = _ventas.Count(v => !v.Carrito.EstaVacio);
+            if (MessageBox.Show(this,
+                    $"Hay {sinCobrar} venta(s) sin cobrar. Quedarán guardadas y volverán a aparecer al abrir esta caja.\n\n¿Cerrar?",
+                    "Cerrar caja", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                _ = GuardarYCerrarAsync(sinGuardar);
+            else
+                Resultado = ResultadoCaja.Salir; // por si venía de F7 (cambiar usuario)
+            base.OnClosing(e);
+            return;
         }
-        if (!e.Cancel)
-            _ = TerminarAutorizacionDescuentoAsync();
+
+        _ = TerminarAutorizacionDescuentoAsync();
         base.OnClosing(e);
+    }
+
+    private async Task GuardarYCerrarAsync(IReadOnlyList<VentaAbierta> ventas)
+    {
+        var fallaron = new List<string>();
+        foreach (var venta in ventas)
+            if (!await GuardarRespaldoAsync(venta))
+                fallaron.Add(venta.Nombre);
+
+        if (fallaron.Count > 0 && MessageBox.Show(this,
+                $"No se pudieron guardar en el servidor: {string.Join(", ", fallaron)}. Si cierra, se pierden.\n\n¿Cerrar de todas formas?",
+                "Cerrar caja", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            Resultado = ResultadoCaja.Salir;
+            return;
+        }
+
+        _cerrarSinPreguntar = true;
+        Close();
     }
 
 }

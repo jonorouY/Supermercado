@@ -12,7 +12,7 @@
         <!-- Atajos de teclado (abajo) -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Ctrl+D: descuento   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
+                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Ctrl+D: descuento   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F1: otra venta   ·   Ctrl+1, Ctrl+2…: ir a esa venta   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
         </Border>
 
         <!-- Barra de estado -->
@@ -49,6 +49,46 @@
 
             <!-- Izquierda: lector de código y carrito -->
             <DockPanel Grid.Column="0" Margin="0,0,12,0">
+                <!-- Botones de las ventas abiertas: clic para cambiar de venta. F1 / "+ Nueva venta": otra venta -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button x:Name="BotonNuevaVenta" DockPanel.Dock="Right" Content="+ Nueva venta (F1)" Focusable="False"
+                            Padding="14,6" FontSize="16" Cursor="Hand" Click="NuevaVenta_Click" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsControl x:Name="BarraVentas" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Tag="{Binding}" Click="BotonVenta_Click" Focusable="False" Cursor="Hand"
+                                            Margin="0,0,6,0" ToolTip="{Binding Ayuda}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Fondo" Background="#FFF5F7FA" BorderBrush="#FFD0D7DE"
+                                                        BorderThickness="1" CornerRadius="4" Padding="16,6">
+                                                    <TextBlock x:Name="Texto" Text="{Binding Texto}" FontSize="17" FontWeight="SemiBold" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Fondo" Property="Background" Value="#FFE3E8EE" />
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding EsActual}" Value="True">
+                                                        <Setter TargetName="Fondo" Property="Background" Value="#FF2B3A4A" />
+                                                        <Setter TargetName="Fondo" Property="BorderBrush" Value="#FF2B3A4A" />
+                                                        <Setter TargetName="Texto" Property="Foreground" Value="White" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+
                 <Grid DockPanel.Dock="Top">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
