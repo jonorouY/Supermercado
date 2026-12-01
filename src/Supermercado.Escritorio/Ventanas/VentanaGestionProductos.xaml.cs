@@ -124,6 +124,11 @@ public partial class VentanaGestionProductos : Window
                 await BuscarAsync();
                 break;
 
+            case Key.F7:
+                e.Handled = true;
+                await ImportarAsync();
+                break;
+
             // Desde la búsqueda, las flechas mueven la selección de la tabla.
             case Key.Down or Key.Up when CajaBusqueda.IsKeyboardFocusWithin && TablaProductos.Items.Count > 0:
                 e.Handled = true;
@@ -146,6 +151,22 @@ public partial class VentanaGestionProductos : Window
     private async void Activar_Click(object sender, RoutedEventArgs e) => await CambiarActivoAsync();
 
     private async void Inventario_Click(object sender, RoutedEventArgs e) => await AbrirInventarioAsync();
+
+    private async void Importar_Click(object sender, RoutedEventArgs e) => await ImportarAsync();
+
+    /// <summary>F7: importar productos desde Excel (crea los nuevos y actualiza precios de los que existen).</summary>
+    private async Task ImportarAsync()
+    {
+        var ventana = new VentanaImportarProductos(_api) { Owner = this };
+        ventana.ShowDialog();
+        if (ventana.HuboCambios)
+        {
+            HuboCambios = true;
+            await BuscarAsync();
+            MostrarInfo("Productos importados. La lista está al día.");
+        }
+        CajaBusqueda.Focus();
+    }
 
     private async void CasillaInactivos_Click(object sender, RoutedEventArgs e) => await BuscarAsync();
 

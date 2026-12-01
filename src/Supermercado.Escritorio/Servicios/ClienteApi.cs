@@ -314,6 +314,17 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el producto.");
     }
 
+    /// <summary>Importar productos desde Excel (con SoloRevisar: vista previa). Miles de filas pueden tardar.</summary>
+    public async Task<ResultadoImportacionDto> ImportarProductosAsync(ImportarProductosDto datos, CancellationToken ct = default)
+    {
+        using var largo = new HttpClient { BaseAddress = _http.BaseAddress, Timeout = TimeSpan.FromMinutes(5) };
+        largo.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+        using var respuesta = await largo.PostAsJsonAsync($"{Relativa(Rutas.Productos)}/importar", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ResultadoImportacionDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el resultado.");
+    }
+
     /// <summary>Historial de inventario de un producto, del más reciente al más antiguo.</summary>
     public async Task<IReadOnlyList<MovimientoInventarioDto>> MovimientosAsync(int id, int limite = 200,
         CancellationToken ct = default)
