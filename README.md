@@ -303,6 +303,68 @@ Escoja un producto con las flechas y presione **F3**. Arriba se ve el inventario
 > **¿Ya tenía la base de datos con productos?** No tiene que hacer nada: al arrancar el servidor
 > crea solo las tablas nuevas (`ventas` y `ventas_detalle`) y sus productos se conservan.
 
+## Copias de seguridad
+
+El servidor saca solo una **copia completa de la base de datos** (productos, ventas, usuarios, cierres,
+inventario...) **todos los días a las 10:00 p. m.** Si el PC estaba apagado a esa hora, la saca al
+arrancar el servidor. Se guardan las **últimas 30** en `C:\ProgramData\SupermercadoPOS\Copias`
+(archivos `supermercado_AAAAMMDD_HHMMSS.backup`); las más viejas se borran solas.
+
+En la caja: **F10 → Copias de seguridad** muestra la última copia, la lista y el botón **Hacer copia ahora**
+(úselo antes de cambios grandes, por ejemplo antes de actualizar el programa).
+
+> **Importante:** una copia en el mismo computador no sirve si el disco se daña o roban el PC.
+> Configure también una **carpeta extra** en una USB o en OneDrive / Google Drive.
+
+**Todo se configura desde F10 → Copias de seguridad** (administrador): la carpeta (con **Examinar…** y
+**Abrir carpeta**), la carpeta extra, la hora y cuántas copias guardar. Se aplica en el momento, sin
+reiniciar, y queda guardado en `C:\ProgramData\SupermercadoPOS\respaldos.json`. Las carpetas son del
+computador del servidor.
+
+> ¿Por qué no en la carpeta del programa? Cuando el programa esté instalado, Windows no deja escribir en
+> `C:\Program Files`, y al desinstalar o actualizar se borraría todo, copias incluidas.
+
+También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (lo de F10 tiene prioridad):
+
+```json
+{
+  "ConnectionStrings": { "Pos": "..." },
+  "Respaldos": {
+    "CarpetaExtra": "C:\\Users\\SuUsuario\\OneDrive\\CopiasSupermercado",
+    "HoraDiaria": "21:30",
+    "Conservar": 30
+  }
+}
+```
+
+| Opción | Qué es |
+|---|---|
+| `Carpeta` | Dónde se guardan. Vacío: `C:\ProgramData\SupermercadoPOS\Copias`. |
+| `CarpetaExtra` | Otra carpeta donde también se copia cada respaldo (USB, OneDrive, Google Drive). Si la USB no está conectada, la copia principal se guarda igual y F10 muestra un aviso. |
+| `HoraDiaria` | Hora de la copia automática (24 horas: `"21:30"`). |
+| `Conservar` | Cuántas copias guardar. |
+| `RutaPgDump` | Solo si el programa no encuentra `pg_dump.exe` solo. Normalmente `C:\\Program Files\\PostgreSQL\\17\\bin\\pg_dump.exe`. |
+
+### Restaurar una copia (si se dañó el PC o se borró información)
+
+1. Si es un PC nuevo, instale PostgreSQL y el programa como en los pasos 1 y 2.
+2. **Detenga el servidor** del supermercado (`Ctrl + C` en su terminal).
+3. Abra `cmd` y vaya a la carpeta de PostgreSQL (cambie `17` por su versión):
+   ```
+   cd "C:\Program Files\PostgreSQL\17\bin"
+   ```
+4. Borre la base de datos actual (si existe) y restaure la copia (le pedirá la contraseña de `postgres`):
+   ```
+   dropdb -U postgres --if-exists supermercado_pos
+   createdb -U postgres supermercado_pos
+   pg_restore -U postgres -d supermercado_pos "C:\ProgramData\SupermercadoPOS\Copias\supermercado_20261201_220000.backup"
+   ```
+   (Use el nombre del archivo de la copia que quiere recuperar; la más reciente es la de fecha más alta.)
+5. Arranque el servidor otra vez. Todo queda como estaba en el momento de esa copia.
+
+> Si no está seguro, restaure primero en una base de prueba (`createdb -U postgres prueba_copia` y
+> `pg_restore ... -d prueba_copia ...`) y revísela con pgAdmin antes de tocar la real.
+
 ## 5. Usar varias cajas en la red (LAN)
 
 1. En el **PC principal**, averigüe su IP: abra `cmd` y escriba `ipconfig`. Busque
@@ -404,6 +466,7 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | POST | `/api/turnos/{id}/cerrar` | Cerrar turno con el efectivo contado; devuelve el cuadre |
 | GET | `/api/turnos/{id}` · `/api/turnos?fecha=2026-11-30` | Un turno · turnos de un día (solo administrador) |
 | GET/POST | `/api/turnos/{id}/movimientos` | Retiros, gastos e ingresos del turno. Registrar: `{ "tipo": "Gasto", "valor": 35000, "concepto": "..." }`, solo administrador y turno abierto |
+| GET/POST | `/api/respaldos` | Estado de las copias de seguridad · sacar una copia ahora (solo administrador) |
 | GET/PUT | `/api/negocio` | Datos del negocio para el tiquete (cambiarlos: solo administrador) |
 
 Todo, menos salud, licencia y el ingreso, necesita haber ingresado. Crear, modificar y desactivar

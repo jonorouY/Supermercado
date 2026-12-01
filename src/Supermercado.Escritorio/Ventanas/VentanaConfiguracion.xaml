@@ -138,6 +138,67 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+            <!-- ─────────── Copias de seguridad ─────────── -->
+            <TabItem Header="Copias de seguridad">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="#FF555555"
+                               Text="El servidor guarda una copia de toda la información (productos, ventas, usuarios, cierres) todos los días. Si el computador se daña, con una copia se recupera todo hasta ese momento." />
+                    <TextBlock x:Name="TextoRespaldos" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                    <!-- Configuración (se guarda en el servidor) -->
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="Carpeta:" Style="{StaticResource Etiqueta}" />
+                        <TextBox x:Name="CajaCarpetaCopias" Grid.Column="1" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button Content="Examinar…" Padding="8,2" Margin="6,0,0,8" Click="ExaminarCarpeta_Click" />
+                            <Button Content="Abrir carpeta" Padding="8,2" Margin="6,0,0,8" Click="AbrirCarpeta_Click" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="1" Text="Carpeta extra:" Style="{StaticResource Etiqueta}" />
+                        <TextBox x:Name="CajaCarpetaExtra" Grid.Row="1" Grid.Column="1"
+                                 ToolTip="Opcional: una USB o una carpeta de OneDrive / Google Drive. Déjelo vacío si no tiene." />
+                        <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button Content="Examinar…" Padding="8,2" Margin="6,0,0,8" Click="ExaminarExtra_Click" />
+                            <Button Content="Quitar" Padding="8,2" Margin="6,0,0,8" Click="QuitarExtra_Click" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal">
+                            <TextBlock Text="Hora de la copia diaria:" VerticalAlignment="Center" />
+                            <TextBox x:Name="CajaHoraCopia" Width="70" Margin="8,0,0,0" ToolTip="Formato 24 horas, por ejemplo 22:00" />
+                            <TextBlock Text="Guardar las últimas:" VerticalAlignment="Center" Margin="20,0,0,0" />
+                            <TextBox x:Name="CajaConservar" Width="60" Margin="8,0,0,0" />
+                            <TextBlock Text="copias" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Guardar configuración de copias" Padding="12,4" Click="GuardarRespaldos_Click" />
+                        <Button x:Name="BotonRespaldo" Content="Hacer copia ahora" Padding="12,4" Margin="8,0,0,0" Click="Respaldo_Click" />
+                        <Button Content="Actualizar" Padding="12,4" Margin="8,0,0,0" Click="ActualizarRespaldos_Click" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#FF555555" FontSize="14"
+                               Text="Las carpetas son del computador donde está el servidor. Si cambia la carpeta, las copias anteriores se quedan en la carpeta vieja." />
+                    <DataGrid x:Name="TablaCopias" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                              HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA" Focusable="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha}" Width="200" />
+                            <DataGridTextColumn Header="Tamaño" Binding="{Binding Tamano}" Width="110" />
+                            <DataGridTextColumn Header="Archivo" Binding="{Binding Nombre}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

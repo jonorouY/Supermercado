@@ -7,6 +7,7 @@ using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Respaldos;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
@@ -168,6 +169,36 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<MovimientoCajaDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el movimiento.");
+    }
+
+    // ───────────────────────────── Copias de seguridad (administrador) ─────────────────────────────
+
+    public async Task<EstadoRespaldosDto> EstadoRespaldosAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Respaldos), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoRespaldosDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el estado de las copias.");
+    }
+
+    public async Task<EstadoRespaldosDto> GuardarConfiguracionRespaldosAsync(ConfiguracionRespaldosDto datos,
+        CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PutAsJsonAsync(Relativa(Rutas.Respaldos) + "/configuracion", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoRespaldosDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el estado de las copias.");
+    }
+
+    /// <summary>Saca una copia ahora. Puede tardar minutos con una base grande, por eso no usa el límite normal de 10 s.</summary>
+    public async Task<ResultadoRespaldoDto> HacerRespaldoAsync(CancellationToken ct = default)
+    {
+        using var largo = new HttpClient { BaseAddress = _http.BaseAddress, Timeout = TimeSpan.FromMinutes(20) };
+        largo.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+        using var respuesta = await largo.PostAsync(Relativa(Rutas.Respaldos), null, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ResultadoRespaldoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el resultado de la copia.");
     }
 
     public async Task<bool> ServidorDisponibleAsync(CancellationToken ct = default)

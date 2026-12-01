@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
 using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Respaldos;
 using Supermercado.Contratos.Tiquetes;
 using Supermercado.Escritorio.Impresion;
 using Supermercado.Escritorio.Servicios;
@@ -44,7 +45,151 @@ public partial class VentanaConfiguracion : Window
             MostrarError("No se pudieron traer los datos del negocio: " + ex.Message +
                          " Puede configurar la impresora igual.");
         }
+
+        await CargarRespaldosAsync();
     }
+
+    // ───────────────────────────── Copias de seguridad ─────────────────────────────
+
+    private static readonly System.Globalization.CultureInfo Colombia = System.Globalization.CultureInfo.GetCultureInfo("es-CO");
+
+    private async Task CargarRespaldosAsync()
+    {
+        try
+        {
+            var estado = await _api.EstadoRespaldosAsync();
+            MostrarRespaldos(estado);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            TextoRespaldos.Text = "No se pudo consultar el estado de las copias: " + ex.Message;
+            TextoRespaldos.Foreground = Brushes.Firebrick;
+        }
+    }
+
+    private void MostrarRespaldos(EstadoRespaldosDto estado)
+    {
+        {
+            CajaCarpetaCopias.Text = estado.Carpeta;
+            CajaCarpetaExtra.Text = estado.CarpetaExtra ?? "";
+            CajaHoraCopia.Text = estado.HoraDiaria;
+            CajaConservar.Text = estado.Conservar.ToString();
+
+            TablaCopias.ItemsSource = estado.Copias.Select(c => new
+            {
+                Fecha = c.FechaHora.ToLocalTime().ToString("dd/MM/yyyy h:mm tt", Colombia),
+                Tamano = Tamano(c.TamanoBytes),
+                c.Nombre,
+            }).ToList();
+
+            var lineas = new List<string>();
+            if (estado.PgDump is null)
+                lineas.Add("⚠ No se encontró pg_dump.exe en el servidor: no se pueden sacar copias. Revise que PostgreSQL esté instalado.");
+            lineas.Add(estado.Automatico
+                ? $"Copia automática todos los días a las {estado.HoraDiaria}. Se guardan las últimas {estado.Conservar}."
+                : "Las copias automáticas están apagadas: solo se sacan con el botón.");
+            lineas.Add($"Carpeta: {estado.Carpeta}" + (estado.CarpetaExtra is null ? "" : $"   ·   También en: {estado.CarpetaExtra}"));
+            if (estado.Copias.FirstOrDefault() is { } ultima)
+                lineas.Add($"Última copia: {ultima.FechaHora.ToLocalTime().ToString("dd/MM/yyyy h:mm tt", Colombia)}.");
+            else
+                lineas.Add("⚠ Todavía no hay ninguna copia.");
+            if (estado.Ultimo is { Exito: false } fallo)
+                lineas.Add("⚠ La última vez falló: " + fallo.Mensaje);
+            else if (estado.Ultimo?.Aviso is { } aviso)
+                lineas.Add("⚠ " + aviso);
+
+            TextoRespaldos.Text = string.Join("\n", lineas);
+            TextoRespaldos.Foreground = lineas.Any(l => l.StartsWith('⚠')) ? Brushes.Firebrick : Brushes.Black;
+        }
+    }
+
+    private async void GuardarRespaldos_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(CajaConservar.Text.Trim(), out var conservar))
+        {
+            MostrarError("Escriba cuántas copias guardar (un número, por ejemplo 30).");
+            CajaConservar.Focus();
+            return;
+        }
+
+        var datos = new ConfiguracionRespaldosDto(CajaCarpetaCopias.Text, CajaCarpetaExtra.Text, CajaHoraCopia.Text, conservar);
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+        {
+            MostrarError(string.Join("\n", errores.Values.SelectMany(v => v)));
+            return;
+        }
+
+        try
+        {
+            MostrarRespaldos(await _api.GuardarConfiguracionRespaldosAsync(datos));
+            MostrarInfo("Configuración de copias guardada.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo guardar la configuración de copias: " + ex.Message);
+        }
+    }
+
+    private void ExaminarCarpeta_Click(object sender, RoutedEventArgs e) => Examinar(CajaCarpetaCopias, "Carpeta de las copias de seguridad");
+
+    private void ExaminarExtra_Click(object sender, RoutedEventArgs e) =>
+        Examinar(CajaCarpetaExtra, "Carpeta extra (USB, OneDrive, Google Drive)");
+
+    private void QuitarExtra_Click(object sender, RoutedEventArgs e) => CajaCarpetaExtra.Clear();
+
+    private void Examinar(System.Windows.Controls.TextBox caja, string titulo)
+    {
+        var dialogo = new Microsoft.Win32.OpenFolderDialog { Title = titulo };
+        if (Directory.Exists(caja.Text.Trim()))
+            dialogo.InitialDirectory = caja.Text.Trim();
+        if (dialogo.ShowDialog(this) == true)
+            caja.Text = dialogo.FolderName;
+    }
+
+    /// <summary>Abre la carpeta en el explorador (solo si esta caja es el PC del servidor, o la carpeta es compartida).</summary>
+    private void AbrirCarpeta_Click(object sender, RoutedEventArgs e)
+    {
+        var carpeta = CajaCarpetaCopias.Text.Trim();
+        if (!Directory.Exists(carpeta))
+        {
+            MostrarError($"La carpeta {carpeta} no está en este computador. Las copias están en el PC del servidor.");
+            return;
+        }
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{carpeta}\"") { UseShellExecute = true });
+    }
+
+    private async void ActualizarRespaldos_Click(object sender, RoutedEventArgs e) => await CargarRespaldosAsync();
+
+    private async void Respaldo_Click(object sender, RoutedEventArgs e)
+    {
+        BotonRespaldo.IsEnabled = false;
+        MostrarInfo("Sacando la copia de seguridad... (puede tardar un poco)");
+        try
+        {
+            var resultado = await _api.HacerRespaldoAsync();
+            if (resultado.Exito)
+                MostrarInfo($"Copia guardada: {resultado.Archivo} ({Tamano(resultado.TamanoBytes)})." +
+                            (resultado.Aviso is null ? "" : " Aviso: " + resultado.Aviso));
+            else
+                MostrarError("No se pudo sacar la copia: " + resultado.Mensaje);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo sacar la copia: " + ex.Message);
+        }
+        finally
+        {
+            BotonRespaldo.IsEnabled = true;
+        }
+        await CargarRespaldosAsync();
+    }
+
+    private static string Tamano(long bytes) => bytes switch
+    {
+        < 1024 * 1024 => (bytes / 1024.0).ToString("0.#", Colombia) + " KB",
+        _ => (bytes / 1024.0 / 1024.0).ToString("0.#", Colombia) + " MB",
+    };
 
     // ───────────────────────────── Datos del negocio ─────────────────────────────
 
