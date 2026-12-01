@@ -22,6 +22,27 @@ namespace Supermercado.Api.Datos.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.Categoria", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique();
+
+                    b.ToTable("categorias", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.DatosNegocio", b =>
                 {
                     b.Property<int>("Id")
@@ -184,6 +205,9 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEl")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("CategoriaId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CodigoBalanza")
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)");
@@ -226,6 +250,8 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaId");
 
                     b.HasIndex("CodigoBalanza")
                         .IsUnique()
@@ -675,6 +701,16 @@ namespace Supermercado.Api.Datos.Migraciones
                         .WithMany()
                         .HasForeignKey("VentaId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Supermercado.Api.Dominio.Producto", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Categoria", "Categoria")
+                        .WithMany()
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Categoria");
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>

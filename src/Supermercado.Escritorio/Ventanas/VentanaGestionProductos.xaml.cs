@@ -54,6 +54,7 @@ public partial class VentanaGestionProductos : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         CajaBusqueda.Focus();
+        await CargarCategoriasAsync();
         await BuscarAsync();
         _temporizador.Start();
 
@@ -129,6 +130,11 @@ public partial class VentanaGestionProductos : Window
                 await ImportarAsync();
                 break;
 
+            case Key.F8:
+                e.Handled = true;
+                await AbrirCategoriasAsync();
+                break;
+
             // Desde la búsqueda, las flechas mueven la selección de la tabla.
             case Key.Down or Key.Up when CajaBusqueda.IsKeyboardFocusWithin && TablaProductos.Items.Count > 0:
                 e.Handled = true;
@@ -170,6 +176,68 @@ public partial class VentanaGestionProductos : Window
 
     private async void CasillaInactivos_Click(object sender, RoutedEventArgs e) => await BuscarAsync();
 
+    private async void Categorias_Click(object sender, RoutedEventArgs e) => await AbrirCategoriasAsync();
+
+    // ───────────────────────────── Categorías ─────────────────────────────
+
+    /// <summary>Una opción del filtro: Id null = todas; 0 = sin categoría.</summary>
+    private sealed record OpcionCategoria(int? Id, string Texto);
+
+    private bool _cargandoCategorias;
+
+    /// <summary>La categoría escogida en el filtro (null = todas; 0 = sin categoría).</summary>
+    private int? CategoriaFiltrada => (ListaFiltroCategoria.SelectedItem as OpcionCategoria)?.Id;
+
+    /// <summary>Llena el filtro de categorías, conservando la que estaba escogida si todavía existe.</summary>
+    private async Task CargarCategoriasAsync()
+    {
+        IReadOnlyList<CategoriaDto> categorias;
+        try
+        {
+            categorias = await _api.ListarCategoriasAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            categorias = [];
+        }
+
+        var anterior = CategoriaFiltrada;
+        var opciones = new List<OpcionCategoria> { new(null, "Todas"), new(0, "Sin categoría") };
+        opciones.AddRange(categorias.Select(c => new OpcionCategoria(c.Id, $"{c.Nombre} ({c.CantidadProductos})")));
+
+        _cargandoCategorias = true;
+        try
+        {
+            ListaFiltroCategoria.ItemsSource = opciones;
+            ListaFiltroCategoria.SelectedItem = opciones.FirstOrDefault(o => o.Id == anterior) ?? opciones[0];
+        }
+        finally
+        {
+            _cargandoCategorias = false;
+        }
+    }
+
+    private async void FiltroCategoria_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cargandoCategorias || !IsLoaded)
+            return;
+        await BuscarAsync();
+        CajaBusqueda.Focus();
+    }
+
+    /// <summary>F8: crear, renombrar y eliminar categorías.</summary>
+    private async Task AbrirCategoriasAsync()
+    {
+        var ventana = new VentanaCategorias(_api) { Owner = this };
+        ventana.ShowDialog();
+        if (ventana.HuboCambios)
+        {
+            await CargarCategoriasAsync();
+            await BuscarAsync();
+        }
+        CajaBusqueda.Focus();
+    }
+
     private async void TablaProductos_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await ModificarAsync();
 
     private void TablaProductos_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
@@ -188,7 +256,8 @@ public partial class VentanaGestionProductos : Window
         try
         {
             var soloBajos = CasillaStockBajo.IsChecked == true;
-            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true, soloBajos);
+            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, CasillaInactivos.IsChecked == true, soloBajos,
+                CategoriaFiltrada);
             MostrarProductos(productos, seleccionarId);
             _sinConexion = false;
 
@@ -227,7 +296,7 @@ public partial class VentanaGestionProductos : Window
         try
         {
             var productos = await _api.ListarProductosAsync(_ultimaBusqueda, CasillaInactivos.IsChecked == true,
-                CasillaStockBajo.IsChecked == true);
+                CasillaStockBajo.IsChecked == true, CategoriaFiltrada);
             var actuales = (TablaProductos.ItemsSource as IEnumerable<FilaProducto>)?.Select(f => f.Producto);
             if (actuales is null || !actuales.SequenceEqual(productos))
                 MostrarProductos(productos, Seleccionado?.Id);
@@ -313,6 +382,11 @@ public partial class VentanaGestionProductos : Window
             CajaBusqueda.Text = guardado.CodigoBarras;
         if (!guardado.Activo)
             CasillaInactivos.IsChecked = true;
+
+        // Pudo crearse una categoría nueva; y si el filtro es de otra categoría, el producto no se vería.
+        await CargarCategoriasAsync();
+        if (CategoriaFiltrada is { } filtro && filtro != (guardado.CategoriaId ?? 0))
+            ListaFiltroCategoria.SelectedIndex = 0; // Todas
 
         await BuscarAsync(guardado.Id);
         MostrarInfo(existente is null ? $"Se creó «{guardado.Nombre}»." : $"Se guardaron los cambios de «{guardado.Nombre}».");
@@ -411,6 +485,7 @@ public partial class VentanaGestionProductos : Window
     {
         public string CodigoBarras => Producto.CodigoBarras;
         public string Nombre => Producto.Nombre;
+        public string Categoria => Producto.Categoria ?? "";
         public decimal PrecioVenta => Producto.PrecioVenta;
         public decimal Costo => Producto.Costo;
         public decimal PorcentajeIva => Producto.PorcentajeIva;

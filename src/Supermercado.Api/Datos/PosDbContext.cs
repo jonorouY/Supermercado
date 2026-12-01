@@ -19,6 +19,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<DatosNegocio> DatosNegocio => Set<DatosNegocio>();
     public DbSet<MovimientoCaja> MovimientosCaja => Set<MovimientoCaja>();
     public DbSet<VentaEnEspera> VentasEnEspera => Set<VentaEnEspera>();
+    public DbSet<Categoria> Categorias => Set<Categoria>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,10 +77,21 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             // El código de balanza tampoco se repite (solo entre los productos que tienen uno).
             producto.Property(p => p.CodigoBalanza).HasMaxLength(CodigoBalanza.MaximoLargo);
             producto.HasIndex(p => p.CodigoBalanza).IsUnique().HasFilter("\"CodigoBalanza\" IS NOT NULL");
+
             producto.HasIndex(p => p.Nombre);
+
+            // Al eliminar una categoría, sus productos quedan sin categoría (no se borran).
+            producto.HasOne(p => p.Categoria).WithMany().HasForeignKey(p => p.CategoriaId).OnDelete(DeleteBehavior.SetNull);
 
             // Dos administradores editando el mismo producto: el segundo recibe 409 (ver Producto.Version).
             producto.Property(p => p.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<Categoria>(categoria =>
+        {
+            categoria.ToTable("categorias");
+            categoria.Property(c => c.Nombre).HasMaxLength(GuardarCategoriaDto.MaximoNombre).IsRequired();
+            categoria.HasIndex(c => c.Nombre).IsUnique();
         });
 
         modelBuilder.Entity<MovimientoInventario>(movimiento =>

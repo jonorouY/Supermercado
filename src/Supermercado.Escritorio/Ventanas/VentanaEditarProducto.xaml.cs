@@ -58,6 +58,7 @@ public partial class VentanaEditarProducto : Window
             CajaStock.Text = Numeros.MostrarCantidad(existente.Stock);
             CajaStockMinimo.Text = Numeros.MostrarCantidad(existente.StockMinimo);
             CajaCodigoBalanza.Text = existente.CodigoBalanza ?? "";
+            ListaCategorias.Text = existente.Categoria ?? "";
             // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
             _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : existente.Stock;
             ListaIva.SelectedIndex = tarifas.IndexOf(existente.PorcentajeIva);
@@ -68,8 +69,20 @@ public partial class VentanaEditarProducto : Window
     /// <summary>El producto tal como quedó guardado en el servidor.</summary>
     public ProductoDto? Guardado { get; private set; }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        // Las categorías que ya existen, para escoger (sin borrar lo que ya está escrito).
+        try
+        {
+            var escrito = ListaCategorias.Text;
+            ListaCategorias.ItemsSource = (await _api.ListarCategoriasAsync()).Select(c => c.Nombre).ToList();
+            ListaCategorias.Text = escrito;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // Se puede escribir la categoría a mano.
+        }
+
         // Si ya viene el código (producto nuevo desde la caja), se empieza por el nombre.
         var primero = _existente is null && CajaCodigo.Text.Length > 0 ? CajaNombre : CajaCodigo;
         primero.Focus();
@@ -164,7 +177,8 @@ public partial class VentanaEditarProducto : Window
             StockAnterior: _stockMostrado,
             Version: _existente?.Version,
             StockMinimo: minimo,
-            CodigoBalanza: CajaCodigoBalanza.Text.Trim()); // vacío = el producto no se pesa
+            CodigoBalanza: CajaCodigoBalanza.Text.Trim(), // vacío = el producto no se pesa
+            Categoria: ListaCategorias.Text.Trim());      // vacío = sin categoría; si es nueva, se crea
 
         // Las mismas reglas que revisa el servidor (para no esperar la respuesta de la red).
         foreach (var (campo, mensajes) in datos.Validar())

@@ -189,12 +189,16 @@ public static class ProductosEndpoints
     /// que llegaron a su mínimo (los que hay que pedir), del más urgente al menos urgente.
     /// </summary>
     private static async Task<IResult> Listar(PosDbContext db, string? buscar, bool incluirInactivos = false,
-        int pagina = 1, int tamano = 100, bool stockBajo = false, CancellationToken ct = default)
+        int pagina = 1, int tamano = 100, bool stockBajo = false, int? categoriaId = null, CancellationToken ct = default)
     {
         tamano = Math.Clamp(tamano, 1, MaximoPorPagina);
         pagina = Math.Max(1, pagina);
 
-        var consulta = db.Productos.AsNoTracking();
+        var consulta = db.Productos.AsNoTracking().Include(p => p.Categoria).AsQueryable();
+        if (categoriaId is 0) // 0 = los que no tienen categoría
+            consulta = consulta.Where(p => p.CategoriaId == null);
+        else if (categoriaId is { } idCategoria)
+            consulta = consulta.Where(p => p.CategoriaId == idCategoria);
         if (!incluirInactivos)
             consulta = consulta.Where(p => p.Activo);
         if (stockBajo)
@@ -205,12 +209,13 @@ public static class ProductosEndpoints
                 var filtro = $"%{buscar.Trim()}%";
                 consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, filtro) || EF.Functions.ILike(p.CodigoBarras, filtro));
             }
-            return Results.Ok(await consulta
+            return Results.Ok((await consulta
                 .OrderBy(p => p.Stock - p.StockMinimo).ThenBy(p => p.Nombre)
                 .Skip((pagina - 1) * tamano)
                 .Take(tamano)
-                .Select(p => ADto(p))
-                .ToListAsync(ct));
+                .ToListAsync(ct))
+                .Select(ADto)
+                .ToList());
         }
 
         if (!string.IsNullOrWhiteSpace(buscar))
@@ -219,14 +224,14 @@ public static class ProductosEndpoints
             consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, texto) || EF.Functions.ILike(p.CodigoBarras, texto));
         }
 
+        // Se leen los productos (con su categoría) y luego se convierten.
         var productos = await consulta
             .OrderBy(p => p.Nombre)
             .Skip((pagina - 1) * tamano)
             .Take(tamano)
-            .Select(p => ADto(p))
             .ToListAsync(ct);
 
-        return Results.Ok(productos);
+        return Results.Ok(productos.Select(ADto).ToList());
     }
 
     private static async Task<IResult> ObtenerPorId(int id, PosDbContext db, CancellationToken ct)
@@ -238,7 +243,7 @@ public static class ProductosEndpoints
     /// <summary>Lo usa la caja al pasar el lector de código de barras.</summary>
     private static async Task<IResult> ObtenerPorCodigo(string codigoBarras, PosDbContext db, CancellationToken ct)
     {
-        var producto = await db.Productos.AsNoTracking()
+        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria)
             .FirstOrDefaultAsync(p => p.CodigoBarras == codigoBarras.Trim(), ct);
         return producto is null ? Results.NotFound() : Results.Ok(ADto(producto));
     }
@@ -252,7 +257,7 @@ public static class ProductosEndpoints
         var limpio = CodigoBalanza.Normalizar(codigo);
         if (limpio is null || CodigoBalanza.Revisar(limpio) is not null)
             return Results.NotFound();
-        var producto = await db.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.CodigoBalanza == limpio, ct);
+        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria).FirstOrDefaultAsync(p => p.CodigoBalanza == limpio, ct);
         return producto is null ? Results.NotFound() : Results.Ok(ADto(producto));
     }
 
@@ -271,6 +276,7 @@ public static class ProductosEndpoints
         var ahora = reloj.GetUtcNow();
         var producto = new Producto { CreadoEl = ahora, Stock = datos.Stock };
         Copiar(datos, producto, ahora);
+        await AsignarCategoriaAsync(db, producto, datos.Categoria, ct);
         db.Productos.Add(producto);
 
         await using var transaccion = await db.Database.BeginTransactionAsync(ct);
@@ -316,6 +322,7 @@ public static class ProductosEndpoints
 
         var ahora = reloj.GetUtcNow();
         Copiar(datos, producto, ahora);
+        await AsignarCategoriaAsync(db, producto, datos.Categoria, ct);
         producto.Version++;
 
         var diferencia = datos.StockAnterior is decimal anterior ? datos.Stock - anterior : 0m;
@@ -432,7 +439,7 @@ public static class ProductosEndpoints
 
     private static async Task<ProductoDto?> LeerAsync(PosDbContext db, int id, CancellationToken ct)
     {
-        var producto = await db.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria).FirstOrDefaultAsync(p => p.Id == id, ct);
         return producto is null ? null : ADto(producto);
     }
 
@@ -440,6 +447,20 @@ public static class ProductosEndpoints
     {
         var limpio = codigo.Trim();
         return db.Productos.AnyAsync(p => p.CodigoBarras == limpio && p.Id != idActual, ct);
+    }
+
+    /// <summary>
+    /// Pone la categoría escrita (la busca sin importar mayúsculas o la crea). Null = dejar la que tenía;
+    /// vacío = sin categoría.
+    /// </summary>
+    private static async Task AsignarCategoriaAsync(PosDbContext db, Producto producto, string? nombre, CancellationToken ct)
+    {
+        if (nombre is null)
+            return;
+        var categoria = await CategoriasEndpoints.BuscarOCrearAsync(db, nombre, ct);
+        producto.Categoria = categoria;
+        if (categoria is null)
+            producto.CategoriaId = null;
     }
 
     /// <summary>Nombre del otro producto que ya tiene ese código de balanza (null si está libre o viene vacío).</summary>
@@ -479,12 +500,17 @@ public static class ProductosEndpoints
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
             // Dos administradores pusieron el mismo código a la vez: se dice cuál de los dos códigos chocó.
-            return pg.ConstraintName?.Contains(nameof(Producto.CodigoBalanza)) == true
-                ? Results.ValidationProblem(new Dictionary<string, string[]>
+            if (pg.ConstraintName?.Contains(nameof(Producto.CodigoBalanza)) == true)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
                 {
                     [nameof(GuardarProductoDto.CodigoBalanza)] = ["Ese código de balanza ya lo tiene otro producto."],
-                })
-                : CodigoRepetido(codigo);
+                });
+            if (pg.ConstraintName?.Contains("categorias") == true)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(GuardarProductoDto.Categoria)] = ["Otra persona acaba de crear esa categoría. Guarde otra vez."],
+                });
+            return CodigoRepetido(codigo);
         }
     }
 
@@ -502,5 +528,5 @@ public static class ProductosEndpoints
 
     private static ProductoDto ADto(Producto p) =>
         new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version,
-            p.StockMinimo, p.CodigoBalanza);
+            p.StockMinimo, p.CodigoBalanza, p.CategoriaId, p.Categoria?.Nombre);
 }

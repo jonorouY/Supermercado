@@ -21,6 +21,10 @@ namespace Supermercado.Contratos.Productos;
 /// Código del producto en la balanza (PLU), para leer las etiquetas de peso. Null = dejar el que tenía;
 /// vacío = quitarlo.
 /// </param>
+/// <param name="Categoria">
+/// Nombre de la categoría. Si no existe, se crea (sin importar mayúsculas: "aseo" usa "Aseo").
+/// Null = dejar la que tenía; vacío = sin categoría.
+/// </param>
 public sealed record GuardarProductoDto(
     string CodigoBarras,
     string Nombre,
@@ -32,7 +36,8 @@ public sealed record GuardarProductoDto(
     decimal? StockAnterior = null,
     int? Version = null,
     decimal? StockMinimo = null,
-    string? CodigoBalanza = null)
+    string? CodigoBalanza = null,
+    string? Categoria = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -90,6 +95,9 @@ public sealed record GuardarProductoDto(
 
         if (Productos.CodigoBalanza.Revisar(CodigoBalanza) is { } errorBalanza)
             errores[nameof(CodigoBalanza)] = [errorBalanza];
+
+        if (GuardarCategoriaDto.Limpiar(Categoria).Length > GuardarCategoriaDto.MaximoNombre)
+            errores[nameof(Categoria)] = [$"El nombre de la categoría puede tener máximo {GuardarCategoriaDto.MaximoNombre} letras."];
 
         return errores;
     }

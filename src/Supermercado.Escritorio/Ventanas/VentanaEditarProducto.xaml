@@ -98,8 +98,17 @@
         </Grid>
         <TextBlock x:Name="ErrorStock" Grid.Row="11" Grid.Column="1" Style="{StaticResource Error}" />
 
-        <CheckBox x:Name="CasillaActivo" Grid.Row="12" Grid.Column="1" Margin="0,12,0,0"
-                  Content="Activo (se puede vender)" VerticalContentAlignment="Center" />
+        <TextBlock Grid.Row="12" Text="Categoría:" Style="{StaticResource Etiqueta}" />
+        <Grid Grid.Row="12" Grid.Column="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="ListaCategorias" IsEditable="True" Margin="0,10,0,0" Padding="4"
+                      ToolTip="Escoja una categoría o escriba una nueva (se crea sola). Vacío: sin categoría." />
+            <CheckBox x:Name="CasillaActivo" Grid.Column="1" Margin="16,10,0,0"
+                      Content="Activo (se puede vender)" VerticalContentAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
 
         <TextBlock x:Name="ErrorGeneral" Grid.Row="13" Grid.ColumnSpan="2" Margin="0,10,0,0"
                    Style="{StaticResource Error}" MaxWidth="520" />
