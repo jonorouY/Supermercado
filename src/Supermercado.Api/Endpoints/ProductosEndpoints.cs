@@ -38,9 +38,9 @@ public static class ProductosEndpoints
     }
 
     /// <summary>
-    /// Importa productos desde un Excel (ya leído por la caja). Los códigos nuevos se crean; los que ya
-    /// existen se actualizan con lo que traiga la fila (nombre, precio, costo, IVA, mínimo). El inventario de
-    /// un producto que ya existe NO se cambia (para no pisar las ventas: eso se hace con F8 → F3).
+    /// Importa productos desde un Excel (ya leído por la caja). Los códigos nuevos se crean con inventario 0;
+    /// los que ya existen se actualizan con lo que traiga la fila (nombre, precio, costo, IVA, mínimo) y
+    /// conservan su inventario. El inventario siempre se maneja con F8 → F3 (y las ventas).
     /// Con SoloRevisar no guarda nada: devuelve la vista previa. Al guardar, o se guarda todo o nada.
     /// </summary>
     private static async Task<IResult> Importar(ImportarProductosDto datos, ClaimsPrincipal yo, PosDbContext db,
@@ -139,8 +139,10 @@ public static class ProductosEndpoints
                 continue;
             }
 
+            // Los productos nuevos empiezan con inventario 0 (puede que no lo manejen o no lo tengan aún):
+            // el inventario se registra después con F8 → F3 (llegó mercancía / conteo físico).
             var nuevo = new GuardarProductoDto(codigo, nombre, fila.PrecioVenta!.Value, fila.Costo ?? 0, fila.PorcentajeIva!.Value,
-                fila.Stock ?? 0, StockMinimo: fila.StockMinimo ?? 0);
+                Stock: 0, StockMinimo: fila.StockMinimo ?? 0);
             var erroresNuevo = nuevo.Validar();
             if (erroresNuevo.Count > 0)
             {
@@ -148,11 +150,14 @@ public static class ProductosEndpoints
                 continue;
             }
 
+            var notaInventario = fila.Stock is decimal st && st != 0
+                ? " (El inventario del archivo no se usa: empieza en 0; regístrelo con F8 → F3.)"
+                : "";
             filas.Add(new(fila.NumeroFila, codigo, nombre, AccionImportacion.Crear,
-                $"Precio {Pesos(nuevo.PrecioVenta)} · IVA {nuevo.PorcentajeIva:0.##} % · Inventario {nuevo.Stock:0.###}"));
+                $"Precio {Pesos(nuevo.PrecioVenta)} · IVA {nuevo.PorcentajeIva:0.##} % · Inventario 0" + notaInventario));
             if (!datos.SoloRevisar)
             {
-                var producto = new Producto { CreadoEl = ahora, Stock = nuevo.Stock };
+                var producto = new Producto { CreadoEl = ahora, Stock = 0 };
                 Copiar(nuevo, producto, ahora);
                 nuevos.Add(producto);
             }
@@ -168,13 +173,6 @@ public static class ProductosEndpoints
             var error = await GuardarAsync(db, "(uno de los códigos del archivo)", ct);
             if (error is not null)
                 return error;
-
-            // El inventario con que se crean queda en el historial de cada producto.
-            var usuarioId = yo.UsuarioId();
-            foreach (var producto in nuevos.Where(p => p.Stock != 0))
-                db.MovimientosInventario.Add(NuevoMovimiento(producto.Id, TipoMovimiento.InventarioInicial, producto.Stock,
-                    "Importado desde Excel", usuarioId, ahora));
-            await db.SaveChangesAsync(ct);
             await transaccion.CommitAsync(ct);
         }
 

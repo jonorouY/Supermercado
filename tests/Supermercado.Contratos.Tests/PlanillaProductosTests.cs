@@ -27,6 +27,19 @@ public class PlanillaProductosTests
     }
 
     [Fact]
+    public void La_columna_informativa_del_stock_no_se_importa()
+    {
+        // Así sale el archivo de "Descargar mis productos".
+        var (filas, problemas) = PlanillaProductos.Interpretar(
+            F("Código", "Nombre", "Precio", "Costo", "IVA", "Mínimo", "Stock actual (no se importa)"),
+            [F("770", "Arroz", "2800", "2100", "0", "6", "35")]);
+
+        Assert.Empty(problemas);
+        Assert.Null(filas[0].Stock);
+        Assert.Equal(6m, filas[0].StockMinimo);
+    }
+
+    [Fact]
     public void Sin_columna_de_codigo_avisa()
     {
         var (filas, problemas) = PlanillaProductos.Interpretar(F("Nombre", "Precio"), [F("Arroz", "2800")]);
