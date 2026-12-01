@@ -99,6 +99,11 @@ public partial class VentanaGestionProductos : Window
                 await AbrirFormularioAsync(null, null);
                 break;
 
+            case Key.F3:
+                e.Handled = true;
+                await AbrirInventarioAsync();
+                break;
+
             // Supr: si se está escribiendo en la búsqueda, borra letras normalmente.
             case Key.Delete when !(CajaBusqueda.IsKeyboardFocusWithin && CajaBusqueda.Text.Length > 0):
                 e.Handled = true;
@@ -131,6 +136,8 @@ public partial class VentanaGestionProductos : Window
     private async void Modificar_Click(object sender, RoutedEventArgs e) => await ModificarAsync();
 
     private async void Activar_Click(object sender, RoutedEventArgs e) => await CambiarActivoAsync();
+
+    private async void Inventario_Click(object sender, RoutedEventArgs e) => await AbrirInventarioAsync();
 
     private async void CasillaInactivos_Click(object sender, RoutedEventArgs e) => await BuscarAsync();
 
@@ -279,6 +286,27 @@ public partial class VentanaGestionProductos : Window
         CajaBusqueda.Focus();
         CajaBusqueda.SelectAll();
         return guardado;
+    }
+
+    /// <summary>Abre el inventario del producto seleccionado: llegada de mercancía, conteo, pérdidas e historial.</summary>
+    private async Task AbrirInventarioAsync()
+    {
+        if (Seleccionado is not { } producto)
+        {
+            MostrarError("No hay ningún producto seleccionado. Use las flechas ↑ ↓ para escoger uno.");
+            return;
+        }
+
+        var ventana = new VentanaInventario(_api, producto) { Owner = this };
+        ventana.ShowDialog();
+
+        if (ventana.HuboCambios)
+        {
+            HuboCambios = true;
+            await BuscarAsync(producto.Id);
+            MostrarInfo($"Se actualizó el inventario de «{producto.Nombre}».");
+        }
+        CajaBusqueda.Focus();
     }
 
     /// <summary>Desactiva el producto seleccionado, o lo vuelve a activar si ya estaba desactivado.</summary>

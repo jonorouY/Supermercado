@@ -194,6 +194,7 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 | Escribir + **Enter** | Buscar por nombre o código. |
 | **↑ ↓** y **Enter** | Escoger un producto y modificarlo (precio, costo, IVA, inventario...). |
 | **F2** | Crear un producto nuevo. En el campo del código puede pasar el lector. |
+| **F3** | **Inventario** del producto escogido (ver abajo). |
 | **Supr** | Desactivar el producto (o volver a activarlo si ya estaba desactivado). |
 | **F5** | Mostrar u ocultar los productos desactivados (salen en gris). |
 | **Esc** | Volver a la caja. |
@@ -206,6 +207,23 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
   Inventario: use coma para productos por peso, por ejemplo `12,5` (kg).
 - Si el costo es mayor que el precio, o el precio es $ 0, el programa pregunta antes de guardar.
 
+### Inventario (F3 en Administrar productos)
+
+Escoja un producto con las flechas y presione **F3**. Arriba se ve el inventario actual y abajo el
+**historial** de todo lo que lo ha cambiado (inventario inicial, ventas, mercancía que llegó, ajustes).
+
+| Tecla | Qué hace |
+|---|---|
+| **F2** | **Llegó mercancía**: escriba cuántas unidades llegaron; se suman. En la nota puede poner la factura. |
+| **F3** | **Conteo físico**: escriba cuántas hay de verdad en el estante/bodega; el programa calcula la diferencia y corrige el inventario. |
+| **F4** | **Daño o pérdida**: escriba cuántas se dañaron, vencieron o se perdieron; se restan. |
+| **Enter** | Guardar. Mientras escribe, se muestra en cuánto quedará el inventario. |
+| **Esc** | Volver a la lista de productos. |
+
+- Los cambios se guardan como "sumar" o "restar", así no se pierden las ventas que las otras cajas
+  hagan de ese producto al mismo tiempo. En el conteo físico, el programa lee el inventario justo antes de guardar.
+- Solo el administrador puede hacerlo (igual que F8).
+
 **Cómo funciona una venta por dentro:**
 - Los precios de los productos **ya incluyen el IVA**; el programa "saca" el IVA de cada línea.
   El total de cada línea se redondea a pesos (importa en productos por peso).
@@ -215,7 +233,7 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
   al que vio el cliente: la caja actualiza los precios y avisa para cobrar otra vez.
 - Si se cae la red justo al cobrar, se puede presionar F12 de nuevo sin miedo: la venta no queda repetida.
 - El inventario **puede quedar negativo** (es mejor vender y luego corregir el inventario que dejar al
-  cliente esperando). Más adelante el módulo de inventario permitirá ajustarlo.
+  cliente esperando). Se corrige con **F3 → Conteo físico** en Administrar productos.
 - La venta guarda una copia del nombre, precio e IVA del producto en ese momento, así que si después
   cambia el precio, las ventas viejas no cambian.
 
