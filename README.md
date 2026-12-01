@@ -170,6 +170,8 @@ Después, cada vez que se abre la caja:
 | **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base, sin vouchers) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que entró por **otros medios** (tarjeta, Nequi, Daviplata, transferencias, para revisar contra el datáfono y las apps), lo que *debería haber* en efectivo (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
 | **F7** | Cambiar de usuario (salir). El turno **no** se cierra: el mismo cajero puede volver a ingresar y seguir. |
 | **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
+| **F5** | **Reimprimir** el tiquete de la última venta de esta caja. |
+| **F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
 | **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
 
 - **Roles:** *Cajero* vende y cierra su propio turno. *Administrador* además administra productos y
@@ -206,6 +208,35 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 - Precios: `2800`, `2.800` o `$ 2.800` sirven igual. Para centavos use coma: `2800,50`.
   Inventario: use coma para productos por peso, por ejemplo `12,5` (kg).
 - Si el costo es mayor que el precio, o el precio es $ 0, el programa pregunta antes de guardar.
+
+### Tiquete, impresora y datos del negocio (F10)
+
+Presione **F10** (administrador). Tiene dos pestañas:
+
+**Datos del negocio** (iguales para todas las cajas, se guardan en el servidor): nombre, razón social,
+NIT, dirección, ciudad, teléfono, renglones extra arriba (régimen, horario, WhatsApp...) y el mensaje
+del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada tiquete.
+
+**Impresora de esta caja** (cada PC tiene la suya; se guarda en `C:\ProgramData\SupermercadoPOS\impresora.json`):
+
+| Opción | Para qué |
+|---|---|
+| Impresora | Cualquier impresora térmica instalada en Windows. |
+| Ancho del papel | **80 mm** = 48 letras (Epson TM-T20, TM-T88IV, TM-T88V...), **58 mm** = 32 letras (genéricas). "Otro" para casos raros (algunas de 80 mm usan 42). |
+| Imprimir el tiquete al cobrar | Siempre, preguntar cada vez, o nunca (solo con F5). |
+| Cortar el papel | Si la impresora tiene cuchilla. Las de 58 mm normalmente no: se rasga. |
+| Abrir el cajón | El cajón monedero conectado a la impresora se abre al cobrar en efectivo. |
+| Quitar tildes | Si en el tiquete salen símbolos raros en lugar de á, é, ñ (pasa con algunas genéricas). |
+| Renglones al final | Papel en blanco al final para que el tiquete salga completo. |
+
+Use **Imprimir prueba** para revisar: la fila de números debe ocupar todo el ancho sin partirse.
+
+- **Instalar la impresora en Windows:** las Epson con su controlador oficial (*Epson Advanced Printer
+  Driver / APD*). Las genéricas con el controlador que trae el fabricante o, si no tiene, con el de
+  Windows **"Generic / Text Only"** en el puerto USB de la impresora.
+- El programa le habla a la impresora en **ESC/POS**, el idioma que entienden casi todas las térmicas.
+- Si la impresora falla al cobrar, la venta **sí queda guardada**: arregle la impresora y presione **F5**.
+- Al hacer el cierre de caja (F6) pregunta si quiere imprimir el cierre.
 
 ### Inventario (F3 en Administrar productos)
 
@@ -340,6 +371,7 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | POST | `/api/turnos` | Abrir turno con la base |
 | POST | `/api/turnos/{id}/cerrar` | Cerrar turno con el efectivo contado; devuelve el cuadre |
 | GET | `/api/turnos/{id}` · `/api/turnos?fecha=2026-11-30` | Un turno · turnos de un día (solo administrador) |
+| GET/PUT | `/api/negocio` | Datos del negocio para el tiquete (cambiarlos: solo administrador) |
 
 Todo, menos salud, licencia y el ingreso, necesita haber ingresado. Crear, modificar y desactivar
 productos necesita un administrador.
@@ -360,7 +392,6 @@ productos necesita un administrador.
 
 - Anular ventas, retiros y gastos pagados desde la caja
   (se restarán en el cuadre).
-- Imprimir el tiquete de la venta y el cierre de caja.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
 - Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo

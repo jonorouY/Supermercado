@@ -10,4 +10,5 @@ public static class Rutas
     public const string Sesion = "/api/sesion";
     public const string Usuarios = "/api/usuarios";
     public const string Turnos = "/api/turnos";
+    public const string Negocio = "/api/negocio";
 }

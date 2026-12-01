@@ -11,7 +11,8 @@ namespace Supermercado.Api.Tests.Integracion;
 /// El inventario no se pierde cuando un administrador edita un producto mientras las cajas venden,
 /// y cada cambio queda en el historial.
 /// </summary>
-public sealed class InventarioTests(ServidorDePrueba servidor) : IClassFixture<ServidorDePrueba>
+[Collection(ColeccionPostgres.Nombre)]
+public sealed class InventarioTests(ServidorDePrueba servidor)
 {
     private HttpClient Api => servidor.Admin;
 

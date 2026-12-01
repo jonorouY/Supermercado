@@ -1,0 +1,143 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaConfiguracion"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configuración"
+        Width="760" Height="640" MinWidth="620" MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontSize="16"
+        Loaded="Window_Loaded">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style x:Key="Etiqueta" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,5,10,0" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="TextoEstado" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <Button Content="Guardar (Enter)" IsDefault="True" Padding="14,4" Click="Guardar_Click" />
+                <Button Content="Cancelar (Esc)" IsCancel="True" Padding="14,4" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <TabControl x:Name="Pestanas">
+            <!-- ─────────── Datos del negocio ─────────── -->
+            <TabItem Header="Datos del negocio">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.ColumnSpan="2" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="#FF555555"
+                                   Text="Así sale arriba y abajo en el tiquete. Es igual para todas las cajas." />
+
+                        <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Nombre del negocio:" />
+                        <TextBox x:Name="CajaNombre" Grid.Row="1" Grid.Column="1" MaxLength="100" />
+
+                        <TextBlock Grid.Row="2" Style="{StaticResource Etiqueta}" Text="Razón social:" />
+                        <TextBox x:Name="CajaRazonSocial" Grid.Row="2" Grid.Column="1" MaxLength="100"
+                                 ToolTip="Opcional. El nombre legal, si es distinto del nombre del negocio." />
+
+                        <TextBlock Grid.Row="3" Style="{StaticResource Etiqueta}" Text="NIT:" />
+                        <TextBox x:Name="CajaNit" Grid.Row="3" Grid.Column="1" MaxLength="30"
+                                 ToolTip="Por ejemplo: 900.123.456-7" />
+
+                        <TextBlock Grid.Row="4" Style="{StaticResource Etiqueta}" Text="Dirección:" />
+                        <TextBox x:Name="CajaDireccion" Grid.Row="4" Grid.Column="1" MaxLength="100" />
+
+                        <TextBlock Grid.Row="5" Style="{StaticResource Etiqueta}" Text="Ciudad:" />
+                        <TextBox x:Name="CajaCiudad" Grid.Row="5" Grid.Column="1" MaxLength="100" />
+
+                        <TextBlock Grid.Row="6" Style="{StaticResource Etiqueta}" Text="Teléfono:" />
+                        <TextBox x:Name="CajaTelefono" Grid.Row="6" Grid.Column="1" MaxLength="50" />
+
+                        <TextBlock Grid.Row="7" Style="{StaticResource Etiqueta}" Text="Más datos arriba:" />
+                        <TextBox x:Name="CajaEncabezado" Grid.Row="7" Grid.Column="1" MaxLength="500"
+                                 AcceptsReturn="True" TextWrapping="Wrap" Height="70" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Opcional. Por ejemplo: Responsable de IVA, horario de atención, WhatsApp... Una cosa por renglón." />
+
+                        <TextBlock Grid.Row="8" Style="{StaticResource Etiqueta}" Text="Mensaje al final:" />
+                        <TextBox x:Name="CajaMensajePie" Grid.Row="8" Grid.Column="1" MaxLength="500"
+                                 AcceptsReturn="True" TextWrapping="Wrap" Height="70" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Por ejemplo: ¡Gracias por su compra! Vuelva pronto." />
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ─────────── Impresora de esta caja ─────────── -->
+            <TabItem Header="Impresora de esta caja">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Foreground="#FF555555"
+                                   Text="Cada caja tiene su propia impresora. Sirven las térmicas de 80 mm (Epson TM-T20, TM-T88IV, TM-T88V...) y las genéricas de 58 mm. La impresora debe estar instalada en Windows." />
+
+                        <TextBlock Text="Impresora:" />
+                        <DockPanel Margin="0,4,0,12">
+                            <Button DockPanel.Dock="Right" Content="Buscar otra vez" Padding="10,2" Margin="8,0,0,0"
+                                    Click="Recargar_Click" />
+                            <ComboBox x:Name="ListaImpresoras" Padding="4" />
+                        </DockPanel>
+
+                        <TextBlock Text="Ancho del papel:" />
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+                            <RadioButton x:Name="OpcionPapel80" Content="80 mm (48 letras)" GroupName="Papel"
+                                         VerticalContentAlignment="Center" Checked="Papel_Checked" />
+                            <RadioButton x:Name="OpcionPapel58" Content="58 mm (32 letras)" GroupName="Papel" Margin="20,0,0,0"
+                                         VerticalContentAlignment="Center" Checked="Papel_Checked" />
+                            <RadioButton x:Name="OpcionPapelOtro" Content="Otro:" GroupName="Papel" Margin="20,0,0,0"
+                                         VerticalContentAlignment="Center" Checked="Papel_Checked" />
+                            <TextBox x:Name="CajaColumnas" Width="60" Margin="6,0,0,0" IsEnabled="False"
+                                     ToolTip="Letras por línea. Algunas impresoras de 80 mm usan 42." />
+                            <TextBlock Text="letras" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        </StackPanel>
+
+                        <TextBlock Text="Imprimir el tiquete al cobrar:" />
+                        <ComboBox x:Name="ListaCuando" Width="260" HorizontalAlignment="Left" Margin="0,4,0,12" Padding="4">
+                            <ComboBoxItem Content="Siempre" />
+                            <ComboBoxItem Content="Preguntar cada vez" />
+                            <ComboBoxItem Content="Nunca (solo con F5)" />
+                        </ComboBox>
+
+                        <CheckBox x:Name="CasillaCortar" Content="Cortar el papel al terminar (si la impresora tiene cuchilla)"
+                                  Margin="0,0,0,6" VerticalContentAlignment="Center" />
+                        <CheckBox x:Name="CasillaCajon" Content="Abrir el cajón monedero al cobrar en efectivo"
+                                  Margin="0,0,0,6" VerticalContentAlignment="Center" />
+                        <CheckBox x:Name="CasillaTildes" Content="Quitar tildes y ñ (si salen símbolos raros en el tiquete)"
+                                  Margin="0,0,0,12" VerticalContentAlignment="Center" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBlock Text="Renglones en blanco al final:" VerticalAlignment="Center" />
+                            <TextBox x:Name="CajaLineasFinales" Width="60" Margin="8,0,0,0"
+                                     ToolTip="Para que el tiquete salga completo antes de cortarlo o rasgarlo. Normalmente 3 a 5." />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Imprimir prueba" Padding="12,4" Click="Prueba_Click" />
+                            <Button Content="Probar cajón" Padding="12,4" Margin="8,0,0,0" Click="Cajon_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

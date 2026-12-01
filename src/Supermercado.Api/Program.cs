@@ -75,6 +75,7 @@ app.MapVentas();
 app.MapSesion();
 app.MapUsuarios();
 app.MapTurnos();
+app.MapNegocio();
 
 app.Run();
 
