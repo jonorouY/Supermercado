@@ -65,14 +65,34 @@ El inventario, los reportes, etc. se irán agregando encima de esto.
 
 ## 2. Configurar la contraseña de la base de datos
 
-Abra `src/Supermercado.Api/appsettings.json` y cambie `CAMBIAR_CLAVE` por la contraseña que puso
-al instalar PostgreSQL:
+La contraseña **no** se escribe en `appsettings.json` (ese archivo se sube a git). Cree el archivo
+`src/Supermercado.Api/appsettings.Local.json` (git lo ignora) con la contraseña que puso al instalar
+PostgreSQL:
 
 ```json
-"Pos": "Host=localhost;Port=5432;Database=supermercado_pos;Username=postgres;Password=SU_CLAVE"
+{
+  "ConnectionStrings": {
+    "Pos": "Host=localhost;Port=5432;Database=supermercado_pos;Username=postgres;Password=SU_CLAVE"
+  }
+}
 ```
 
+También sirve la variable de entorno `ConnectionStrings__Pos`, que tiene prioridad sobre el archivo.
+
 No tiene que crear la base de datos: el servidor la crea sola la primera vez que arranca.
+
+### Recomendado en el PC del supermercado: un usuario propio para el programa
+
+`postgres` es el superusuario: si alguien obtiene su contraseña puede hacer cualquier cosa. En la
+instalación real cree un usuario solo para el programa (en pgAdmin → *Query Tool*, conectado como
+`postgres`):
+
+```sql
+CREATE ROLE pos_app LOGIN PASSWORD 'una-clave-larga';
+CREATE DATABASE supermercado_pos OWNER pos_app;
+```
+
+y use `Username=pos_app;Password=una-clave-larga` en `appsettings.Local.json`.
 
 ## 3. Arrancar el servidor
 
@@ -310,8 +330,10 @@ productos necesita un administrador.
 | GET | `/api/productos/{id}` | Un producto |
 | GET | `/api/productos/codigo/{codigo}` | Busca por código de barras (para el lector) |
 | POST | `/api/productos` | Crea un producto |
-| PUT | `/api/productos/{id}` | Modifica un producto |
+| PUT | `/api/productos/{id}` | Modifica un producto. El inventario solo cambia en la diferencia entre `StockAnterior` y `Stock` (no se pierden las ventas hechas mientras se editaba); si `Version` no coincide responde 409 |
 | DELETE | `/api/productos/{id}` | Desactiva un producto (no se borra, para no perder el historial) |
+| POST | `/api/productos/{id}/ajustes-stock` | Suma o resta inventario: `{ "cantidad": 12, "tipo": "Compra", "nota": "Factura 123" }` (tipo `Compra` o `Ajuste`) |
+| GET | `/api/productos/{id}/movimientos` | Historial de inventario del producto (ventas, compras, ajustes) |
 | POST | `/api/ventas` | Registra una venta (con uno o varios pagos) y descuenta el inventario |
 | GET | `/api/ventas/{id}` | Una venta con sus productos y el desglose de IVA |
 | GET | `/api/ventas?fecha=2026-11-30&numeroCaja=1` | Ventas de un día (hoy si no se indica), opcionalmente de una caja |

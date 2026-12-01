@@ -20,6 +20,7 @@ public partial class VentanaEditarProducto : Window
 
     private readonly ClienteApi _api;
     private readonly ProductoDto? _existente;
+    private readonly decimal? _stockMostrado;
     private bool _guardando;
 
     /// <param name="existente">Producto a modificar, o null para crear uno nuevo.</param>
@@ -54,6 +55,8 @@ public partial class VentanaEditarProducto : Window
             CajaPrecio.Text = Numeros.MostrarPrecio(existente.PrecioVenta);
             CajaCosto.Text = Numeros.MostrarPrecio(existente.Costo);
             CajaStock.Text = Numeros.MostrarCantidad(existente.Stock);
+            // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
+            _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : existente.Stock;
             ListaIva.SelectedIndex = tarifas.IndexOf(existente.PorcentajeIva);
             CasillaActivo.IsChecked = existente.Activo;
         }
@@ -139,6 +142,9 @@ public partial class VentanaEditarProducto : Window
 
         var iva = (ListaIva.SelectedItem as OpcionIva)?.Porcentaje ?? 19m;
 
+        // Al modificar se envía también lo que el formulario mostraba al abrirse: el servidor aplica solo
+        // la diferencia, así no se pierden las ventas que las cajas hicieron mientras tanto. Y la versión,
+        // para avisar si otra persona guardó cambios en este producto al mismo tiempo.
         datos = new GuardarProductoDto(
             CajaCodigo.Text.Trim(),
             CajaNombre.Text.Trim(),
@@ -146,7 +152,9 @@ public partial class VentanaEditarProducto : Window
             costo,
             iva,
             stock,
-            CasillaActivo.IsChecked == true);
+            CasillaActivo.IsChecked == true,
+            StockAnterior: _stockMostrado,
+            Version: _existente?.Version);
 
         // Las mismas reglas que revisa el servidor (para no esperar la respuesta de la red).
         foreach (var (campo, mensajes) in datos.Validar())

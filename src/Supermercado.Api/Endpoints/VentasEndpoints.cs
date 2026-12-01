@@ -8,6 +8,7 @@ using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Endpoints;
@@ -161,12 +162,20 @@ public static class VentasEndpoints
 
             foreach (var (productoId, cantidad) in cantidadesPorProducto)
             {
-                await db.Productos
-                    .Where(p => p.Id == productoId)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(p => p.Stock, p => p.Stock - cantidad)
-                        .SetProperty(p => p.ActualizadoEl, ahora), ct);
+                await Inventario.SumarStockAsync(db, productoId, -cantidad, ahora, ct);
+
+                // Queda en el historial del producto, ligado a esta venta.
+                db.MovimientosInventario.Add(new MovimientoInventario
+                {
+                    ProductoId = productoId,
+                    Tipo = TipoMovimiento.Venta,
+                    Cantidad = -cantidad,
+                    VentaId = venta.Id,
+                    UsuarioId = usuarioId,
+                    FechaHora = ahora,
+                });
             }
+            await db.SaveChangesAsync(ct);
 
             await transaccion.CommitAsync(ct);
         }

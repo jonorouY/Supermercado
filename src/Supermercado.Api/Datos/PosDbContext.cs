@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Dominio;
+using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Datos;
@@ -12,6 +13,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Sesion> Sesiones => Set<Sesion>();
     public DbSet<TurnoCaja> Turnos => Set<TurnoCaja>();
+    public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,6 +30,24 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             // El código de barras no se puede repetir, y buscar por él debe ser instantáneo.
             producto.HasIndex(p => p.CodigoBarras).IsUnique();
             producto.HasIndex(p => p.Nombre);
+
+            // Dos administradores editando el mismo producto: el segundo recibe 409 (ver Producto.Version).
+            producto.Property(p => p.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<MovimientoInventario>(movimiento =>
+        {
+            movimiento.ToTable("movimientos_inventario");
+            movimiento.Property(m => m.Tipo).HasConversion<string>().HasMaxLength(30);
+            movimiento.Property(m => m.Cantidad).HasPrecision(14, 3);
+            movimiento.Property(m => m.Nota).HasMaxLength(AjusteStockDto.MaximoNota);
+
+            // Historial de un producto, del más reciente al más antiguo.
+            movimiento.HasIndex(m => new { m.ProductoId, m.FechaHora });
+
+            movimiento.HasOne<Producto>().WithMany().HasForeignKey(m => m.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            movimiento.HasOne<Venta>().WithMany().HasForeignKey(m => m.VentaId).OnDelete(DeleteBehavior.Restrict);
+            movimiento.HasOne<Usuario>().WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Venta>(venta =>

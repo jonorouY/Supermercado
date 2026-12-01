@@ -10,4 +10,5 @@ public sealed record ProductoDto(
     decimal PorcentajeIva,
     decimal Stock,
     bool Activo,
-    DateTimeOffset ActualizadoEl);
+    DateTimeOffset ActualizadoEl,
+    int Version = 0);

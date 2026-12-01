@@ -1,0 +1,116 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Usuarios;
+
+namespace Supermercado.Api.Tests.Integracion;
+
+/// <summary>
+/// Levanta el servidor completo en memoria contra una base de datos PostgreSQL de pruebas
+/// ("supermercado_pos_pruebas"), que se borra y se crea de nuevo en cada corrida.
+/// La conexión sale de la variable de entorno POS_PRUEBAS_CONEXION o, si no existe, de
+/// src/Supermercado.Api/appsettings.Local.json (solo se cambia el nombre de la base de datos).
+/// Si no hay PostgreSQL, las pruebas que lo necesitan se omiten.
+/// </summary>
+public sealed class ServidorDePrueba : IAsyncLifetime
+{
+    public const string BaseDePruebas = "supermercado_pos_pruebas";
+    public const int NumeroCaja = 1;
+
+    private static readonly Lazy<string?> Conexion = new(BuscarConexion);
+    private WebApplicationFactory<Program>? _fabrica;
+
+    /// <summary>Cliente que ya ingresó como administrador y tiene un turno abierto en la caja 1.</summary>
+    public HttpClient Admin { get; private set; } = null!;
+
+    /// <summary>Por qué no se pueden correr las pruebas, o null si hay PostgreSQL.</summary>
+    public static string? MotivoParaOmitir => Conexion.Value is null
+        ? "No hay PostgreSQL disponible (configure POS_PRUEBAS_CONEXION o appsettings.Local.json)."
+        : null;
+
+    public async Task InitializeAsync()
+    {
+        if (Conexion.Value is not { } conexion)
+            return;
+
+        await BorrarBaseDePruebasAsync(conexion);
+
+        // Las variables de entorno tienen prioridad sobre appsettings.Local.json (ver Program.cs).
+        Environment.SetEnvironmentVariable("ConnectionStrings__Pos", conexion);
+        _fabrica = new WebApplicationFactory<Program>();
+        Admin = _fabrica.CreateClient();
+
+        var respuesta = await Admin.PostAsJsonAsync(Rutas.Sesion + "/administrador-inicial",
+            new CrearAdministradorInicialDto("Administrador de pruebas", "admin", "clave-de-pruebas"));
+        respuesta.EnsureSuccessStatusCode();
+        var sesion = (await respuesta.Content.ReadFromJsonAsync<SesionDto>())!;
+        Admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sesion.Token);
+
+        (await Admin.PostAsJsonAsync(Rutas.Turnos, new AbrirTurnoDto(NumeroCaja, 0m))).EnsureSuccessStatusCode();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_fabrica is not null)
+            await _fabrica.DisposeAsync();
+    }
+
+    private static async Task BorrarBaseDePruebasAsync(string conexion)
+    {
+        var aServidor = new NpgsqlConnectionStringBuilder(conexion) { Database = "postgres" }.ConnectionString;
+        await using var db = new NpgsqlConnection(aServidor);
+        await db.OpenAsync();
+        await using var comando = new NpgsqlCommand($"DROP DATABASE IF EXISTS {BaseDePruebas} WITH (FORCE)", db);
+        await comando.ExecuteNonQueryAsync();
+    }
+
+    private static string? BuscarConexion()
+    {
+        var texto = Environment.GetEnvironmentVariable("POS_PRUEBAS_CONEXION") ?? LeerDeAppsettingsLocal();
+        if (string.IsNullOrWhiteSpace(texto) || texto.Contains("CAMBIAR_CLAVE", StringComparison.Ordinal))
+            return null;
+
+        var conexion = new NpgsqlConnectionStringBuilder(texto) { Database = BaseDePruebas, Timeout = 3 };
+
+        // ¿Responde PostgreSQL?
+        try
+        {
+            using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(conexion.ConnectionString)
+                { Database = "postgres" }.ConnectionString);
+            db.Open();
+        }
+        catch (Exception ex) when (ex is NpgsqlException or System.Net.Sockets.SocketException or TimeoutException)
+        {
+            return null;
+        }
+
+        return conexion.ConnectionString;
+    }
+
+    private static string? LeerDeAppsettingsLocal()
+    {
+        for (var carpeta = new DirectoryInfo(AppContext.BaseDirectory); carpeta is not null; carpeta = carpeta.Parent)
+        {
+            var archivo = Path.Combine(carpeta.FullName, "src", "Supermercado.Api", "appsettings.Local.json");
+            if (!File.Exists(archivo))
+                continue;
+
+            using var json = JsonDocument.Parse(File.ReadAllText(archivo));
+            return json.RootElement.TryGetProperty("ConnectionStrings", out var cadenas)
+                   && cadenas.TryGetProperty("Pos", out var pos)
+                ? pos.GetString()
+                : null;
+        }
+        return null;
+    }
+}
+
+/// <summary>Prueba que necesita PostgreSQL: se omite (no falla) si no está disponible.</summary>
+public sealed class FactConPostgresAttribute : FactAttribute
+{
+    public FactConPostgresAttribute() => Skip = ServidorDePrueba.MotivoParaOmitir;
+}
