@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Dominio;
+using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Proveedores;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Ventas;
@@ -20,6 +22,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<MovimientoCaja> MovimientosCaja => Set<MovimientoCaja>();
     public DbSet<VentaEnEspera> VentasEnEspera => Set<VentaEnEspera>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
+    public DbSet<Cliente> Clientes => Set<Cliente>();
+    public DbSet<Proveedor> Proveedores => Set<Proveedor>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -87,6 +91,31 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             producto.Property(p => p.Version).IsConcurrencyToken();
         });
 
+        modelBuilder.Entity<Cliente>(cliente =>
+        {
+            cliente.ToTable("clientes");
+            cliente.Property(c => c.TipoDocumento).HasConversion<string>().HasMaxLength(30);
+            cliente.Property(c => c.NumeroDocumento).HasMaxLength(GuardarClienteDto.MaximoDocumento).IsRequired();
+            cliente.Property(c => c.Nombre).HasMaxLength(GuardarClienteDto.MaximoNombre).IsRequired();
+            cliente.Property(c => c.Telefono).HasMaxLength(30);
+            cliente.Property(c => c.Correo).HasMaxLength(150);
+            cliente.Property(c => c.Direccion).HasMaxLength(200);
+            // El mismo documento no se registra dos veces.
+            cliente.HasIndex(c => new { c.TipoDocumento, c.NumeroDocumento }).IsUnique();
+            cliente.HasIndex(c => c.Nombre);
+        });
+
+        modelBuilder.Entity<Proveedor>(proveedor =>
+        {
+            proveedor.ToTable("proveedores");
+            proveedor.Property(p => p.Nombre).HasMaxLength(GuardarProveedorDto.MaximoNombre).IsRequired();
+            proveedor.Property(p => p.Nit).HasMaxLength(30);
+            proveedor.Property(p => p.Telefono).HasMaxLength(60);
+            proveedor.Property(p => p.Contacto).HasMaxLength(100);
+            proveedor.Property(p => p.DiasVisita).HasMaxLength(100);
+            proveedor.Property(p => p.Notas).HasMaxLength(GuardarProveedorDto.MaximoNotas);
+        });
+
         modelBuilder.Entity<Categoria>(categoria =>
         {
             categoria.ToTable("categorias");
@@ -121,6 +150,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             venta.Property(v => v.MotivoAnulacion).HasMaxLength(AnularVentaDto.MaximoMotivo);
             venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.AnuladaPorId).OnDelete(DeleteBehavior.Restrict);
             venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.DescuentoAutorizadoPorId).OnDelete(DeleteBehavior.Restrict);
+            // Un cliente con ventas no se puede borrar.
+            venta.HasOne(v => v.Cliente).WithMany().HasForeignKey(v => v.ClienteId).OnDelete(DeleteBehavior.Restrict);
 
             // Si la caja reenvía la misma venta (por un corte de red), no se guarda dos veces.
             venta.HasIndex(v => v.IdOperacion).IsUnique();

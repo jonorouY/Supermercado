@@ -17,6 +17,15 @@ public sealed class Carrito
 
     public bool EstaVacio => Lineas.Count == 0;
 
+    private Contratos.Clientes.ClienteDto? _cliente;
+
+    /// <summary>El cliente de la venta (Ctrl+L), o null. Sale en el tiquete.</summary>
+    public Contratos.Clientes.ClienteDto? Cliente
+    {
+        get => _cliente;
+        set { _cliente = value; IdOperacion = Guid.NewGuid(); }
+    }
+
     public decimal Total => Lineas.Sum(l => l.Total);
     public decimal Subtotal => Lineas.Sum(l => l.Valores.Base);
     public decimal TotalIva => Lineas.Sum(l => l.Valores.Iva);
@@ -97,6 +106,7 @@ public sealed class Carrito
     public void Nueva()
     {
         Lineas.Clear();
+        _cliente = null;
         IdOperacion = Guid.NewGuid();
     }
 
@@ -107,5 +117,6 @@ public sealed class Carrito
         Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList(),
         pagos,
         Total,
-        tokenAutorizacion);
+        tokenAutorizacion,
+        _cliente?.Id);
 }

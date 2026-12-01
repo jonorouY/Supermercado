@@ -135,6 +135,11 @@ public partial class VentanaGestionProductos : Window
                 await AbrirCategoriasAsync();
                 break;
 
+            case Key.F9:
+                e.Handled = true;
+                new VentanaProveedores(_api) { Owner = this }.ShowDialog();
+                break;
+
             // Desde la búsqueda, las flechas mueven la selección de la tabla.
             case Key.Down or Key.Up when CajaBusqueda.IsKeyboardFocusWithin && TablaProductos.Items.Count > 0:
                 e.Handled = true;
@@ -177,6 +182,12 @@ public partial class VentanaGestionProductos : Window
     private async void CasillaInactivos_Click(object sender, RoutedEventArgs e) => await BuscarAsync();
 
     private async void Categorias_Click(object sender, RoutedEventArgs e) => await AbrirCategoriasAsync();
+
+    private void Proveedores_Click(object sender, RoutedEventArgs e)
+    {
+        new VentanaProveedores(_api) { Owner = this }.ShowDialog();
+        CajaBusqueda.Focus();
+    }
 
     // ───────────────────────────── Categorías ─────────────────────────────
 

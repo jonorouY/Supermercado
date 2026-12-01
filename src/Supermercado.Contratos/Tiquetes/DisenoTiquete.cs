@@ -44,6 +44,11 @@ public static class DisenoTiquete
         t.Add(new(Fecha(venta.FechaHora)));
         if (!string.IsNullOrWhiteSpace(cajero))
             t.AddRange(Envolver("Cajero: " + cajero.Trim(), columnas).Select(l => new LineaTiquete(l)));
+        if (venta.Cliente is { } cliente)
+        {
+            t.AddRange(Envolver("Cliente: " + cliente.Nombre, columnas).Select(l => new LineaTiquete(l)));
+            t.Add(new(Cortar(cliente.Documento, columnas)));
+        }
         t.Add(Separador(columnas));
 
         foreach (var linea in venta.Lineas)

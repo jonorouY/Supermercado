@@ -31,7 +31,8 @@ public sealed record RegistrarVentaDto(
     IReadOnlyList<LineaVentaDto> Lineas,
     IReadOnlyList<PagoDto> Pagos,
     decimal TotalEsperado,
-    string? TokenAutorizacion = null)
+    string? TokenAutorizacion = null,
+    int? ClienteId = null)
 {
     public const int MaximoLineas = 500;
     public const decimal MaximaCantidad = 10_000m;

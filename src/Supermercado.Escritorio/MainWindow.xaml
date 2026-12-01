@@ -12,7 +12,7 @@
         <!-- Atajos de teclado (abajo) -->
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Ctrl+D: descuento   ·   Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F1: otra venta   ·   Ctrl+1, Ctrl+2…: ir a esa venta   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
+                       Text="Enter: agregar   ·   3*código: agregar 3   ·   F3: buscar   ·   F4: cantidad   ·   Ctrl+D: descuento   ·   Ctrl+L: cliente   ·Supr: quitar   ·   ↑ ↓: moverse   ·   F12: cobrar   ·   F1: otra venta   ·   Ctrl+1, Ctrl+2…: ir a esa venta   ·   F5: reimprimir   ·   F2: ventas del turno / anular   ·   F11: retiros / gastos   ·   Esc: cancelar venta   ·   F6: turno / cierre   ·   F7: cambiar usuario   ·   F8: productos   ·   F9: usuarios   ·   F10: configuración   ·   Ctrl+R: reportes" />
         </Border>
 
         <!-- Barra de estado -->
@@ -139,6 +139,15 @@
             <!-- Derecha: totales -->
             <Border Grid.Column="1" Background="#FFF5F7FA" BorderBrush="#FFD0D7DE" BorderThickness="1" Padding="16">
                 <StackPanel>
+                    <!-- Cliente de la venta (Ctrl+L), si tiene -->
+                    <Border x:Name="PanelCliente" Margin="0,0,0,10" Padding="8" Background="#FFE8F0FE"
+                            BorderBrush="#FF8AB4F8" BorderThickness="1" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="Cliente (Ctrl+L)" FontSize="13" Foreground="#FF555555" />
+                            <TextBlock x:Name="TextoCliente" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Text="TOTAL" FontSize="20" Foreground="#FF555555" />
                     <TextBlock x:Name="TextoTotal" Text="$ 0" FontSize="52" FontWeight="Bold"
                                HorizontalAlignment="Right" />

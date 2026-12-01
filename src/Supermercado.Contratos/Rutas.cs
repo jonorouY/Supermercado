@@ -5,6 +5,8 @@ public static class Rutas
 {
     public const string Productos = "/api/productos";
     public const string Categorias = "/api/categorias";
+    public const string Clientes = "/api/clientes";
+    public const string Proveedores = "/api/proveedores";
     public const string Licencia = "/api/licencia";
     public const string Salud = "/api/salud";
     public const string Ventas = "/api/ventas";
