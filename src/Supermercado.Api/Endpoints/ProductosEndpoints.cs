@@ -34,7 +34,156 @@ public static class ProductosEndpoints
         grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Administrador);
         grupo.MapPost("/{id:int}/ajustes-stock", AjustarStock).RequireAuthorization(Politicas.Administrador);
         grupo.MapGet("/{id:int}/movimientos", Movimientos).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/importar", Importar).RequireAuthorization(Politicas.Administrador);
     }
+
+    /// <summary>
+    /// Importa productos desde un Excel (ya leído por la caja). Los códigos nuevos se crean; los que ya
+    /// existen se actualizan con lo que traiga la fila (nombre, precio, costo, IVA, mínimo). El inventario de
+    /// un producto que ya existe NO se cambia (para no pisar las ventas: eso se hace con F8 → F3).
+    /// Con SoloRevisar no guarda nada: devuelve la vista previa. Al guardar, o se guarda todo o nada.
+    /// </summary>
+    private static async Task<IResult> Importar(ImportarProductosDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
+    {
+        if (datos.Filas is not { Count: > 0 })
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Filas"] = ["El archivo no tiene productos."] });
+        if (datos.Filas.Count > ImportarProductosDto.MaximoFilas)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+                { ["Filas"] = [$"Se pueden importar máximo {ImportarProductosDto.MaximoFilas:N0} productos a la vez."] });
+
+        var codigos = datos.Filas.Select(f => f.CodigoBarras?.Trim()).OfType<string>().Where(c => c.Length > 0).Distinct().ToList();
+        var consulta = datos.SoloRevisar ? db.Productos.AsNoTracking() : db.Productos;
+        var existentes = await consulta.Where(p => codigos.Contains(p.CodigoBarras)).ToDictionaryAsync(p => p.CodigoBarras, ct);
+
+        var ahora = reloj.GetUtcNow();
+        var filas = new List<FilaResultadoDto>();
+        var nuevos = new List<Producto>();
+        var primeraFilaDe = new Dictionary<string, int>();
+
+        foreach (var fila in datos.Filas)
+        {
+            var codigo = fila.CodigoBarras?.Trim() ?? "";
+            existentes.TryGetValue(codigo, out var existente);
+            var nombre = fila.Nombre?.Trim() is { Length: > 0 } n ? n : existente?.Nombre ?? "";
+
+            FilaResultadoDto Error(string motivo) => new(fila.NumeroFila, codigo, nombre, AccionImportacion.Error, motivo);
+
+            if (fila.ErrorLectura is not null)
+            {
+                filas.Add(Error(fila.ErrorLectura));
+                continue;
+            }
+            if (codigo.Length == 0)
+            {
+                filas.Add(Error("Falta el código de barras."));
+                continue;
+            }
+            if (!primeraFilaDe.TryAdd(codigo, fila.NumeroFila))
+            {
+                filas.Add(Error($"El código está repetido en el archivo (ya está en la fila {primeraFilaDe[codigo]})."));
+                continue;
+            }
+
+            if (existente is not null)
+            {
+                var propuesto = new GuardarProductoDto(codigo, nombre, fila.PrecioVenta ?? existente.PrecioVenta,
+                    fila.Costo ?? existente.Costo, fila.PorcentajeIva ?? existente.PorcentajeIva, Stock: 0,
+                    StockMinimo: fila.StockMinimo ?? existente.StockMinimo);
+                var errores = propuesto.Validar();
+                if (errores.Count > 0)
+                {
+                    filas.Add(Error(string.Join(" ", errores.Values.SelectMany(v => v))));
+                    continue;
+                }
+
+                var cambios = new List<string>();
+                if (propuesto.Nombre != existente.Nombre) cambios.Add($"Nombre: «{existente.Nombre}» → «{propuesto.Nombre}»");
+                if (propuesto.PrecioVenta != existente.PrecioVenta) cambios.Add($"Precio: {Pesos(existente.PrecioVenta)} → {Pesos(propuesto.PrecioVenta)}");
+                if (propuesto.Costo != existente.Costo) cambios.Add($"Costo: {Pesos(existente.Costo)} → {Pesos(propuesto.Costo)}");
+                if (propuesto.PorcentajeIva != existente.PorcentajeIva) cambios.Add($"IVA: {existente.PorcentajeIva:0.##} % → {propuesto.PorcentajeIva:0.##} %");
+                if (propuesto.StockMinimo != existente.StockMinimo) cambios.Add($"Mínimo: {existente.StockMinimo:0.###} → {propuesto.StockMinimo:0.###}");
+
+                var notaStock = fila.Stock is decimal s && s != existente.Stock
+                    ? " (El inventario no se cambia al importar: para ajustarlo use F8 → F3.)"
+                    : "";
+
+                if (cambios.Count == 0)
+                {
+                    filas.Add(new(fila.NumeroFila, codigo, nombre, AccionImportacion.SinCambios, "Ya está al día." + notaStock));
+                    continue;
+                }
+
+                filas.Add(new(fila.NumeroFila, codigo, nombre, AccionImportacion.Actualizar, string.Join(" · ", cambios) + notaStock));
+                if (!datos.SoloRevisar)
+                {
+                    existente.Nombre = propuesto.Nombre;
+                    existente.PrecioVenta = propuesto.PrecioVenta;
+                    existente.Costo = propuesto.Costo;
+                    existente.PorcentajeIva = propuesto.PorcentajeIva;
+                    existente.StockMinimo = propuesto.StockMinimo ?? existente.StockMinimo;
+                    existente.ActualizadoEl = ahora;
+                    existente.Version++;
+                }
+                continue;
+            }
+
+            // Producto nuevo: nombre, precio e IVA son obligatorios.
+            var faltan = new List<string>();
+            if (nombre.Length == 0) faltan.Add("el nombre");
+            if (fila.PrecioVenta is null) faltan.Add("el precio");
+            if (fila.PorcentajeIva is null) faltan.Add("el IVA (19, 5 o 0)");
+            if (faltan.Count > 0)
+            {
+                filas.Add(Error("Producto nuevo: falta " + string.Join(", ", faltan) + "."));
+                continue;
+            }
+
+            var nuevo = new GuardarProductoDto(codigo, nombre, fila.PrecioVenta!.Value, fila.Costo ?? 0, fila.PorcentajeIva!.Value,
+                fila.Stock ?? 0, StockMinimo: fila.StockMinimo ?? 0);
+            var erroresNuevo = nuevo.Validar();
+            if (erroresNuevo.Count > 0)
+            {
+                filas.Add(Error(string.Join(" ", erroresNuevo.Values.SelectMany(v => v))));
+                continue;
+            }
+
+            filas.Add(new(fila.NumeroFila, codigo, nombre, AccionImportacion.Crear,
+                $"Precio {Pesos(nuevo.PrecioVenta)} · IVA {nuevo.PorcentajeIva:0.##} % · Inventario {nuevo.Stock:0.###}"));
+            if (!datos.SoloRevisar)
+            {
+                var producto = new Producto { CreadoEl = ahora, Stock = nuevo.Stock };
+                Copiar(nuevo, producto, ahora);
+                nuevos.Add(producto);
+            }
+        }
+
+        var cuenta = filas.GroupBy(f => f.Accion).ToDictionary(g => g.Key, g => g.Count());
+        int Cuantos(AccionImportacion a) => cuenta.GetValueOrDefault(a);
+
+        if (!datos.SoloRevisar && Cuantos(AccionImportacion.Crear) + Cuantos(AccionImportacion.Actualizar) > 0)
+        {
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            db.Productos.AddRange(nuevos);
+            var error = await GuardarAsync(db, "(uno de los códigos del archivo)", ct);
+            if (error is not null)
+                return error;
+
+            // El inventario con que se crean queda en el historial de cada producto.
+            var usuarioId = yo.UsuarioId();
+            foreach (var producto in nuevos.Where(p => p.Stock != 0))
+                db.MovimientosInventario.Add(NuevoMovimiento(producto.Id, TipoMovimiento.InventarioInicial, producto.Stock,
+                    "Importado desde Excel", usuarioId, ahora));
+            await db.SaveChangesAsync(ct);
+            await transaccion.CommitAsync(ct);
+        }
+
+        return Results.Ok(new ResultadoImportacionDto(!datos.SoloRevisar, Cuantos(AccionImportacion.Crear),
+            Cuantos(AccionImportacion.Actualizar), Cuantos(AccionImportacion.SinCambios), Cuantos(AccionImportacion.Error),
+            filas));
+    }
+
+    private static string Pesos(decimal valor) => Supermercado.Contratos.Tiquetes.DisenoTiquete.Dinero(valor);
 
     /// <summary>
     /// Lista productos. Se puede buscar por nombre o código, y paginar. Con stockBajo=true trae solo los

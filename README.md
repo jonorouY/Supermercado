@@ -202,6 +202,7 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 | **F3** | **Inventario** del producto escogido (ver abajo). |
 | **Supr** | Desactivar el producto (o volver a activarlo si ya estaba desactivado). |
 | **F5** | Mostrar u ocultar los productos desactivados (salen en gris). |
+| **F7** | **Importar desde Excel** (ver abajo). |
 | **F6** | **Solo stock bajo**: los productos que llegaron a su mínimo, es decir, la lista de lo que hay que pedir (del más urgente al menos). |
 | **Esc** | Volver a la caja. |
 
@@ -294,6 +295,25 @@ Use **Imprimir prueba** para revisar: la fila de números debe ocupar todo el an
 - El programa le habla a la impresora en **ESC/POS**, el idioma que entienden casi todas las térmicas.
 - Si la impresora falla al cobrar, la venta **sí queda guardada**: arregle la impresora y presione **F5**.
 - Al hacer el cierre de caja (F6) pregunta si quiere imprimir el cierre.
+
+### Importar productos desde Excel (F7 en Administrar productos)
+
+Para cargar el catálogo inicial o **actualizar precios en lote**:
+
+1. **Descargar plantilla**: un Excel con las columnas *Código, Nombre, Precio, Costo, IVA, Inventario,
+   Mínimo* y una hoja de instrucciones. (También sirve un Excel propio o un .csv: las columnas se reconocen
+   por el nombre, en cualquier orden, con o sin tildes.)
+2. Llénelo, guárdelo y en el programa presione **Escoger archivo (F2)**.
+3. Antes de guardar se ve la **vista previa**: en verde los que se **crean**, en azul los que se
+   **actualizan** (con lo que cambia: *Precio: $2.800 → $3.000*), en gris los que ya están al día y en
+   rojo los que tienen **error** (y por qué).
+4. **Importar (Enter)**: se guarda todo junto. Las filas con error no se importan.
+
+- Si el código **ya existe**, se actualiza lo que traiga la fila (nombre, precio, costo, IVA, mínimo);
+  lo que esté vacío no se cambia. Su **inventario no se toca** (para no pisar las ventas): use F3.
+- Para productos **nuevos** son obligatorios el nombre, el precio y el IVA. El inventario queda en el
+  historial como "Inventario inicial".
+- Hasta 20.000 productos por archivo. Los `.xls` viejos: ábralos en Excel y guárdelos como `.xlsx`.
 
 ### Inventario (F3 en Administrar productos)
 
