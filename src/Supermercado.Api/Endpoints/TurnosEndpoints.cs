@@ -27,6 +27,8 @@ public static class TurnosEndpoints
         grupo.MapGet("/actual", Actual);
         grupo.MapPost("/", Abrir);
         grupo.MapPost("/{id:long}/cerrar", Cerrar);
+        grupo.MapPost("/{id:long}/observaciones", GuardarObservacion);
+
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Administrador);
         grupo.MapGet("/{id:long}/movimientos", Movimientos);
@@ -222,6 +224,46 @@ public static class TurnosEndpoints
         await db.SaveChangesAsync(ct);
         await transaccion.CommitAsync(ct);
 
+        return await ObtenerPorId(turno.Id, yo, db, ct);
+    }
+
+    /// <summary>
+    /// Guarda la observación del cierre (paso 2, ya viendo el resultado).
+    /// La cambia quien cerró o el dueño del turno durante la primera hora; un administrador, siempre.
+    /// </summary>
+    private static async Task<IResult> GuardarObservacion(long id, ObservacionCierreDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
+    {
+        var turno = await db.Turnos.FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (turno is null)
+            return Results.NotFound();
+        if (turno.CerradoEl is not { } cerradoEl)
+        {
+            return Results.Problem(title: "El turno sigue abierto",
+                detail: "La observación del cierre se escribe al cerrar el turno.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (!yo.EsAdministrador())
+        {
+            var usuarioId = yo.UsuarioId();
+            if (turno.UsuarioId != usuarioId && turno.CerradoPorId != usuarioId)
+            {
+                return Results.Problem(title: "No puede cambiar este cierre",
+                    detail: "Solo quien cerró el turno o un administrador pueden escribir la observación.", statusCode: StatusCodes.Status403Forbidden);
+            }
+            if (reloj.GetUtcNow() - cerradoEl > ObservacionCierreDto.PlazoCajero)
+            {
+                return Results.Problem(title: "Ya pasó el plazo",
+                    detail: "La observación de un cierre viejo solo la puede cambiar un administrador.", statusCode: StatusCodes.Status403Forbidden);
+            }
+        }
+
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
+        await db.SaveChangesAsync(ct);
         return await ObtenerPorId(turno.Id, yo, db, ct);
     }
 

@@ -345,7 +345,11 @@ public partial class PaginaProductos : UserControl, IPagina
         }
     }
 
-    private void AbrirProveedores() => new VentanaProveedores(_api) { Owner = Window.GetWindow(this) }.ShowDialog();
+    /// <summary>Proveedores es su propia página: la ventana principal la abre (sale de Productos).</summary>
+    private void AbrirProveedores() => ProveedoresPedidos?.Invoke();
+
+    /// <summary>Se pidió ver los proveedores (F9 o Más opciones).</summary>
+    public event Action? ProveedoresPedidos;
 
     // ───────────────────────────── Lista ─────────────────────────────
 
