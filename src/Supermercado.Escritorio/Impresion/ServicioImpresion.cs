@@ -78,6 +78,6 @@ public sealed class ServicioImpresion(ClienteApi api)
     {
         if (!config.HayImpresora)
             throw new InvalidOperationException("Esta caja no tiene impresora configurada (F10 → Impresora).");
-        return Task.Run(() => ImpresoraRaw.Enviar(config.NombreImpresora!, datos, "Supermercado POS - " + documento));
+        return Task.Run(() => ImpresoraRaw.Enviar(config.NombreImpresora!, datos, "Afin POS - " + documento));
     }
 }

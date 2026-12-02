@@ -1,0 +1,368 @@
+<UserControl x:Class="Supermercado.Escritorio.Paginas.PaginaUsuarios"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontSize="15" Focusable="True" FocusVisualStyle="{x:Null}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ─────────── Título ─────────── -->
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Nuevo_Click"
+                    VerticalAlignment="Bottom" ToolTip="Crear un cajero o administrador (F2)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource Iconos}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="Nuevo usuario" FontSize="16" />
+                    <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="F2" FontSize="12" /></Border>
+                </StackPanel>
+            </Button>
+            <StackPanel>
+                <TextBlock Text="Usuarios" Style="{StaticResource TituloPagina}" />
+                <TextBlock Text="Quién puede entrar a la caja y qué puede hacer." Style="{StaticResource SubtituloPagina}" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="500" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ─────────── Lista de usuarios y permisos de cada rol ─────────── -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel>
+                    <ListBox x:Name="ListaUsuarios" Style="{StaticResource ListaLimpia}" SelectionChanged="ListaUsuarios_SelectionChanged"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ListaUsuarios_PreviewMouseWheel">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Margin" Value="0,0,0,12" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Fondo" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}"
+                                                    BorderThickness="1" CornerRadius="14">
+                                                <Border x:Name="Raya" BorderBrush="Transparent" BorderThickness="3,0,0,0" CornerRadius="14,0,0,14"
+                                                        Padding="19,16">
+                                                    <ContentPresenter />
+                                                </Border>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BordeFuerte}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Fondo" Property="Background" Value="#FFFBF7" />
+                                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource AcentoSuave}" />
+                                                    <Setter TargetName="Raya" Property="BorderBrush" Value="{StaticResource Acento}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <DockPanel.Style>
+                                        <Style TargetType="DockPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Activo}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.55" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DockPanel.Style>
+
+                                    <!-- Avatar con la inicial; el punto verde = puede entrar -->
+                                    <Grid DockPanel.Dock="Left" Width="52" Height="52" Margin="0,0,16,0">
+                                        <Ellipse>
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{StaticResource Acento}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding EsAdministrador}" Value="True">
+                                                            <Setter Property="Fill" Value="{StaticResource Oscuro}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock Text="{Binding Inicial}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource Oscuro}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding EsAdministrador}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Acento}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Ellipse Width="15" Height="15" Stroke="White" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{StaticResource Exito}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Activo}" Value="False">
+                                                            <Setter Property="Fill" Value="{StaticResource BordeFuerte}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                    </Grid>
+
+                                    <!-- Rol, estado y lápiz -->
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border>
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Pastilla}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding EsAdministrador}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource AcentoSuave}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding Rol}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextoPastilla}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding EsAdministrador}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource AcentoTexto}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <Border Margin="12,0,0,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Pastilla}">
+                                                    <Setter Property="Background" Value="{StaticResource ExitoSuave}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Activo}" Value="False">
+                                                            <Setter Property="Background" Value="{StaticResource Chip}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding Estado}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextoPastilla}">
+                                                        <Setter Property="Foreground" Value="{StaticResource Exito}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Activo}" Value="False">
+                                                                <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center"
+                                                   Margin="18,0,4,0" ToolTip="Editar" />
+                                    </StackPanel>
+
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock>
+                                            <Run Text="{Binding Nombre, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                                            <Run Text="{Binding Arroba, Mode=OneWay}" FontFamily="{StaticResource Recibo}" FontSize="13"
+                                                 Foreground="{StaticResource TextoSuave}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Detalle}" FontSize="14" Foreground="{StaticResource TextoSuave}" Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Qué puede hacer cada rol -->
+                    <Border Style="{StaticResource Tarjeta}" Padding="24,20" Margin="0,4,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="5*" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="4*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontSize" Value="15" />
+                                    <Setter Property="Margin" Value="0,5" />
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                                <Style x:Key="Si" TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#xE73E;" />
+                                    <Setter Property="FontFamily" Value="{StaticResource Iconos}" />
+                                    <Setter Property="FontSize" Value="13" />
+                                    <Setter Property="Foreground" Value="{StaticResource Exito}" />
+                                    <Setter Property="Margin" Value="0,7" />
+                                </Style>
+                                <Style x:Key="ConPermiso" TargetType="TextBlock">
+                                    <Setter Property="FontSize" Value="15" />
+                                    <Setter Property="Margin" Value="0,5" />
+                                    <Setter Property="Foreground" Value="{StaticResource AcentoTexto}" />
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </Grid.Resources>
+
+                            <TextBlock Grid.ColumnSpan="3" Text="QUÉ PUEDE HACER CADA ROL" Style="{StaticResource EtiquetaSeccion}" Margin="0,0,0,10" />
+                            <TextBlock Grid.Row="1" Text="ACCIÓN" Style="{StaticResource EncabezadoColumna}" Margin="0,0,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="ADMINISTRADOR" Style="{StaticResource EncabezadoColumna}" Margin="0,0,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="CAJERO" Style="{StaticResource EncabezadoColumna}" Margin="0,0,0,4" />
+
+                            <TextBlock Grid.Row="2" Text="Vender y cobrar" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Si}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Si}" />
+
+                            <TextBlock Grid.Row="3" Text="Descuentos" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Si}" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="Hasta su límite; más, con autorización" Style="{StaticResource ConPermiso}" />
+
+                            <TextBlock Grid.Row="4" Text="Anular ventas" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Si}" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="Con autorización" Style="{StaticResource ConPermiso}" />
+
+                            <TextBlock Grid.Row="5" Text="Productos, retiros y gastos" />
+                            <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Si}" />
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="Con autorización" Style="{StaticResource ConPermiso}" />
+
+                            <TextBlock Grid.Row="6" Text="Reportes, usuarios y ajustes" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource Si}" />
+                            <TextBlock Grid.Row="6" Grid.Column="2" Text="Con autorización" Style="{StaticResource ConPermiso}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ─────────── Formulario ─────────── -->
+            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="26,22">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Focusable="False" Click="Cancelar_Click" Padding="12,12" ToolTip="Deshacer lo que se escribió">
+                            <TextBlock Text="Cancelar" FontSize="16" FontWeight="SemiBold" />
+                        </Button>
+                        <Button x:Name="BotonGuardar" Grid.Column="2" Style="{StaticResource BotonNaranja}" Focusable="False"
+                                Click="Guardar_Click" Padding="12,12" ToolTip="Guardar (Enter)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="Guardar" FontSize="16" />
+                                <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" />
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel x:Name="Formulario">
+                            <TextBlock x:Name="TextoTituloFormulario" Text="EDITAR USUARIO" Style="{StaticResource EtiquetaSeccion}" />
+
+                            <TextBlock Text="Nombre completo" Style="{StaticResource EtiquetaCampo}" />
+                            <TextBox x:Name="CajaNombre" FontSize="17" Padding="14,10" MaxLength="100" TextChanged="Campo_Cambio" />
+                            <TextBlock x:Name="ErrorNombre" Style="{StaticResource TextoErrorCampo}" />
+
+                            <TextBlock Text="Usuario (para entrar)" Style="{StaticResource EtiquetaCampo}" />
+                            <TextBox x:Name="CajaUsuario" FontSize="16" Padding="14,10" MaxLength="30" FontFamily="{StaticResource Recibo}"
+                                     TextChanged="Campo_Cambio" ToolTip="Sin espacios. Con esto ingresa a la caja." />
+                            <TextBlock x:Name="ErrorUsuario" Style="{StaticResource TextoErrorCampo}" />
+
+                            <TextBlock Text="Rol" Style="{StaticResource EtiquetaCampo}" />
+                            <Border x:Name="BloqueRol" Style="{StaticResource FondoSegmentos}">
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="OpcionAdministrador" GroupName="Rol" Style="{StaticResource Segmento}" Content="Administrador"
+                                                 Checked="Campo_Cambio" />
+                                    <RadioButton x:Name="OpcionCajero" GroupName="Rol" Style="{StaticResource Segmento}" Content="Cajero"
+                                                 Checked="Campo_Cambio" />
+                                </UniformGrid>
+                            </Border>
+
+                            <TextBlock x:Name="TextoClave" Text="Contraseña" Style="{StaticResource EtiquetaCampo}" />
+                            <!-- Al modificar: la contraseña no se ve; "Cambiar" deja escribir una nueva -->
+                            <Border x:Name="PanelClaveActual" Background="{StaticResource Superficie}" BorderBrush="{StaticResource BordeFuerte}"
+                                    BorderThickness="1" CornerRadius="10" Padding="14,0,6,0" Height="46">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource BotonEnlace}" Click="CambiarClave_Click"
+                                            ToolTip="Poner una contraseña nueva (por ejemplo, si la olvidó)">
+                                        <TextBlock Text="Cambiar" FontSize="15" />
+                                    </Button>
+                                    <TextBlock Text="••••••••" FontSize="18" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <StackPanel x:Name="PanelClaveNueva">
+                                <PasswordBox x:Name="CajaClave" FontSize="16" Padding="14,10" MaxLength="100" PasswordChanged="Campo_Cambio" />
+                                <TextBlock Text="Repita la contraseña" Style="{StaticResource EtiquetaCampo}" Margin="0,10,0,6" FontWeight="Normal" />
+                                <PasswordBox x:Name="CajaConfirmar" FontSize="16" Padding="14,10" MaxLength="100" PasswordChanged="Campo_Cambio" />
+                                <CheckBox x:Name="CasillaTemporal" Content="Es temporal: debe cambiarla al entrar" IsChecked="True"
+                                          Margin="0,10,0,0" VerticalContentAlignment="Center" Focusable="False" />
+                            </StackPanel>
+                            <TextBlock x:Name="ErrorClave" Style="{StaticResource TextoErrorCampo}" />
+
+                            <StackPanel x:Name="PanelEstado">
+                                <TextBlock Text="Estado" Style="{StaticResource EtiquetaCampo}" />
+                                <Border x:Name="BloqueEstado" Style="{StaticResource FondoSegmentos}">
+                                    <UniformGrid Columns="2">
+                                        <RadioButton x:Name="OpcionActivo" GroupName="Estado" Style="{StaticResource Segmento}" Content="Activo"
+                                                     Checked="Campo_Cambio" />
+                                        <RadioButton x:Name="OpcionDesactivado" GroupName="Estado" Style="{StaticResource Segmento}" Content="Desactivado"
+                                                     Checked="Campo_Cambio" />
+                                    </UniformGrid>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="TextoNotaYo" Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Text="Es su propio usuario: no puede quitarse el rol de administrador ni desactivarse." Visibility="Collapsed" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ─────────── Mensaje ─────────── -->
+        <Border Grid.Row="2" x:Name="BordeMensaje" CornerRadius="10" Padding="18,10" Margin="0,14,0,0" Background="{StaticResource AcentoMuySuave}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Text.Length, ElementName=TextoMensaje}" Value="0">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock x:Name="TextoMensaje" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- ─────────── Atajos ─────────── -->
+        <Border Grid.Row="3" Style="{StaticResource BarraAtajos}" Margin="0,14,0,0">
+            <TextBlock Style="{StaticResource TextoAtajos}">
+                <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger usuario      " />
+                <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" nuevo      " />
+                <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" guardar      " />
+                <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" deshacer / volver a la caja" />
+            </TextBlock>
+        </Border>
+    </Grid>
+</UserControl>

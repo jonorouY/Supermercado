@@ -23,7 +23,10 @@ public sealed record ReporteVentasDto(
     IReadOnlyList<ResumenIvaDto> PorIva,
     IReadOnlyList<ProductoVendidoDto> Productos,
     decimal TotalDescuentos = 0,
-    int VentasConDescuento = 0)
+    int VentasConDescuento = 0,
+    IReadOnlyList<VentasPorHoraDto>? PorHora = null,
+    int ProductosSinVentas = 0,
+    IReadOnlyList<string>? EjemplosSinVentas = null)
 {
     /// <summary>Ganancia como porcentaje de lo vendido.</summary>
     public decimal MargenPorcentaje => TotalVentas == 0 ? 0 : Math.Round(Ganancia * 100 / TotalVentas, 1);
@@ -35,7 +38,17 @@ public sealed record VentasPorDiaDto(DateOnly Dia, int CantidadVentas, decimal T
 
 public sealed record VentasPorMetodoDto(MetodoPago MetodoPago, int CantidadVentas, decimal Total);
 
-public sealed record VentasPorCajeroDto(string Cajero, int CantidadVentas, decimal Total);
+/// <summary>Ventas hechas en una hora del día (0 a 23, hora del PC servidor), sumando todos los días del periodo.</summary>
+public sealed record VentasPorHoraDto(int Hora, int CantidadVentas, decimal Total);
+
+/// <param name="Anuladas">Ventas de este cajero que se anularon en el periodo (no suman en el total).</param>
+/// <param name="PorMetodoPago">Cuánto recibió este cajero por cada medio de pago.</param>
+/// <param name="NumeroCaja">La caja donde más vendió.</param>
+public sealed record VentasPorCajeroDto(string Cajero, int CantidadVentas, decimal Total, int Anuladas = 0,
+    IReadOnlyList<VentasPorMetodoDto>? PorMetodoPago = null, int? NumeroCaja = null)
+{
+    public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Math.Round(Total / CantidadVentas, 0);
+}
 
 /// <summary>Un producto vendido en el periodo (con el nombre que tiene hoy).</summary>
 public sealed record ProductoVendidoDto(int ProductoId, string CodigoBarras, string Nombre, decimal Cantidad, decimal Total,

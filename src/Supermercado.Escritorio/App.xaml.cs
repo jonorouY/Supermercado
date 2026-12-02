@@ -30,6 +30,17 @@ public partial class App : Application
             typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
 
+        // Todas las ventanas con el ícono de Afin POS y el fondo del tema (las que no tienen uno propio).
+        var icono = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Recursos/afin-pos.png"));
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is not Window ventana)
+                return;
+            ventana.Icon ??= icono;
+            if (ventana.ReadLocalValue(Window.BackgroundProperty) == DependencyProperty.UnsetValue)
+                ventana.Background = (System.Windows.Media.Brush)FindResource("Fondo");
+        }));
+
         // Un error inesperado no debe cerrar la caja de golpe (se perdería la venta en pantalla): se guarda en
         // el registro, se avisa y el programa sigue.
         DispatcherUnhandledException += (_, args) =>
@@ -138,8 +149,9 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            Registrar(ex);
             MessageBox.Show("Ocurrió un error inesperado y la caja se va a cerrar:\n\n" + ex.Message,
-                "Supermercado POS", MessageBoxButton.OK, MessageBoxImage.Error);
+                "Afin POS", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
