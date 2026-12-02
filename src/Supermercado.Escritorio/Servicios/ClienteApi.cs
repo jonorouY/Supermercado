@@ -88,6 +88,15 @@ public sealed class ClienteApi : IDisposable
         PonerToken(null);
     }
 
+    /// <summary>El usuario de la sesión, al día (por ejemplo, si un administrador le cambió los permisos).</summary>
+    public async Task<UsuarioDto> UsuarioActualAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Sesion), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<UsuarioDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
+    }
+
     public async Task<UsuarioDto> CambiarClaveAsync(CambiarClaveDto datos, CancellationToken ct = default)
     {
         using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.Sesion) + "/cambiar-clave", datos, ct);
@@ -115,6 +124,15 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
     }
 
+    /// <summary>Elimina un usuario sin historial. Si ya trabajó, el servidor responde 409 (<see cref="Problemas.UsuarioConHistorial"/>).</summary>
+    public async Task EliminarUsuarioAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Usuarios)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return; // ya no estaba
+        await AsegurarExitoAsync(respuesta, ct);
+    }
+
     // ───────────────────────────── Turnos de caja ─────────────────────────────
 
     public async Task<TurnoActualDto> TurnoActualAsync(int numeroCaja, CancellationToken ct = default)
@@ -131,6 +149,14 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el turno.");
+    }
+
+    public async Task<TurnoDto> GuardarObservacionCierreAsync(long id, ObservacionCierreDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Turnos)}/{id}/observaciones", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cierre.");
     }
 
     public async Task<TurnoDto> CerrarTurnoAsync(long id, CerrarTurnoDto datos, CancellationToken ct = default)
@@ -338,6 +364,13 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
     }
 
+    /// <summary>Borra el producto (solo si nunca se ha vendido; si no, 409 <see cref="Problemas.ProductoConVentas"/>).</summary>
+    public async Task EliminarProductoAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Productos)}/{id}/definitivo", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+    }
+
     /// <summary>
     /// Suma o resta inventario (llegó mercancía, conteo, daño...). Devuelve el producto con el stock nuevo.
     /// </summary>
@@ -409,10 +442,14 @@ public sealed class ClienteApi : IDisposable
 
     // ───────────────────────────── Clientes ─────────────────────────────
 
-    /// <summary>Clientes que coinciden por nombre o documento (sin búsqueda: los más recientes).</summary>
-    public async Task<IReadOnlyList<ClienteDto>> BuscarClientesAsync(string? buscar, CancellationToken ct = default)
+    /// <summary>
+    /// Clientes que coinciden por nombre o documento (sin búsqueda: los más recientes), con lo que debe cada uno.
+    /// Con <paramref name="conDeuda"/>, solo los que deben (los que más deben primero).
+    /// </summary>
+    public async Task<IReadOnlyList<ClienteDto>> BuscarClientesAsync(string? buscar, bool conDeuda = false, CancellationToken ct = default)
     {
-        var url = Relativa(Rutas.Clientes) + (string.IsNullOrWhiteSpace(buscar) ? "" : "?buscar=" + Uri.EscapeDataString(buscar.Trim()));
+        var url = Relativa(Rutas.Clientes) + "?conDeuda=" + (conDeuda ? "true" : "false") +
+                  (string.IsNullOrWhiteSpace(buscar) ? "" : "&buscar=" + Uri.EscapeDataString(buscar.Trim()));
         using var respuesta = await _http.GetAsync(url, ct);
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<List<ClienteDto>>(ct) ?? [];
@@ -437,6 +474,24 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<ClienteDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cliente.");
+    }
+
+    /// <summary>Lo que debe un cliente, su cupo y sus fiados y abonos.</summary>
+    public async Task<EstadoCreditoDto> EstadoCreditoAsync(int clienteId, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Clientes)}/{clienteId}/credito", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoCreditoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la cuenta del cliente.");
+    }
+
+    /// <summary>Registra un abono del cliente en el turno abierto. Devuelve la cuenta ya actualizada.</summary>
+    public async Task<EstadoCreditoDto> RegistrarAbonoAsync(int clienteId, RegistrarAbonoDto abono, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Clientes)}/{clienteId}/abonos", abono, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoCreditoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la cuenta del cliente.");
     }
 
     /// <summary>Elimina un cliente sin ventas. Solo administrador.</summary>
@@ -497,10 +552,15 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la categoría.");
     }
 
-    /// <summary>Elimina una categoría (sus productos quedan sin categoría). Solo administrador.</summary>
-    public async Task EliminarCategoriaAsync(int id, CancellationToken ct = default)
+    /// <summary>
+    /// Elimina una categoría. Sus productos pasan a <paramref name="pasarA"/> o, si es null, quedan sin categoría.
+    /// Solo administrador.
+    /// </summary>
+    public async Task EliminarCategoriaAsync(int id, int? pasarA = null, CancellationToken ct = default)
     {
-        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Categorias)}/{id}", ct);
+        var ruta = $"{Relativa(Rutas.Categorias)}/{id}" + (pasarA is { } destino ? $"?pasarA={destino}" : "");
+        using var respuesta = await _http.DeleteAsync(ruta, ct);
+
         if (respuesta.StatusCode == HttpStatusCode.NotFound)
             return; // ya no estaba
         await AsegurarExitoAsync(respuesta, ct);

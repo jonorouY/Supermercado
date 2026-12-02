@@ -3,6 +3,7 @@ using Supermercado.Api.Datos;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Proveedores;
 
 namespace Supermercado.Api.Endpoints;
@@ -12,7 +13,7 @@ public static class ProveedoresEndpoints
 {
     public static void MapProveedores(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup(Rutas.Proveedores).WithTags("Proveedores").RequireAuthorization(Politicas.Administrador);
+        var grupo = app.MapGroup(Rutas.Proveedores).WithTags("Proveedores").RequireAuthorization(Politicas.Con(Permiso.Proveedores));
         grupo.MapGet("/", Listar);
         grupo.MapPost("/", Crear);
         grupo.MapPut("/{id:int}", Actualizar);

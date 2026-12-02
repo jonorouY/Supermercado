@@ -38,7 +38,7 @@ public static class CalculadoraPagos
 
         string? error = null;
         if (otros > total)
-            error = $"Tarjeta y transferencias suman {Pesos(otros)}, más que el total ({Pesos(total)}). Solo el efectivo puede dar cambio.";
+            error = $"Tarjeta, transferencias y crédito suman {Pesos(otros)}, más que el total ({Pesos(total)}). Solo el efectivo puede dar cambio.";
         else if (recibido < total)
             error = $"Falta {Pesos(total - recibido)} por pagar.";
 

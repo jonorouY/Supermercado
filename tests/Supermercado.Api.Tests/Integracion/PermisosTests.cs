@@ -1,0 +1,85 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Turnos;
+using Supermercado.Contratos.Usuarios;
+
+namespace Supermercado.Api.Tests.Integracion;
+
+/// <summary>
+/// Permisos de los cajeros: sin el permiso, una tarea de administrador se niega (403); con él, se puede.
+/// El cambio de permisos vale de inmediato, sin volver a ingresar.
+/// </summary>
+[Collection(ColeccionPostgres.Nombre)]
+public sealed class PermisosTests(ServidorDePrueba servidor)
+{
+    private HttpClient Admin => servidor.Admin;
+
+    [FactConPostgres]
+    public async Task Un_cajero_con_permiso_de_productos_puede_crearlos()
+    {
+        var (usuario, cajero) = await CajeroAsync(Permiso.Ninguno);
+
+        var sin = await cajero.PostAsJsonAsync(Rutas.Productos, Producto());
+        Assert.Equal(HttpStatusCode.Forbidden, sin.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cajero.GetAsync(Rutas.Proveedores)).StatusCode);
+
+        // El administrador le da el permiso de productos (y nada más).
+        var cambio = await Admin.PutAsJsonAsync($"{Rutas.Usuarios}/{usuario.Id}",
+            new GuardarUsuarioDto(usuario.Nombre, usuario.NombreUsuario, Rol.Cajero, true, Permisos: Permiso.Productos));
+        Assert.True(cambio.IsSuccessStatusCode, await cambio.Content.ReadAsStringAsync());
+        Assert.Equal(Permiso.Productos, (await cambio.Content.ReadFromJsonAsync<UsuarioDto>())!.Permisos);
+
+        var con = await cajero.PostAsJsonAsync(Rutas.Productos, Producto());
+        Assert.True(con.IsSuccessStatusCode, await con.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await cajero.GetAsync(Rutas.Proveedores)).StatusCode);
+    }
+
+    [FactConPostgres]
+    public async Task Los_permisos_se_guardan_y_se_listan()
+    {
+        var (usuario, _) = await CajeroAsync(Permiso.Reportes | Permiso.AnularVentas | (Permiso)1024);
+
+        var lista = (await Admin.GetFromJsonAsync<List<UsuarioDto>>(Rutas.Usuarios))!;
+        Assert.Equal(Permiso.Reportes | Permiso.AnularVentas, lista.Single(u => u.Id == usuario.Id).Permisos);
+    }
+
+    [FactConPostgres]
+    public async Task Con_permiso_de_reportes_se_ven_los_turnos_de_otros()
+    {
+        var actual = await Admin.GetFromJsonAsync<TurnoActualDto>($"{Rutas.Turnos}/actual?numeroCaja={ServidorDePrueba.NumeroCaja}");
+        var turnoAjeno = actual!.TurnoDelUsuario!.Id;
+
+        var (_, sinPermiso) = await CajeroAsync(Permiso.Ninguno);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sinPermiso.GetAsync($"{Rutas.Turnos}/{turnoAjeno}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sinPermiso.GetAsync($"{Rutas.Turnos}/{turnoAjeno}/movimientos")).StatusCode);
+
+        var (_, conReportes) = await CajeroAsync(Permiso.Reportes);
+        Assert.Equal(HttpStatusCode.OK, (await conReportes.GetAsync($"{Rutas.Turnos}/{turnoAjeno}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await conReportes.GetAsync($"{Rutas.Turnos}/{turnoAjeno}/movimientos")).StatusCode);
+    }
+
+    private static GuardarProductoDto Producto()
+    {
+        var codigo = "77" + Random.Shared.NextInt64(10_000_000_000, 99_999_999_999);
+        return new GuardarProductoDto(codigo, "Permiso " + codigo, 1000m, 600m, 0m, 1m);
+    }
+
+    private async Task<(UsuarioDto Usuario, HttpClient Cliente)> CajeroAsync(Permiso permisos)
+    {
+        var nombreUsuario = "permiso" + Guid.NewGuid().ToString("N")[..8];
+        var creado = await Admin.PostAsJsonAsync(Rutas.Usuarios,
+            new GuardarUsuarioDto("Cajero con permisos", nombreUsuario, Rol.Cajero, true, "clave-cajero", false, permisos));
+        Assert.True(creado.IsSuccessStatusCode, await creado.Content.ReadAsStringAsync());
+        var usuario = (await creado.Content.ReadFromJsonAsync<UsuarioDto>())!;
+
+        var cliente = servidor.CrearClienteSinSesion();
+        var ingreso = await cliente.PostAsJsonAsync(Rutas.Sesion, new IniciarSesionDto(nombreUsuario, "clave-cajero", 96));
+        Assert.True(ingreso.IsSuccessStatusCode, await ingreso.Content.ReadAsStringAsync());
+        var sesion = (await ingreso.Content.ReadFromJsonAsync<SesionDto>())!;
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sesion.Token);
+        return (usuario, cliente);
+    }
+}

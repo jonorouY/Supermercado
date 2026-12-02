@@ -26,7 +26,8 @@ public sealed record ReporteVentasDto(
     int VentasConDescuento = 0,
     IReadOnlyList<VentasPorHoraDto>? PorHora = null,
     int ProductosSinVentas = 0,
-    IReadOnlyList<string>? EjemplosSinVentas = null)
+    IReadOnlyList<string>? EjemplosSinVentas = null,
+    IReadOnlyList<VentasPorCategoriaDto>? PorCategoria = null)
 {
     /// <summary>Ganancia como porcentaje de lo vendido.</summary>
     public decimal MargenPorcentaje => TotalVentas == 0 ? 0 : Math.Round(Ganancia * 100 / TotalVentas, 1);
@@ -53,6 +54,18 @@ public sealed record VentasPorCajeroDto(string Cajero, int CantidadVentas, decim
 /// <summary>Un producto vendido en el periodo (con el nombre que tiene hoy).</summary>
 public sealed record ProductoVendidoDto(int ProductoId, string CodigoBarras, string Nombre, decimal Cantidad, decimal Total,
     decimal Ganancia);
+/// <summary>
+/// Lo vendido de una categoría en el periodo. <see cref="CategoriaId"/> null = productos sin categoría.
+/// La categoría es la que el producto tiene hoy (si se cambió, sus ventas viejas cuentan en la nueva).
+/// </summary>
+public sealed record VentasPorCategoriaDto(int? CategoriaId, string Nombre, int Productos, decimal Cantidad, decimal Total,
+    decimal Ganancia)
+{
+    public const string SinCategoria = "Sin categoría";
+
+    public decimal MargenPorcentaje => Total == 0 ? 0 : Math.Round(Ganancia * 100 / Total, 1);
+}
+
 
 /// <summary>Un cierre de caja, para el historial de cierres.</summary>
 public sealed record CierreResumenDto(

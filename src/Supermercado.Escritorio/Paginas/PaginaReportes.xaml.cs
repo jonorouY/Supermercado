@@ -63,8 +63,8 @@ public partial class PaginaReportes : UserControl, IPagina
             case Key.E when ctrl:
                 Exportar(soloIva: false);
                 return true;
-            case >= Key.D1 and <= Key.D5 when ctrl:
-                new[] { PestanaResumen, PestanaProductos, PestanaMedios, PestanaIva, PestanaCierres }[e.Key - Key.D1].IsChecked = true;
+            case >= Key.D1 and <= Key.D6 when ctrl:
+                new[] { PestanaResumen, PestanaProductos, PestanaCategorias, PestanaMedios, PestanaIva, PestanaCierres }[e.Key - Key.D1].IsChecked = true;
                 return true;
             default:
                 return false;
@@ -130,6 +130,7 @@ public partial class PaginaReportes : UserControl, IPagina
             return; // todavía se está construyendo la página
         PanelResumen.Visibility = Visible(PestanaResumen);
         PanelProductos.Visibility = Visible(PestanaProductos);
+        PanelCategorias.Visibility = Visible(PestanaCategorias);
         PanelMedios.Visibility = Visible(PestanaMedios);
         PanelIva.Visibility = Visible(PestanaIva);
         PanelCierres.Visibility = Visible(PestanaCierres);
@@ -198,6 +199,7 @@ public partial class PaginaReportes : UserControl, IPagina
             return;
         MostrarResumen(r);
         MostrarProductos();
+        MostrarCategorias(r);
         MostrarMedios(r);
         MostrarIva(r);
         MostrarCierres();
@@ -453,6 +455,87 @@ public partial class PaginaReportes : UserControl, IPagina
         return fila;
     }
 
+    // ───────────────────────────── Categorías ─────────────────────────────
+
+    private void MostrarCategorias(ReporteVentasDto r)
+    {
+        var categorias = (r.PorCategoria ?? []).OrderByDescending(c => c.Total).ToList();
+        var total = categorias.Sum(c => c.Total);
+        var maximo = categorias.Count == 0 ? 0 : categorias.Max(c => c.Total);
+        // Los colores: naranjas de más a menos para las primeras; gris para "Sin categoría".
+        Brush Color(int i, VentasPorCategoriaDto c) => c.CategoriaId is null ? (Brush)FindResource("BordeFuerte") : Tono(i);
+
+        TablaCategorias.Content = Tabla(
+            [
+                new("CATEGORÍA", Estrella(2.2)),
+                new("PRODUCTOS", Estrella(0.8), Derecha),
+                new("UNIDADES", Estrella(0.8), Derecha),
+                new("VENDIDO", Estrella(2.0), Derecha),
+                new("PARTE", Estrella(0.7), Derecha),
+                new("GANANCIA", Estrella(1.1), Derecha),
+                new("MARGEN", Estrella(0.9), Derecha),
+            ],
+            categorias.Select((c, i) =>
+            {
+                var nombre = new StackPanel { Orientation = Orientation.Horizontal };
+                nombre.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = Color(i, c), Margin = new Thickness(0, 0, 10, 0) });
+                nombre.Children.Add(Texto(c.Nombre, negrita: c.CategoriaId is not null, suave: c.CategoriaId is null));
+                var margen = c.MargenPorcentaje;
+                return (IReadOnlyList<UIElement>)[
+                    nombre,
+                    Texto(c.Productos.ToString("N0", Colombia), suave: true),
+                    Texto(c.Cantidad.ToString("#,0.###", Colombia)),
+                    BarraConValor(c.Total, maximo),
+                    Texto(total == 0 ? "0 %" : $"{c.Total * 100 / total:0.0} %", suave: true),
+                    Texto(Pesos(c.Ganancia)),
+                    Pastilla($"{margen:0.0} %", margen < 20 ? "RojoSuave" : margen < 35 ? "Chip" : "ExitoSuave",
+                        margen < 20 ? "Rojo" : margen < 35 ? "Texto" : "Exito"),
+                ];
+            }).ToList(),
+            total: [Texto("Total", negrita: true), Texto(categorias.Sum(c => c.Productos).ToString("N0", Colombia), negrita: true),
+                Texto(categorias.Sum(c => c.Cantidad).ToString("#,0.###", Colombia), negrita: true), Texto(Pesos(total), negrita: true),
+                Texto("100 %", negrita: true), Texto(Pesos(categorias.Sum(c => c.Ganancia)), negrita: true), new TextBlock()],
+            vacio: "No se vendió nada en el periodo.");
+
+        // La que más vende (sin contar "Sin categoría").
+        var top = categorias.FirstOrDefault(c => c.CategoriaId is not null);
+        TextoCategoriaTop.Text = top?.Nombre ?? "—";
+        TextoCategoriaTopDetalle.Text = top is null
+            ? "Ningún producto vendido tiene categoría. Se ponen en Productos (F8)."
+            : $"{Pesos(top.Total)} vendidos, {(total == 0 ? 0 : top.Total * 100 / total):0} % de todo. {top.Productos} producto(s) distintos.";
+
+        // Reparto: las 5 primeras y el resto junto.
+        const int Mostrar = 5;
+        var partes = categorias.Take(Mostrar).Select((c, i) => (c.Total, Color(i, c), c.Nombre)).ToList();
+        var resto = categorias.Skip(Mostrar).Sum(c => c.Total);
+        if (resto > 0)
+            partes.Add((resto, (Brush)FindResource("Chip"), $"Otras {categorias.Count - Mostrar}"));
+        BarraCategorias.Content = total == 0 ? null : BarraApilada(partes.Select(p => (p.Total, p.Item2, (string?)null)).ToList(), alto: 16);
+        LeyendaCategorias.Children.Clear();
+        foreach (var (valor, color, nombre) in partes)
+        {
+            var fila = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var porcentaje = Texto(total == 0 ? "0 %" : $"{valor * 100 / total:0.0} %", suave: true, tamano: 14);
+            DockPanel.SetDock(porcentaje, Dock.Right);
+            fila.Children.Add(porcentaje);
+            fila.Children.Add(new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(3), Background = color, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            fila.Children.Add(Texto(nombre, tamano: 14));
+            LeyendaCategorias.Children.Add(fila);
+        }
+
+        // Mejor margen (de las que venden algo).
+        var mejor = categorias.Where(c => c.CategoriaId is not null && c.Total > 0).OrderByDescending(c => c.MargenPorcentaje).FirstOrDefault();
+        TextoMejorMargen.Text = mejor?.Nombre ?? "—";
+        PastillaMejorMargen.Content = mejor is null ? null : Pastilla($"{mejor.MargenPorcentaje:0.0} %", "ExitoSuave", "Exito");
+
+        // Lo vendido sin categoría.
+        var sin = categorias.FirstOrDefault(c => c.CategoriaId is null);
+        AvisoSinCategoria.Visibility = sin is null || total == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (sin is not null && total > 0)
+            TextoSinCategoria.Text = $"{sin.Total * 100 / total:0} % de lo vendido ({Pesos(sin.Total)}) es de {sin.Productos} producto(s) sin categoría. " +
+                                     "Se les pone en Productos (F8) para que este reporte diga más.";
+    }
+
     // ───────────────────────────── Medios de pago y cajeros ─────────────────────────────
 
     private void MostrarMedios(ReporteVentasDto r)
@@ -529,6 +612,7 @@ public partial class PaginaReportes : UserControl, IPagina
         MetodoPago.Nequi => (Brush)FindResource("Oscuro"),
         MetodoPago.Daviplata => new SolidColorBrush(Color.FromRgb(0x9E, 0x8E, 0x80)),
         MetodoPago.Transferencia => new SolidColorBrush(Color.FromRgb(0xC9, 0xBD, 0xB1)),
+        MetodoPago.Credito => new SolidColorBrush(Color.FromRgb(0xC2, 0x61, 0x1F)),
         _ => (Brush)FindResource("BordeFuerte"),
     };
 
@@ -820,6 +904,8 @@ public partial class PaginaReportes : UserControl, IPagina
                     (r.PorHora ?? []).Select(h => new object[] { $"{h.Hora}:00", h.CantidadVentas, h.Total }));
                 Hoja(libro, "Productos", ["Puesto", "Código", "Producto", "Cantidad", "Vendido", "Ganancia", "Margen %"],
                     r.Productos.Select((p, i) => new object[] { i + 1, p.CodigoBarras, p.Nombre, p.Cantidad, p.Total, p.Ganancia, Math.Round(Margen(p), 1) }));
+                Hoja(libro, "Categorías", ["Categoría", "Productos", "Unidades", "Vendido", "Ganancia", "Margen %"],
+                    (r.PorCategoria ?? []).Select(c => new object[] { c.Nombre, c.Productos, c.Cantidad, c.Total, c.Ganancia, c.MargenPorcentaje }));
                 Hoja(libro, "Medios de pago", ["Medio", "Ventas", "Total"],
                     r.PorMetodoPago.Select(m => new object[] { m.MetodoPago.Nombre(), m.CantidadVentas, m.Total }));
                 Hoja(libro, "Cajeros", ["Cajero", "Ventas", "Total", "Ticket promedio", "Anuladas"],

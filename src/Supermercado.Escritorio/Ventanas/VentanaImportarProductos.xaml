@@ -2,69 +2,204 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Importar productos desde Excel"
-        Width="1150" Height="700" MinWidth="850" MinHeight="450"
-        WindowStartupLocation="CenterOwner"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        Background="#8C1F1B18" Foreground="{StaticResource Texto}"
         ShowInTaskbar="False"
         FontSize="16"
+        SourceInitialized="Window_SourceInitialized"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
-            <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="F2: escoger archivo   ·   Enter: importar (después de revisar)   ·   Esc: volver" />
-        </Border>
-        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
+    <Window.Resources>
+        <!-- Tarjeta de un número del resumen (nuevos, se actualizan, ...). -->
+        <Style x:Key="TarjetaResumen" TargetType="Border">
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="18,12" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource Borde}" />
+        </Style>
+    </Window.Resources>
 
-        <StackPanel DockPanel.Dock="Top" Margin="12">
-            <TextBlock TextWrapping="Wrap" Foreground="#FF555555"
-                       Text="Cargue muchos productos de una vez desde Excel. Los códigos nuevos se crean con inventario 0; los que ya existen se actualizan con lo que traiga el archivo (precio, costo, nombre, IVA, mínimo) y conservan su inventario. El inventario se registra con F3 (llegó mercancía / conteo físico)." />
-            <WrapPanel Margin="0,10,0,0">
-                <Button Content="Escoger archivo… (F2)" Padding="12,4" Click="Escoger_Click" />
-                <Button Content="Descargar mis productos" Padding="12,4" Margin="8,0,0,0" Click="MisProductos_Click"
-                        ToolTip="Un Excel con todos sus productos: cambie lo que necesite (por ejemplo los precios) y vuelva a importarlo." />
-                <Button Content="Plantilla vacía" Padding="12,4" Margin="8,0,0,0" Click="Plantilla_Click"
-                        ToolTip="Un Excel vacío con las columnas, para cargar productos nuevos." />
-                <Button x:Name="BotonImportar" Content="Importar" Padding="12,4" Margin="24,0,0,0" FontWeight="Bold"
-                        IsEnabled="False" Click="Importar_Click" />
-            </WrapPanel>
-            <TextBlock x:Name="TextoArchivo" Margin="0,8,0,0" TextWrapping="Wrap" />
-            <TextBlock x:Name="TextoResumen" Margin="0,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap" />
-        </StackPanel>
+    <!-- Tarjeta sobre la pantalla oscurecida -->
+    <Border Background="{StaticResource Superficie}" CornerRadius="22" MaxWidth="1400" MaxHeight="880" Margin="50,40">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.25" />
+        </Border.Effect>
+        <DockPanel>
+            <!-- ─────────── Título ─────────── -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="26,18">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Focusable="False" Click="Volver_Click" Padding="16,9">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource Iconos}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Volver" FontSize="16" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE8B5;" FontFamily="{StaticResource Iconos}" FontSize="22" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <TextBlock Text="Importar productos" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="Desde Excel (.xlsx) o .csv" FontSize="15" Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" Margin="14,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
-        <DataGrid x:Name="TablaFilas" Margin="12,0,12,8"
-                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  HeadersVisibility="Column" SelectionMode="Single">
-            <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding Accion}" Value="Crear">
-                            <Setter Property="Background" Value="#FFE6F4EA" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Accion}" Value="Actualizar">
-                            <Setter Property="Background" Value="#FFE3EEFB" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Accion}" Value="SinCambios">
-                            <Setter Property="Foreground" Value="Gray" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Accion}" Value="Error">
-                            <Setter Property="Background" Value="#FFF8D7DA" />
-                            <Setter Property="Foreground" Value="#FF9B1C1C" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </DataGrid.RowStyle>
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Fila" Binding="{Binding NumeroFila}" Width="60" />
-                <DataGridTextColumn Header="Qué pasa" Binding="{Binding Que}" Width="120" />
-                <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="150" />
-                <DataGridTextColumn Header="Producto" Binding="{Binding Nombre}" Width="260" />
-                <DataGridTextColumn Header="Detalle" Binding="{Binding Detalle}" Width="*">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="TextWrapping" Value="Wrap" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-            </DataGrid.Columns>
-        </DataGrid>
-    </DockPanel>
+            <!-- ─────────── Atajos ─────────── -->
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,22,22" Padding="26,13">
+                <TextBlock Foreground="White" FontSize="14" TextWrapping="Wrap">
+                    <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger archivo      " />
+                    <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" importar (después de revisar)      " />
+                    <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" volver" />
+                </TextBlock>
+            </Border>
+
+            <!-- ─────────── Pie: estado e importar ─────────── -->
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,0" Padding="26,14">
+                <DockPanel>
+                    <Button x:Name="BotonImportar" DockPanel.Dock="Right" Style="{StaticResource BotonNaranja}" Focusable="False"
+                            IsEnabled="False" Click="Importar_Click" Padding="26,13" Margin="16,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock x:Name="TextoBotonImportar" Text="Importar" FontSize="18" />
+                            <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="TextoEstado" FontSize="15" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Grid Margin="26,20,26,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- ─────────── Archivo ─────────── -->
+                <Border Background="{StaticResource Chip}" CornerRadius="14" Padding="18,14">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Focusable="False" Click="MisProductos_Click" Padding="14,10" Margin="10,0,0,0"
+                                    ToolTip="Un Excel con todos sus productos: cambie lo que necesite (por ejemplo los precios) y vuelva a importarlo.">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource Iconos}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="Descargar mis productos" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Focusable="False" Click="Plantilla_Click" Padding="14,10" Margin="10,0,0,0"
+                                    ToolTip="Un Excel vacío con las columnas, para cargar productos nuevos.">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Iconos}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="Plantilla vacía" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource BotonNaranja}" Focusable="False" Click="Escoger_Click" Padding="18,10" Margin="10,0,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock Text="Escoger archivo" FontSize="16" />
+                                    <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="F2" FontSize="12" /></Border>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <Border Background="{StaticResource Exito}" CornerRadius="10" Width="50" Height="50" Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE9F9;" FontFamily="{StaticResource Iconos}" FontSize="22" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TextoArchivo" Text="Ningún archivo escogido" FontSize="19" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TextoRuta" FontSize="13" Foreground="{StaticResource TextoSuave}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Text="Para cambiar precios: descargue sus productos, edítelos en Excel y escójalos aquí." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- ─────────── Cómo funciona ─────────── -->
+                <TextBlock Grid.Row="1" FontSize="14" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" Margin="2,12,0,0"
+                           Text="Los códigos nuevos se crean con inventario 0. Los que ya existen se actualizan con lo que traiga el archivo (precio, costo, nombre, IVA, mínimo) y conservan su inventario. Primero se revisa y nada se guarda hasta que presione Importar." />
+
+                <!-- ─────────── Resumen ─────────── -->
+                <UniformGrid Grid.Row="2" Columns="4" Margin="0,14,0,14">
+                    <Border Style="{StaticResource TarjetaResumen}" Background="{StaticResource ExitoSuave}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="NUEVOS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Exito}" />
+                            <TextBlock x:Name="TextoNuevos" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Exito}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource TarjetaResumen}" Background="{StaticResource AcentoMuySuave}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="SE ACTUALIZAN" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AcentoTexto}" />
+                            <TextBlock x:Name="TextoActualizan" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AcentoTexto}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource TarjetaResumen}" Background="{StaticResource Superficie}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="SIN CAMBIOS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextoSuave}" />
+                            <TextBlock x:Name="TextoSinCambios" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource TextoSuave}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource TarjetaResumen}" Background="{StaticResource RojoSuave}">
+                        <StackPanel>
+                            <TextBlock Text="CON ERROR (NO SE IMPORTAN)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Rojo}" />
+                            <TextBlock x:Name="TextoErrores" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Rojo}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- ─────────── Filas ─────────── -->
+                <Border Grid.Row="3" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="14">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="18,12,15,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="3*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="FILA" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="1" Text="QUÉ PASA" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="2" Text="CÓDIGO" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="3" Text="PRODUCTO" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="4" Text="DETALLE" Style="{StaticResource EncabezadoColumna}" />
+                            </Grid>
+                        </Border>
+                        <Grid>
+                            <ListBox x:Name="TablaFilas" Style="{StaticResource ListaLimpia}" ItemContainerStyle="{StaticResource FilaLista}" Focusable="False">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid MinHeight="44" Margin="0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="3*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding NumeroFila}" FontFamily="{StaticResource Recibo}" FontSize="14"
+                                                       Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Style="{StaticResource Pastilla}" Background="{Binding Fondo}">
+                                                <TextBlock Text="{Binding Que}" Style="{StaticResource TextoPastilla}" Foreground="{Binding Color}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2" Text="{Binding CodigoBarras}" FontFamily="{StaticResource Recibo}" FontSize="14"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Nombre}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="4" Text="{Binding Detalle}" FontSize="14" Foreground="{Binding ColorDetalle}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel x:Name="PanelVacio" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                                <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource Iconos}" FontSize="34" Foreground="{StaticResource TextoSuave}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="Escoja un archivo (F2) para ver qué va a pasar con cada producto." Style="{StaticResource TextoEtiqueta}"
+                                           FontSize="16" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Border>
 </Window>

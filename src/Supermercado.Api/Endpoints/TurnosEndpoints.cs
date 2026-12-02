@@ -6,6 +6,7 @@ using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Ventas;
@@ -27,10 +28,12 @@ public static class TurnosEndpoints
         grupo.MapGet("/actual", Actual);
         grupo.MapPost("/", Abrir);
         grupo.MapPost("/{id:long}/cerrar", Cerrar);
+        grupo.MapPost("/{id:long}/observaciones", GuardarObservacion);
+
         grupo.MapGet("/{id:long}", ObtenerPorId);
-        grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Con(Permiso.Reportes));
         grupo.MapGet("/{id:long}/movimientos", Movimientos);
-        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Con(Permiso.DineroCaja));
     }
 
     /// <summary>Retiros, gastos e ingresos del turno, del más reciente al más antiguo.</summary>
@@ -39,7 +42,7 @@ public static class TurnosEndpoints
         var turno = await db.Turnos.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
         if (turno is null)
             return Results.NotFound();
-        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.Puede(Permiso.Reportes))
             return Results.Forbid();
 
         var movimientos = await db.MovimientosCaja.AsNoTracking()
@@ -103,9 +106,21 @@ public static class TurnosEndpoints
 
         var deLaCaja = abiertos.FirstOrDefault(t => t.NumeroCaja == numeroCaja);
         var delUsuario = abiertos.FirstOrDefault(t => t.UsuarioId == usuarioId);
+
+        // El último cierre de esta caja, para ofrecer la misma base al abrir el siguiente turno. Si sobró o faltó dinero
+        // solo lo ve quien puede ver los cierres (administrador o permiso de reportes) o el mismo cajero de ese turno.
+        var cierre = deLaCaja is not null ? null : await db.Turnos.AsNoTracking()
+            .Where(t => t.NumeroCaja == numeroCaja && t.CerradoEl != null)
+            .OrderByDescending(t => t.CerradoEl)
+            .Select(t => new { t.UsuarioId, Cajero = t.Usuario!.Nombre, CerradoEl = t.CerradoEl!.Value, t.BaseInicial, t.Diferencia })
+            .FirstOrDefaultAsync(ct);
+        var ultimo = cierre is null ? null : new UltimoCierreDto(cierre.Cajero, cierre.CerradoEl, cierre.BaseInicial,
+            cierre.UsuarioId == usuarioId || yo.Puede(Permiso.Reportes) ? cierre.Diferencia : null);
+
         return Results.Ok(new TurnoActualDto(
             deLaCaja is null ? null : ADto(deLaCaja, null, []),
-            delUsuario is null ? null : ADto(delUsuario, null, [])));
+            delUsuario is null ? null : ADto(delUsuario, null, []),
+            ultimo));
     }
 
     private static async Task<IResult> Abrir(AbrirTurnoDto datos, ClaimsPrincipal yo, PosDbContext db, TimeProvider reloj,
@@ -208,8 +223,13 @@ public static class TurnosEndpoints
         turno.TotalRetiros = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Retiro).Sum(m => m.Total);
         turno.TotalGastos = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Gasto).Sum(m => m.Total);
 
+        // Abonos de clientes a lo que deben: el efectivo suma a la caja; los demás medios se informan.
+        turno.TotalAbonos = await db.AbonosCredito.Where(a => a.TurnoId == turno.Id).SumAsync(a => (decimal?)a.Valor, ct) ?? 0;
+        turno.AbonosEfectivo = await db.AbonosCredito.Where(a => a.TurnoId == turno.Id && a.MetodoPago == MetodoPago.Efectivo)
+            .SumAsync(a => (decimal?)a.Valor, ct) ?? 0;
+
         turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo,
-            turno.TotalIngresos, turno.TotalRetiros, turno.TotalGastos);
+            turno.TotalIngresos, turno.TotalRetiros, turno.TotalGastos, turno.AbonosEfectivo);
         turno.EfectivoContado = datos.EfectivoContado;
         turno.Diferencia = CalculadoraCierre.Diferencia(datos.EfectivoContado, turno.EfectivoEsperado.Value);
         turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
@@ -217,6 +237,46 @@ public static class TurnosEndpoints
         await db.SaveChangesAsync(ct);
         await transaccion.CommitAsync(ct);
 
+        return await ObtenerPorId(turno.Id, yo, db, ct);
+    }
+
+    /// <summary>
+    /// Guarda la observación del cierre (paso 2, ya viendo el resultado).
+    /// La cambia quien cerró o el dueño del turno durante la primera hora; un administrador, siempre.
+    /// </summary>
+    private static async Task<IResult> GuardarObservacion(long id, ObservacionCierreDto datos, ClaimsPrincipal yo, PosDbContext db,
+        TimeProvider reloj, CancellationToken ct)
+    {
+        var turno = await db.Turnos.FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (turno is null)
+            return Results.NotFound();
+        if (turno.CerradoEl is not { } cerradoEl)
+        {
+            return Results.Problem(title: "El turno sigue abierto",
+                detail: "La observación del cierre se escribe al cerrar el turno.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (!yo.EsAdministrador())
+        {
+            var usuarioId = yo.UsuarioId();
+            if (turno.UsuarioId != usuarioId && turno.CerradoPorId != usuarioId)
+            {
+                return Results.Problem(title: "No puede cambiar este cierre",
+                    detail: "Solo quien cerró el turno o un administrador pueden escribir la observación.", statusCode: StatusCodes.Status403Forbidden);
+            }
+            if (reloj.GetUtcNow() - cerradoEl > ObservacionCierreDto.PlazoCajero)
+            {
+                return Results.Problem(title: "Ya pasó el plazo",
+                    detail: "La observación de un cierre viejo solo la puede cambiar un administrador.", statusCode: StatusCodes.Status403Forbidden);
+            }
+        }
+
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
+
+        turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
+        await db.SaveChangesAsync(ct);
         return await ObtenerPorId(turno.Id, yo, db, ct);
     }
 
@@ -230,7 +290,7 @@ public static class TurnosEndpoints
             return Results.NotFound();
 
         // Un cajero solo ve sus propios turnos.
-        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.Puede(Permiso.Reportes))
             return Results.Forbid();
 
         var porMetodo = turno.CerradoEl is null ? [] : await TotalesPorMetodoAsync(db, turno.Id, ct);
@@ -326,5 +386,7 @@ public static class TurnosEndpoints
         t.TotalAnulado,
         t.TotalIngresos,
         t.TotalRetiros,
-        t.TotalGastos);
+        t.TotalGastos,
+        t.TotalAbonos,
+        t.AbonosEfectivo);
 }

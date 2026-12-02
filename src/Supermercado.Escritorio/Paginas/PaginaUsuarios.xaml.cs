@@ -31,6 +31,7 @@ public partial class PaginaUsuarios : UserControl, IPagina
         InitializeComponent();
         _api = api;
         _miId = miId;
+        CrearCasillasPermisos();
         Loaded += async (_, _) => await CargarAsync();
     }
 
@@ -60,6 +61,11 @@ public partial class PaginaUsuarios : UserControl, IPagina
             // Esc con cambios sin guardar: los deshace. Sin cambios: vuelve a la caja (lo hace la ventana).
             case Key.Escape when _sucio:
                 Deshacer();
+                return true;
+
+            // Supr elimina el usuario escogido (no mientras se escribe en el formulario).
+            case Key.Delete when !Formulario.IsKeyboardFocusWithin:
+                Lanzar(EliminarAsync);
                 return true;
 
             // Las flechas mueven la lista, salvo dentro de las cajas de texto del formulario.
@@ -164,6 +170,85 @@ public partial class PaginaUsuarios : UserControl, IPagina
             NuevoUsuario();
     }
 
+    /// <summary>
+    /// Desactiva el usuario tal como está guardado (no con lo que haya escrito en el formulario, que pudo descartarse).
+    /// </summary>
+    private async Task DesactivarAsync(UsuarioDto usuario)
+    {
+        _ocupado = true;
+        try
+        {
+            var datos = new GuardarUsuarioDto(usuario.Nombre, usuario.NombreUsuario, usuario.Rol, Activo: false,
+                Clave: null, DebeCambiarClave: usuario.DebeCambiarClave, Permisos: usuario.Permisos);
+            var guardado = await _api.GuardarUsuarioAsync(usuario.Id, datos);
+            _sucio = false;
+            _enFormulario = guardado;
+            await CargarAsync(guardado.Id);
+            MostrarInfo($"Se desactivó a {guardado.Nombre}: ya no puede entrar a la caja. Su historial se conserva.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo desactivar: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async void Eliminar_Click(object sender, RoutedEventArgs e) => await EliminarAsync();
+
+    /// <summary>
+    /// Elimina el usuario escogido si nunca ha trabajado (por ejemplo, creado por error). Si ya tiene ventas o turnos,
+    /// el servidor no lo deja (se perdería el historial): se ofrece desactivarlo.
+    /// </summary>
+    private async Task EliminarAsync()
+    {
+        if (_ocupado || _enFormulario is not { } usuario)
+            return;
+        if (usuario.Id == _miId)
+        {
+            MostrarError("No puede eliminar su propio usuario.");
+            return;
+        }
+        if (!ConfirmarDescartar())
+            return;
+        if (MessageBox.Show(Window.GetWindow(this)!,
+                $"¿Eliminar a {usuario.Nombre} (@{usuario.NombreUsuario})?\n\nSolo se puede si nunca ha trabajado en la caja. Esto no se puede deshacer.",
+                "Eliminar usuario", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        _ocupado = true;
+        try
+        {
+            await _api.EliminarUsuarioAsync(usuario.Id);
+            _sucio = false;
+            _enFormulario = null;
+            await CargarAsync();
+            MostrarInfo($"Se eliminó el usuario {usuario.Nombre}.");
+        }
+        catch (ErrorApiException ex) when (ex.Titulo == Supermercado.Contratos.Problemas.UsuarioConHistorial)
+        {
+            _ocupado = false;
+            if (!usuario.Activo)
+            {
+                MostrarError(ex.Message + " Ya está desactivado.");
+                return;
+            }
+            if (MessageBox.Show(Window.GetWindow(this)!, ex.Message + "\n\n¿Desactivarlo ahora?", "No se puede eliminar",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+                await DesactivarAsync(usuario);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo eliminar: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
     private async void Guardar_Click(object sender, RoutedEventArgs e) => await GuardarAsync();
 
     private void Cancelar_Click(object sender, RoutedEventArgs e) => Deshacer();
@@ -176,8 +261,47 @@ public partial class PaginaUsuarios : UserControl, IPagina
         CajaClave.Focus();
     }
 
+    /// <summary>Una casilla por permiso, con su nombre y una explicación corta.</summary>
+    private void CrearCasillasPermisos()
+    {
+        foreach (var (permiso, nombre, detalle) in Permisos.Todos)
+        {
+            var texto = new StackPanel();
+            texto.Children.Add(new TextBlock { Text = nombre, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            texto.Children.Add(new TextBlock
+            {
+                Text = detalle, FontSize = 12.5, TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource("TextoSuave"),
+            });
+            var casilla = new CheckBox { Content = texto, Tag = permiso, Margin = new Thickness(0, 7, 0, 7), VerticalContentAlignment = VerticalAlignment.Top };
+            casilla.Checked += Campo_Cambio;
+            casilla.Unchecked += Campo_Cambio;
+            ListaPermisos.Children.Add(casilla);
+        }
+    }
+
+    private Permiso PermisosMarcados() => ListaPermisos.Children.OfType<CheckBox>()
+        .Where(c => c.IsChecked == true)
+        .Aggregate(Permiso.Ninguno, (todos, c) => todos | (Permiso)c.Tag);
+
+    private void MarcarPermisos(Permiso permisos)
+    {
+        foreach (var casilla in ListaPermisos.Children.OfType<CheckBox>())
+            casilla.IsChecked = (permisos & (Permiso)casilla.Tag) != 0;
+    }
+
+    /// <summary>Los permisos solo se muestran para un cajero (un administrador puede todo).</summary>
+    private void MostrarPermisosSegunRol()
+    {
+        var esCajero = OpcionCajero.IsChecked == true;
+        PanelPermisos.Visibility = esCajero ? Visibility.Visible : Visibility.Collapsed;
+        TextoPermisosAdmin.Visibility = esCajero ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void Campo_Cambio(object sender, RoutedEventArgs e)
     {
+        if (sender == OpcionCajero || sender == OpcionAdministrador)
+            MostrarPermisosSegunRol();
         if (!_cargandoFormulario)
             _sucio = true;
     }
@@ -220,11 +344,11 @@ public partial class PaginaUsuarios : UserControl, IPagina
             _enFormulario = usuario;
             ErrorNombre.Text = ErrorUsuario.Text = ErrorClave.Text = ErrorGeneral.Text = "";
             CajaClave.Password = CajaConfirmar.Password = "";
-            CasillaTemporal.IsChecked = true;
 
             var esYo = usuario?.Id == _miId;
             BloqueRol.IsEnabled = !esYo;
             BloqueEstado.IsEnabled = !esYo;
+            BotonEliminar.IsEnabled = usuario is not null && !esYo;
             TextoNotaYo.Visibility = esYo ? Visibility.Visible : Visibility.Collapsed;
 
             if (usuario is null)
@@ -233,6 +357,7 @@ public partial class PaginaUsuarios : UserControl, IPagina
                 CajaNombre.Text = CajaUsuario.Text = "";
                 OpcionCajero.IsChecked = true;
                 OpcionActivo.IsChecked = true;
+                MarcarPermisos(Permiso.Ninguno);
                 PanelEstado.Visibility = Visibility.Collapsed;
                 PanelClaveActual.Visibility = Visibility.Collapsed;
                 PanelClaveNueva.Visibility = Visibility.Visible;
@@ -245,11 +370,13 @@ public partial class PaginaUsuarios : UserControl, IPagina
                 CajaUsuario.Text = usuario.NombreUsuario;
                 (usuario.Rol == Rol.Administrador ? OpcionAdministrador : OpcionCajero).IsChecked = true;
                 (usuario.Activo ? OpcionActivo : OpcionDesactivado).IsChecked = true;
+                MarcarPermisos(usuario.Permisos);
                 PanelEstado.Visibility = Visibility.Visible;
                 PanelClaveActual.Visibility = Visibility.Visible;
                 PanelClaveNueva.Visibility = Visibility.Collapsed;
                 TextoClave.Text = "Contraseña";
             }
+            MostrarPermisosSegunRol();
             _sucio = false;
         }
         finally
@@ -284,7 +411,7 @@ public partial class PaginaUsuarios : UserControl, IPagina
         var clave = !cambiaClave || CajaClave.Password.Length == 0 ? null : CajaClave.Password;
         var activo = existente is null || OpcionActivo.IsChecked == true;
         var datos = new GuardarUsuarioDto(CajaNombre.Text.Trim(), CajaUsuario.Text.Trim(), rol, activo, clave,
-            CasillaTemporal.IsChecked == true);
+            false, rol == Rol.Cajero ? PermisosMarcados() : Permiso.Ninguno);
 
         var errores = datos.Validar(esNuevo: existente is null);
         if (!errores.ContainsKey(nameof(datos.Clave)) && clave is not null && clave != CajaConfirmar.Password)
@@ -384,6 +511,8 @@ public partial class PaginaUsuarios : UserControl, IPagina
         public string Detalle => !Usuario.Activo ? "Desactivado: no puede entrar a la caja"
             : EsYo ? "Usted · sesión actual"
             : Usuario.DebeCambiarClave ? "Contraseña temporal: la cambia al entrar"
-            : EsAdministrador ? "Puede hacer todo" : "Vende y cobra";
+            : EsAdministrador ? "Puede hacer todo"
+            : Usuario.Permisos == Permiso.Ninguno ? "Vende y cobra"
+            : "Vende y cobra · " + string.Join(", ", Permisos.Todos.Where(p => Usuario.Permisos.HasFlag(p.Permiso)).Select(p => p.Nombre.ToLowerInvariant()));
     }
 }

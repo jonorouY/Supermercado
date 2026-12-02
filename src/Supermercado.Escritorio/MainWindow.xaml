@@ -42,6 +42,7 @@
                     </StackPanel>
                 </Button>
 
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
                 <StackPanel>
                     <Button x:Name="MenuVender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
                         <StackPanel>
@@ -61,7 +62,7 @@
                             <TextBlock Text="Retiros y gastos" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
+                    <Button x:Name="MenuCierre" Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
                         <StackPanel>
                             <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock x:Name="TextoBotonTurno" Text="Cierre de caja" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
@@ -76,6 +77,18 @@
                             <TextBlock Text="Productos" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="MenuClientes" Style="{StaticResource BotonMenu}" Click="Clientes_Click" ToolTip="Clientes, fiado y abonos (Ctrl+K)">
+                        <StackPanel>
+                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Clientes" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="MenuProveedores" Style="{StaticResource BotonMenu}" Click="Proveedores_Click" ToolTip="Proveedores (Ctrl+P)">
+                        <StackPanel>
+                            <TextBlock Text="&#xE806;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Proveedores" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="MenuReportes" Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
                         <StackPanel>
                             <TextBlock Text="&#xE9D2;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
@@ -88,13 +101,14 @@
                             <TextBlock Text="Usuarios" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (F10)">
+                    <Button x:Name="MenuAjustes" Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (F10)">
                         <StackPanel>
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Ajustes" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -356,25 +370,8 @@
                 <Grid />
             </DockPanel>
 
-            <!-- ─────────── Derecha: cliente, recibo y cobrar ─────────── -->
+            <!-- ─────────── Derecha: recibo y cobrar ─────────── -->
             <DockPanel Grid.Column="2">
-                <!-- Cliente -->
-                <Border DockPanel.Dock="Top" Style="{StaticResource Tarjeta}" Padding="20,14" Margin="0,0,0,18">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource BotonEnlace}" Click="Cliente_Click"
-                                ToolTip="Poner, cambiar o quitar el cliente de la venta (Ctrl+L)">
-                            <TextBlock x:Name="TextoBotonCliente" Text="+ Agregar" FontSize="15" />
-                        </Button>
-                        <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="17" Foreground="{StaticResource TextoSuave}"
-                                   VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <Grid VerticalAlignment="Center">
-                            <TextBlock x:Name="TextoSinCliente" Text="Sin cliente" FontSize="17" Foreground="{StaticResource TextoSuave}" />
-                            <Border x:Name="PanelCliente" Visibility="Collapsed">
-                                <TextBlock x:Name="TextoCliente" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            </Border>
-                        </Grid>
-                    </DockPanel>
-                </Border>
 
                 <!-- Cobrar, cancelar y reimprimir (abajo) -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
@@ -427,7 +424,7 @@
                                 <Image Source="Recursos/afin-pos.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
                                 <TextBlock x:Name="TextoReciboVenta" Text="Venta 1" FontFamily="Segoe UI" FontSize="22" FontWeight="Bold"
                                            HorizontalAlignment="Center" Margin="0,8,0,0" />
-                                <TextBlock x:Name="TextoReciboInfo" FontSize="12" Foreground="{StaticResource TextoSuave}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock x:Name="TextoReciboInfo" FontSize="12" Foreground="{StaticResource TextoSuave}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 <Line X2="1" Stretch="Fill" Stroke="{StaticResource BordeFuerte}" StrokeDashArray="3 3" Margin="0,16,0,10" />
                             </StackPanel>
 
@@ -486,7 +483,7 @@
 
                             <!-- Productos de la venta: tocar uno lo selecciona -->
                             <Grid>
-                                <ListBox x:Name="TablaCarrito" BorderThickness="0" Background="Transparent" Focusable="False"
+                                <ListBox x:Name="TablaCarrito" BorderThickness="0" Background="Transparent" Focusable="False" Margin="-13,0,-13,0" Language="es-CO"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          SelectionChanged="TablaCarrito_SelectionChanged"
                                          PreviewMouseLeftButtonUp="TablaCarrito_PreviewMouseLeftButtonUp">
@@ -499,7 +496,7 @@
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
                                                         <Border x:Name="Fondo" Background="Transparent" BorderBrush="Transparent"
-                                                                BorderThickness="3,0,0,0" Padding="10,8" Margin="-13,0,-13,0">
+                                                                BorderThickness="3,0,0,0" Padding="10,8">
                                                             <ContentPresenter />
                                                         </Border>
                                                         <ControlTemplate.Triggers>

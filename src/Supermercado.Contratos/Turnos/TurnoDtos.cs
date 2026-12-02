@@ -39,6 +39,24 @@ public sealed record CerrarTurnoDto(decimal EfectivoContado, string? Observacion
 }
 
 /// <summary>
+/// La observación del cierre, que se escribe en el paso 2, ya viendo si la caja cuadró.
+/// Es opcional (por ejemplo, qué pudo pasar si sobra o falta dinero).
+/// </summary>
+public sealed record ObservacionCierreDto(string? Observaciones)
+{
+    /// <summary>Un cajero solo puede cambiarla poco después de cerrar; un administrador, cuando quiera.</summary>
+    public static readonly TimeSpan PlazoCajero = TimeSpan.FromHours(1);
+
+    public Dictionary<string, string[]> Validar()
+    {
+        var errores = new Dictionary<string, string[]>();
+        if (Observaciones?.Trim().Length > CerrarTurnoDto.MaximoObservaciones)
+            errores[nameof(Observaciones)] = [$"La observación no puede tener más de {CerrarTurnoDto.MaximoObservaciones} caracteres."];
+        return errores;
+    }
+}
+
+/// <summary>
 /// Un turno de caja: desde que un cajero abre con una base hasta que cuenta el dinero y cierra.
 /// Mientras está abierto, los totales y el cuadre vienen vacíos (el cajero cuenta "a ciegas",
 /// sin ver cuánto debería haber, para que el conteo sea honesto).
@@ -66,15 +84,20 @@ public sealed record TurnoDto(
     decimal TotalAnulado = 0,
     decimal TotalIngresos = 0,
     decimal TotalRetiros = 0,
-    decimal TotalGastos = 0)
+    decimal TotalGastos = 0,
+    decimal TotalAbonos = 0,
+    decimal AbonosEfectivo = 0)
 {
     public bool Abierto => CerradoEl is null;
 
     /// <summary>
-    /// Lo que entró por tarjeta, Nequi, Daviplata y transferencias. No está en la caja: se revisa
+    /// Lo que entró por tarjeta, Nequi y transferencias (no el fiado, que no entra). No está en la caja: se revisa
     /// contra el datáfono y las apps, no se cuenta con el efectivo.
     /// </summary>
-    public decimal OtrosMedios => PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).Sum(m => m.Total);
+    public decimal OtrosMedios => PorMetodoPago.Where(m => m.MetodoPago is not (MetodoPago.Efectivo or MetodoPago.Credito)).Sum(m => m.Total);
+
+    /// <summary>Lo que se fió en el turno: no entró dinero, el cliente quedó debiendo.</summary>
+    public decimal TotalFiado => PorMetodoPago.Where(m => m.MetodoPago == MetodoPago.Credito).Sum(m => m.Total);
 }
 
 /// <summary>
@@ -87,4 +110,8 @@ public sealed record TotalPorMetodoPagoDto(MetodoPago MetodoPago, int CantidadVe
 /// Lo que la caja necesita saber al ingresar: si en esta caja ya hay un turno abierto
 /// (de este u otro cajero) y si el usuario tiene un turno abierto en otra caja.
 /// </summary>
-public sealed record TurnoActualDto(TurnoDto? TurnoDeEstaCaja, TurnoDto? TurnoDelUsuario);
+public sealed record TurnoActualDto(TurnoDto? TurnoDeEstaCaja, TurnoDto? TurnoDelUsuario, UltimoCierreDto? UltimoCierreDeEstaCaja = null);
+
+/// <summary>El último turno que se cerró en una caja: se muestra al abrir el siguiente (para usar la misma base).</summary>
+/// <param name="Diferencia">Contado − esperado: positivo si sobró dinero, negativo si faltó.</param>
+public sealed record UltimoCierreDto(string Cajero, DateTimeOffset CerradoEl, decimal BaseInicial, decimal? Diferencia);

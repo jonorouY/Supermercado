@@ -58,4 +58,10 @@ public class TurnoCaja
     public decimal TotalRetiros { get; set; }
 
     public decimal TotalGastos { get; set; }
+
+    /// <summary>Abonos de clientes a lo que deben, recibidos en el turno (todos los medios).</summary>
+    public decimal TotalAbonos { get; set; }
+
+    /// <summary>La parte de los abonos que se recibió en efectivo: suma al efectivo esperado.</summary>
+    public decimal AbonosEfectivo { get; set; }
 }

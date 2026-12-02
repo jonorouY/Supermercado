@@ -259,14 +259,23 @@
                 <DockPanel>
                     <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="3*" />
                         </Grid.ColumnDefinitions>
-                        <Button Focusable="False" Click="Cancelar_Click" Padding="12,12" ToolTip="Deshacer lo que se escribió">
+                        <Button x:Name="BotonEliminar" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Eliminar_Click" Padding="16,12"
+                                ToolTip="Eliminar el usuario (solo si nunca ha trabajado; si no, se desactiva)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Eliminar" FontSize="16" FontWeight="SemiBold" />
+                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Supr" Style="{StaticResource TextoChip}" /></Border>
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Focusable="False" Click="Cancelar_Click" Padding="12,12" ToolTip="Deshacer lo que se escribió">
                             <TextBlock Text="Cancelar" FontSize="16" FontWeight="SemiBold" />
                         </Button>
-                        <Button x:Name="BotonGuardar" Grid.Column="2" Style="{StaticResource BotonNaranja}" Focusable="False"
+                        <Button x:Name="BotonGuardar" Grid.Column="4" Style="{StaticResource BotonNaranja}" Focusable="False"
                                 Click="Guardar_Click" Padding="12,12" ToolTip="Guardar (Enter)">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -278,7 +287,7 @@
 
                     <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" />
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-20,0" Padding="0,0,8,0">
                         <StackPanel x:Name="Formulario">
                             <TextBlock x:Name="TextoTituloFormulario" Text="EDITAR USUARIO" Style="{StaticResource EtiquetaSeccion}" />
 
@@ -301,6 +310,19 @@
                                 </UniformGrid>
                             </Border>
 
+                            <!-- Permisos: tareas de administrador que se le dan a un cajero. -->
+                            <StackPanel x:Name="PanelPermisos">
+                                <TextBlock Text="Permisos del cajero" Style="{StaticResource EtiquetaCampo}" />
+                                <TextBlock Text="Lo que puede hacer sin pedir la clave de un administrador. Vender y cobrar siempre puede."
+                                           Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1"
+                                        CornerRadius="12" Padding="14,6">
+                                    <StackPanel x:Name="ListaPermisos" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="TextoPermisosAdmin" Text="Un administrador puede hacer todo: no necesita permisos."
+                                       Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" Margin="0,10,0,0" />
+
                             <TextBlock x:Name="TextoClave" Text="Contraseña" Style="{StaticResource EtiquetaCampo}" />
                             <!-- Al modificar: la contraseña no se ve; "Cambiar" deja escribir una nueva -->
                             <Border x:Name="PanelClaveActual" Background="{StaticResource Superficie}" BorderBrush="{StaticResource BordeFuerte}"
@@ -317,8 +339,6 @@
                                 <PasswordBox x:Name="CajaClave" FontSize="16" Padding="14,10" MaxLength="100" PasswordChanged="Campo_Cambio" />
                                 <TextBlock Text="Repita la contraseña" Style="{StaticResource EtiquetaCampo}" Margin="0,10,0,6" FontWeight="Normal" />
                                 <PasswordBox x:Name="CajaConfirmar" FontSize="16" Padding="14,10" MaxLength="100" PasswordChanged="Campo_Cambio" />
-                                <CheckBox x:Name="CasillaTemporal" Content="Es temporal: debe cambiarla al entrar" IsChecked="True"
-                                          Margin="0,10,0,0" VerticalContentAlignment="Center" Focusable="False" />
                             </StackPanel>
                             <TextBlock x:Name="ErrorClave" Style="{StaticResource TextoErrorCampo}" />
 
@@ -361,6 +381,7 @@
                 <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger usuario      " />
                 <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" nuevo      " />
                 <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" guardar      " />
+                <Run Text="Supr" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" eliminar      " />
                 <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" deshacer / volver a la caja" />
             </TextBlock>
         </Border>

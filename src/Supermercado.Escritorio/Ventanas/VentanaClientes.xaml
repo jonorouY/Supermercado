@@ -1,49 +1,221 @@
 <Window x:Class="Supermercado.Escritorio.Ventanas.VentanaClientes"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Clientes"
-        Width="900" Height="580" MinWidth="650" MinHeight="380"
-        WindowStartupLocation="CenterOwner"
+        Title="Escoger cliente"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        Background="#8C1F1B18" Foreground="{StaticResource Texto}"
         ShowInTaskbar="False"
         FontSize="16"
+        SourceInitialized="Window_SourceInitialized"
         Loaded="Window_Loaded"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
-            <TextBlock x:Name="TextoAtajos" Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / poner en la venta   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: modificar   ·   F4: quitar el cliente de la venta   ·   Supr: eliminar   ·   Esc: volver" />
-        </Border>
 
-        <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
+    <!-- Tarjeta sobre la caja oscurecida -->
+    <Border Background="{StaticResource Superficie}" CornerRadius="22" MaxWidth="1400" MaxHeight="860" Margin="50,40">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.25" />
+        </Border.Effect>
+        <DockPanel>
+            <!-- ─────────── Título ─────────── -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="26,18">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Focusable="False" Click="Volver_Click" Padding="16,9">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource Iconos}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Volver" FontSize="16" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="22" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <TextBlock Text="Escoger cliente" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TextoSubtitulo" FontSize="15" Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" Margin="14,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
-        <Grid DockPanel.Dock="Top" Margin="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Buscar:" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBox x:Name="CajaBusqueda" Grid.Column="1" Padding="4"
-                     ToolTip="Nombre o número de documento. Enter para buscar." />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-                <Button Content="Nuevo (F2)" Padding="12,4" Focusable="False" Click="Nuevo_Click" />
-                <Button Content="Modificar (F3)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Modificar_Click" />
-                <Button x:Name="BotonQuitar" Content="Quitar de la venta (F4)" Padding="12,4" Margin="8,0,0,0"
-                        Focusable="False" Click="Quitar_Click" Visibility="Collapsed" />
-            </StackPanel>
-        </Grid>
+            <!-- ─────────── Atajos ─────────── -->
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,22,22" Padding="26,13">
+                <TextBlock Foreground="White" FontSize="14" TextWrapping="Wrap">
+                    <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" poner en la venta     " />
+                    <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" moverse     " />
+                    <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" nuevo     " />
+                    <Run Text="F3" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" modificar     " />
+                    <Run x:Name="AtajoQuitar" Text="" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run x:Name="AtajoQuitarTexto" Text="" />
+                    <Run Text="F5" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" abono     " />
+                    <Run Text="Supr" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" eliminar     " />
+                    <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" volver" />
+                </TextBlock>
+            </Border>
 
-        <DataGrid x:Name="TablaClientes" Margin="12,0,12,8"
-                  AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" SelectionMode="Single"
-                  HeadersVisibility="Column" AlternatingRowBackground="#FFF5F7FA"
-                  MouseDoubleClick="TablaClientes_MouseDoubleClick">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Documento" Binding="{Binding Documento}" Width="170" />
-                <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" />
-                <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="140" />
-                <DataGridTextColumn Header="Correo" Binding="{Binding Correo}" Width="200" />
-            </DataGrid.Columns>
-        </DataGrid>
-    </DockPanel>
+            <Grid Margin="26,20,26,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="380" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- ─────────── Buscador y botones ─────────── -->
+                <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
+                    <Button DockPanel.Dock="Right" Focusable="False" Click="Abono_Click" Padding="16,0" Height="56" Margin="12,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Abono" FontSize="16" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F5" Style="{StaticResource TextoChip}" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Focusable="False" Click="Modificar_Click" Padding="16,0" Height="56" Margin="12,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Modificar" FontSize="16" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F3" Style="{StaticResource TextoChip}" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Nuevo_Click" Padding="18,0" Height="56" Margin="12,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Nuevo" FontSize="16" />
+                            <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="F2" FontSize="12" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <Border BorderBrush="{StaticResource Texto}" BorderThickness="2" CornerRadius="12" Height="56" Padding="16,0" Background="{StaticResource Superficie}">
+                        <DockPanel>
+                            <TextBlock Text="&#xE721;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock DockPanel.Dock="Right" Text="Nombre, documento o teléfono" FontSize="14" Foreground="{StaticResource TextoSuave}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBox x:Name="CajaBusqueda" FontSize="19" BorderThickness="0" Background="Transparent" Padding="0"
+                                     VerticalContentAlignment="Center" TextChanged="CajaBusqueda_TextChanged" />
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+
+                <!-- ─────────── Lista ─────────── -->
+                <Border Grid.Row="1" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="14">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="18,12,15,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="190" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="DOCUMENTO" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="1" Text="NOMBRE" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="2" Text="TELÉFONO" Style="{StaticResource EncabezadoColumna}" />
+                                <TextBlock Grid.Column="3" Text="DEBE" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                                <TextBlock Grid.Column="4" Text="CORREO" Style="{StaticResource EncabezadoColumna}" />
+                            </Grid>
+                        </Border>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,0" Padding="16,10">
+                            <TextBlock x:Name="TextoEstado" FontSize="14" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" />
+                        </Border>
+                        <Grid>
+                            <ListBox x:Name="TablaClientes" Style="{StaticResource ListaLimpia}" ItemContainerStyle="{StaticResource FilaLista}"
+                                     Focusable="False" SelectionChanged="TablaClientes_SelectionChanged" MouseDoubleClick="TablaClientes_MouseDoubleClick">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Height="46">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="190" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Documento}" FontFamily="{StaticResource Recibo}" FontSize="14" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource TextoSuave}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Nombre}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Telefono}" FontFamily="{StaticResource Recibo}" FontSize="14"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Debe}" Foreground="{Binding ColorDebe}" FontSize="16" FontWeight="Bold"
+                                                       VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                                            <TextBlock Grid.Column="4" Text="{Binding Correo}" FontSize="14" Foreground="{StaticResource TextoSuave}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="TextoListaVacia" Visibility="Collapsed" Style="{StaticResource TextoEtiqueta}" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="20" />
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <!-- ─────────── Cliente seleccionado ─────────── -->
+                <Border Grid.Row="1" Grid.Column="2" Background="#FBF8F5" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="14" Padding="22,18">
+                    <DockPanel>
+                        <!-- Botones -->
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <Button x:Name="BotonPoner" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Poner_Click" Padding="12,14">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock Text="Poner en la venta" FontSize="18" />
+                                    <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BotonQuitar" Focusable="False" Click="Quitar_Click" Padding="12,11" Margin="0,10,0,0" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE711;" FontFamily="{StaticResource Iconos}" FontSize="12" Foreground="{StaticResource Rojo}"
+                                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock Text="Quitar cliente de la venta" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Rojo}" />
+                                    <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F4" Style="{StaticResource TextoChip}" /></Border>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel x:Name="PanelSeleccionado">
+                            <TextBlock Text="CLIENTE SELECCIONADO" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AcentoTexto}" />
+                            <DockPanel Margin="0,12,0,0">
+                                <Border Background="{StaticResource Acento}" CornerRadius="26" Width="52" Height="52" Margin="0,0,14,0">
+                                    <TextBlock x:Name="TextoIniciales" FontSize="19" FontWeight="Bold" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TextoNombre" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TextoDatos" FontFamily="{StaticResource Recibo}" FontSize="13" Foreground="{StaticResource TextoSuave}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Border BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,0" Margin="0,16,0,0" />
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock x:Name="TextoDebe" DockPanel.Dock="Right" FontSize="17" FontWeight="Bold" />
+                                <TextBlock Text="Debe hoy" FontSize="16" Foreground="{StaticResource TextoSuave}" />
+                            </DockPanel>
+                            <StackPanel x:Name="PanelEstaVenta">
+                                <Border BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock x:Name="TextoEstaVenta" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" />
+                                    <TextBlock Text="+ Esta venta" FontSize="16" Foreground="{StaticResource TextoSuave}" />
+                                </DockPanel>
+                                <Border BorderBrush="{StaticResource BordeFuerte}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock x:Name="TextoQuedaria" DockPanel.Dock="Right" FontSize="22" FontWeight="Bold" />
+                                    <TextBlock Text="Quedaría debiendo" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                            <DockPanel Margin="0,16,0,0">
+                                <Border x:Name="PastillaCupo" DockPanel.Dock="Right" CornerRadius="10" Padding="9,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TextoPastillaCupo" FontSize="12" FontWeight="Bold" />
+                                </Border>
+                                <TextBlock x:Name="TextoCupo" DockPanel.Dock="Right" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Cupo de crédito" FontSize="16" Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,14,0,0">
+                                <TextBlock x:Name="TextoUltimoAbono" DockPanel.Dock="Right" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="Último abono" FontSize="16" Foreground="{StaticResource TextoSuave}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Border>
 </Window>

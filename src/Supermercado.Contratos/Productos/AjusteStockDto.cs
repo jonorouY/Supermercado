@@ -26,7 +26,9 @@ public enum TipoMovimiento
 /// Sumar o restar inventario a un producto. La cantidad es relativa (+12 llegaron, -2 se dañaron),
 /// así nunca se pisan las ventas que las cajas hacen al mismo tiempo.
 /// </summary>
-public sealed record AjusteStockDto(decimal Cantidad, TipoMovimiento Tipo = TipoMovimiento.Ajuste, string? Nota = null)
+/// <param name="CostoUnitario">Solo al llegar mercancía: el nuevo costo por unidad del producto (null: no se cambia).</param>
+public sealed record AjusteStockDto(decimal Cantidad, TipoMovimiento Tipo = TipoMovimiento.Ajuste, string? Nota = null,
+    decimal? CostoUnitario = null)
 {
     public const int MaximoNota = 200;
 
@@ -46,6 +48,14 @@ public sealed record AjusteStockDto(decimal Cantidad, TipoMovimiento Tipo = Tipo
         else if (Tipo == TipoMovimiento.Compra && Cantidad < 0)
             errores.TryAdd(nameof(Cantidad), ["Una compra debe sumar inventario (cantidad positiva)."]);
 
+        if (CostoUnitario is { } costo)
+        {
+            if (Tipo != TipoMovimiento.Compra)
+                errores[nameof(CostoUnitario)] = ["El costo solo se cambia cuando llega mercancía."];
+            else if (costo <= 0 || costo > GuardarProductoDto.MaximoPrecio)
+                errores[nameof(CostoUnitario)] = [$"El costo debe ser mayor que cero y máximo {GuardarProductoDto.MaximoPrecio:N0}."];
+        }
+
         if (Nota is { Length: > MaximoNota })
             errores[nameof(Nota)] = [$"La nota no puede tener más de {MaximoNota} caracteres."];
 
@@ -62,4 +72,5 @@ public sealed record MovimientoInventarioDto(
     string? Nota,
     long? VentaId,
     int? UsuarioId,
-    DateTimeOffset FechaHora);
+    DateTimeOffset FechaHora,
+    string? Usuario = null);

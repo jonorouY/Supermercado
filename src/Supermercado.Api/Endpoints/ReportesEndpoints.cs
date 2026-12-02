@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Reportes;
 using Supermercado.Contratos.Ventas;
 
@@ -20,7 +21,7 @@ public static class ReportesEndpoints
     {
         var grupo = app.MapGroup(Rutas.Reportes)
             .WithTags("Reportes")
-            .RequireAuthorization(Politicas.Administrador);
+            .RequireAuthorization(Politicas.Con(Permiso.Reportes));
 
         grupo.MapGet("/ventas", Ventas);
         grupo.MapGet("/cierres", Cierres);
@@ -113,6 +114,7 @@ public static class ReportesEndpoints
             .Select(d => new
             {
                 d.ProductoId,
+                d.Producto!.CategoriaId,
                 d.PorcentajeIva,
                 d.Cantidad,
                 d.Base,
@@ -139,6 +141,33 @@ public static class ReportesEndpoints
         var datosProductos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => new { p.CodigoBarras, p.Nombre }, ct);
+
+        // Ventas por categoría (con la categoría que el producto tiene hoy).
+        var categorias = await detalles
+            .GroupBy(d => d.CategoriaId)
+            .Select(g => new
+            {
+                CategoriaId = g.Key,
+                Productos = g.Select(d => d.ProductoId).Distinct().Count(),
+                Cantidad = g.Sum(d => d.Cantidad),
+                Total = g.Sum(d => d.Total),
+                Costo = g.Sum(d => d.Costo),
+            })
+            .ToListAsync(ct);
+        var idsCategorias = categorias.Where(c => c.CategoriaId != null).Select(c => c.CategoriaId!.Value).ToList();
+        var nombresCategorias = await db.Categorias.AsNoTracking()
+            .Where(c => idsCategorias.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Nombre, ct);
+        var porCategoria = categorias
+            .Select(c => new VentasPorCategoriaDto(
+                c.CategoriaId,
+                c.CategoriaId is { } id ? nombresCategorias.GetValueOrDefault(id, $"Categoría {id}") : VentasPorCategoriaDto.SinCategoria,
+                c.Productos,
+                c.Cantidad,
+                c.Total,
+                Redondear(c.Total - c.Costo)))
+            .OrderByDescending(c => c.Total)
+            .ToList();
 
         // Productos activos que no se vendieron ni una vez en el periodo (algunos nombres, para mostrar).
         var vendidos = vigentes.SelectMany(v => v.Detalles).Select(d => d.ProductoId);
@@ -176,7 +205,8 @@ public static class ReportesEndpoints
             ventas.Count(v => v.Descuento > 0),
             porHora,
             cantidadSinVentas,
-            ejemplosSinVentas));
+            ejemplosSinVentas,
+            porCategoria));
     }
 
     /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>
