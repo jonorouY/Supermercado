@@ -181,7 +181,7 @@ public partial class VentanaEditarProducto : Window
             Categoria: ListaCategorias.Text.Trim());      // vacío = sin categoría; si es nueva, se crea
 
         // Las mismas reglas que revisa el servidor (para no esperar la respuesta de la red).
-        foreach (var (campo, mensajes) in datos.Validar())
+        foreach (var (campo, mensajes) in datos.Validar(precioAnterior: _existente?.PrecioVenta))
             errores.TryAdd(campo, mensajes);
 
         if (errores.Count == 0)

@@ -35,6 +35,14 @@ public class GuardarProductoDtoTests
         Assert.True((Valido() with { PrecioVenta = 0m }).Validar().ContainsKey("PrecioVenta"));
 
     [Fact]
+    public void Un_producto_viejo_en_cero_se_puede_guardar_sin_cambiarle_el_precio()
+    {
+        Assert.False((Valido() with { PrecioVenta = 0m }).Validar(precioAnterior: 0m).ContainsKey("PrecioVenta"));
+        // Pero no se puede bajar a $0 un producto que tenía precio.
+        Assert.True((Valido() with { PrecioVenta = 0m }).Validar(precioAnterior: 2_800m).ContainsKey("PrecioVenta"));
+    }
+
+    [Fact]
     public void Precio_exagerado_es_error() =>
         Assert.True((Valido() with { PrecioVenta = GuardarProductoDto.MaximoPrecio + 1 }).Validar().ContainsKey("PrecioVenta"));
 

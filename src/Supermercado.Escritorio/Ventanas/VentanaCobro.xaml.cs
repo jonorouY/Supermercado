@@ -57,7 +57,7 @@ public partial class VentanaCobro : Window
                 HorizontalContentAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 6, 0, 0),
             };
-            valor.TextChanged += (_, _) => MostrarResultado();
+            valor.TextChanged += (_, _) => AlCambiarValor(metodo, valor);
             valor.GotKeyboardFocus += (_, _) => valor.SelectAll();
 
             TextBox? referencia = null;
@@ -93,9 +93,40 @@ public partial class VentanaCobro : Window
     /// </summary>
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        Efectivo.Valor.Text = Numeros.MostrarPrecio(_total);
+        PonerEfectivo(Numeros.MostrarPrecio(_total), automatico: true);
         Efectivo.Valor.Focus();
         Efectivo.Valor.SelectAll();
+    }
+
+    // True mientras el efectivo tiene el total que se puso solo al abrir (el cajero no lo ha tocado).
+    private bool _efectivoAutomatico;
+    private bool _ajustandoEfectivo;
+
+    /// <summary>Cambia el efectivo desde el código (no cuenta como algo que escribió el cajero).</summary>
+    private void PonerEfectivo(string texto, bool automatico)
+    {
+        _ajustandoEfectivo = true;
+        Efectivo.Valor.Text = texto;
+        _ajustandoEfectivo = false;
+        _efectivoAutomatico = automatico;
+        MostrarResultado();
+    }
+
+    /// <summary>
+    /// Cuando el cajero escribe en un medio que no es efectivo, el total que se había puesto solo en efectivo se
+    /// quita (si no, la pantalla mostraría todo el total como cambio). Lo que el cajero escribió en efectivo
+    /// nunca se borra solo.
+    /// </summary>
+    private void AlCambiarValor(MetodoPago metodo, TextBox caja)
+    {
+        if (!_ajustandoEfectivo)
+        {
+            if (metodo == MetodoPago.Efectivo)
+                _efectivoAutomatico = false;
+            else if (_efectivoAutomatico && caja.Text.Trim().Length > 0)
+                PonerEfectivo("", automatico: false);
+        }
+        MostrarResultado();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -107,8 +138,8 @@ public partial class VentanaCobro : Window
             e.Handled = true;
             // Si el efectivo sigue con el total que se puso solo al abrir, el cliente no paga en efectivo:
             // se borra para que este medio reciba todo lo que falta.
-            if (Efectivo.Valor.Text == Numeros.MostrarPrecio(_total))
-                Efectivo.Valor.Text = "";
+            if (_efectivoAutomatico)
+                PonerEfectivo("", automatico: false);
             var otros = _filas.Where(f => f != fila && f.Metodo != MetodoPago.Efectivo).Sum(f => LeerValor(f) ?? 0);
             var efectivo = LeerValor(Efectivo) ?? 0;
             var falta = Math.Max(0, _total - otros - efectivo);

@@ -591,7 +591,8 @@ public partial class MainWindow : Window
                 ProductoDto? producto = null;
                 try { producto = await _api.ObtenerProductoAsync(linea.ProductoId); }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
-                if (producto is not { Activo: true })
+                // Igual que al pasar un código: desactivados y productos sin precio ($0) no entran.
+                if (producto is not { Activo: true } || producto.PrecioVenta <= 0)
                 {
                     omitidos.Add(linea.Nombre);
                     continue;
@@ -638,7 +639,7 @@ public partial class MainWindow : Window
         var abiertas = _ventas.Count(v => !v.Carrito.EstaVacio);
         var texto = $"Se recuperaron {abiertas} venta(s) sin cobrar de esta caja (arriba; Ctrl+Tab para cambiar).";
         if (omitidos.Count > 0)
-            MostrarError(texto + " No se agregaron (ya no existen o están desactivados): " + string.Join(", ", omitidos) + ".");
+            MostrarError(texto + " No se agregaron (ya no existen, están desactivados o no tienen precio): " + string.Join(", ", omitidos) + ".");
         else
             MostrarInfo(texto);
     }

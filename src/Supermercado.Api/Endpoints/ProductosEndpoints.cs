@@ -91,7 +91,7 @@ public static class ProductosEndpoints
                 var propuesto = new GuardarProductoDto(codigo, nombre, fila.PrecioVenta ?? existente.PrecioVenta,
                     fila.Costo ?? existente.Costo, fila.PorcentajeIva ?? existente.PorcentajeIva, Stock: 0,
                     StockMinimo: fila.StockMinimo ?? existente.StockMinimo);
-                var errores = propuesto.Validar();
+                var errores = propuesto.Validar(precioAnterior: existente.PrecioVenta);
                 if (errores.Count > 0)
                 {
                     filas.Add(Error(string.Join(" ", errores.Values.SelectMany(v => v))));
@@ -304,13 +304,14 @@ public static class ProductosEndpoints
     private static async Task<IResult> Actualizar(int id, GuardarProductoDto datos, ClaimsPrincipal yo, PosDbContext db,
         TimeProvider reloj, CancellationToken ct)
     {
-        var errores = datos.Validar();
-        if (errores.Count > 0)
-            return Results.ValidationProblem(errores);
-
         var producto = await db.Productos.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (producto is null)
             return Results.NotFound();
+
+        // Con el precio guardado: un producto viejo en $0 se puede seguir modificando sin ponerle precio.
+        var errores = datos.Validar(precioAnterior: producto.PrecioVenta);
+        if (errores.Count > 0)
+            return Results.ValidationProblem(errores);
 
         if (datos.Version is int versionLeida && versionLeida != producto.Version)
             return ProductoModificado();
