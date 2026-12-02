@@ -409,10 +409,14 @@ public sealed class ClienteApi : IDisposable
 
     // ───────────────────────────── Clientes ─────────────────────────────
 
-    /// <summary>Clientes que coinciden por nombre o documento (sin búsqueda: los más recientes).</summary>
-    public async Task<IReadOnlyList<ClienteDto>> BuscarClientesAsync(string? buscar, CancellationToken ct = default)
+    /// <summary>
+    /// Clientes que coinciden por nombre o documento (sin búsqueda: los más recientes), con lo que debe cada uno.
+    /// Con <paramref name="conDeuda"/>, solo los que deben (los que más deben primero).
+    /// </summary>
+    public async Task<IReadOnlyList<ClienteDto>> BuscarClientesAsync(string? buscar, bool conDeuda = false, CancellationToken ct = default)
     {
-        var url = Relativa(Rutas.Clientes) + (string.IsNullOrWhiteSpace(buscar) ? "" : "?buscar=" + Uri.EscapeDataString(buscar.Trim()));
+        var url = Relativa(Rutas.Clientes) + "?conDeuda=" + (conDeuda ? "true" : "false") +
+                  (string.IsNullOrWhiteSpace(buscar) ? "" : "&buscar=" + Uri.EscapeDataString(buscar.Trim()));
         using var respuesta = await _http.GetAsync(url, ct);
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<List<ClienteDto>>(ct) ?? [];
@@ -437,6 +441,24 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<ClienteDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cliente.");
+    }
+
+    /// <summary>Lo que debe un cliente, su cupo y sus fiados y abonos.</summary>
+    public async Task<EstadoCreditoDto> EstadoCreditoAsync(int clienteId, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Clientes)}/{clienteId}/credito", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoCreditoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la cuenta del cliente.");
+    }
+
+    /// <summary>Registra un abono del cliente en el turno abierto. Devuelve la cuenta ya actualizada.</summary>
+    public async Task<EstadoCreditoDto> RegistrarAbonoAsync(int clienteId, RegistrarAbonoDto abono, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Clientes)}/{clienteId}/abonos", abono, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<EstadoCreditoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la cuenta del cliente.");
     }
 
     /// <summary>Elimina un cliente sin ventas. Solo administrador.</summary>

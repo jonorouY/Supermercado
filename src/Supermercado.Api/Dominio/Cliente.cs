@@ -23,6 +23,9 @@ public class Cliente
 
     public string? Direccion { get; set; }
 
+    /// <summary>Hasta cuánto se le fía sin clave de administrador (0: cada fiado la pide).</summary>
+    public decimal CupoCredito { get; set; }
+
     public DateTimeOffset CreadoEl { get; set; }
 }
 

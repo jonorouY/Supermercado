@@ -10,4 +10,5 @@ public static class Problemas
     public const string SinTurno = "No hay turno abierto";
     public const string ProductoModificado = "Otra persona modificó el producto";
     public const string DescuentoSinAutorizacion = "El descuento necesita autorización";
+    public const string CreditoSinAutorizacion = "El crédito pasa del cupo";
 }

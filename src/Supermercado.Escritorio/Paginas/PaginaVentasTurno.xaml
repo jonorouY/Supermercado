@@ -63,7 +63,7 @@
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Tarjeta}" Margin="8,0" Padding="22,20"
-                    ToolTip="Transferencias, Nequi, Daviplata y ventas pagadas con varios medios">
+                    ToolTip="Transferencias, Nequi, fiado (crédito) y ventas pagadas con varios medios">
                 <StackPanel>
                     <TextBlock Text="TRANSFERENCIA Y OTROS" Style="{StaticResource EncabezadoColumna}" />
                     <TextBlock x:Name="TextoOtros" Text="$ 0" FontSize="34" FontWeight="Bold" Margin="0,6,0,0" />

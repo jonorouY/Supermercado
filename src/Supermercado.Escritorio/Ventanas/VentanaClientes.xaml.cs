@@ -16,14 +16,20 @@ public partial class VentanaClientes : Window
 {
     private readonly ClienteApi _api;
     private readonly ClienteDto? _actual;
+    private readonly int _numeroCaja;
+    private readonly bool _esAdministrador;
     private string? _ultimaBusqueda;
 
     /// <param name="actual">El cliente que ya tiene la venta (para poder quitarlo), o null.</param>
-    public VentanaClientes(ClienteApi api, ClienteDto? actual)
+    /// <param name="numeroCaja">Caja en la que se reciben los abonos.</param>
+    /// <param name="esAdministrador">Solo un administrador cambia el cupo de crédito.</param>
+    public VentanaClientes(ClienteApi api, ClienteDto? actual, int numeroCaja, bool esAdministrador)
     {
         InitializeComponent();
         _api = api;
         _actual = actual;
+        _numeroCaja = numeroCaja;
+        _esAdministrador = esAdministrador;
         if (actual is not null)
         {
             BotonQuitar.Visibility = Visibility.Visible;
@@ -110,6 +116,11 @@ public partial class VentanaClientes : Window
                 DialogResult = true;
                 return;
 
+            case Key.F5:
+                e.Handled = true;
+                await AbonoAsync();
+                break;
+
             case Key.Delete when !(CajaBusqueda.IsKeyboardFocusWithin && CajaBusqueda.Text.Length > 0):
                 e.Handled = true;
                 await EliminarAsync();
@@ -142,7 +153,7 @@ public partial class VentanaClientes : Window
     /// <summary>F2: crea el cliente (con lo escrito en la búsqueda) y lo pone en la venta.</summary>
     private async Task NuevoAsync()
     {
-        var ventana = new VentanaEditarCliente(_api, null, CajaBusqueda.Text) { Owner = this };
+        var ventana = new VentanaEditarCliente(_api, null, CajaBusqueda.Text, _esAdministrador) { Owner = this };
         if (ventana.ShowDialog() == true && ventana.Guardado is { } creado)
         {
             Escogido = creado;
@@ -157,7 +168,7 @@ public partial class VentanaClientes : Window
     {
         if (Seleccionado is not { } cliente)
             return;
-        var ventana = new VentanaEditarCliente(_api, cliente) { Owner = this };
+        var ventana = new VentanaEditarCliente(_api, cliente, puedeCambiarCupo: _esAdministrador) { Owner = this };
         if (ventana.ShowDialog() == true && ventana.Guardado is { } guardado)
         {
             await BuscarAsync(guardado.Id);
@@ -187,6 +198,26 @@ public partial class VentanaClientes : Window
             MostrarError("No se pudo eliminar: " + ex.Message);
         }
     }
+
+    /// <summary>F5: el cliente seleccionado paga parte o todo lo que debe.</summary>
+    private async Task AbonoAsync()
+    {
+        if (Seleccionado is not { } cliente)
+        {
+            MostrarError("Escoja en la lista el cliente que va a abonar.");
+            return;
+        }
+        var ventana = new VentanaAbono(_api, cliente, _numeroCaja) { Owner = this };
+        if (ventana.ShowDialog() == true && ventana.Resultado is { } estado)
+        {
+            await BuscarAsync(cliente.Id);
+            MostrarInfo(estado.Saldo > 0
+                ? $"Abono registrado. {cliente.Nombre} ahora debe {estado.Saldo:C0}."
+                : $"Abono registrado. {cliente.Nombre} quedó a paz y salvo.");
+        }
+    }
+
+    private void Abono_Click(object sender, RoutedEventArgs e) => _ = AbonoAsync();
 
     private void Nuevo_Click(object sender, RoutedEventArgs e) => _ = NuevoAsync();
 

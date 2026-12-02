@@ -74,6 +74,17 @@ public static class DisenoTiquete
         if (venta.Cambio > 0)
             t.Add(new(DosColumnas("Cambio", Dinero(venta.Cambio), columnas), Negrita: true));
 
+        // Fiado: el cliente firma lo que queda debiendo.
+        if (venta.Pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor) is > 0 and var fiado)
+        {
+            t.Add(Separador(columnas));
+            t.Add(new(DosColumnas("A CREDITO", Dinero(fiado), columnas), Negrita: true));
+            t.Add(new(""));
+            t.Add(new(""));
+            t.Add(new(new string('_', Math.Min(columnas, 32))));
+            t.Add(new("Firma del cliente"));
+        }
+
         // Discriminación del IVA por tarifa (base gravable e impuesto).
         if (venta.DesgloseIva.Count > 0)
         {
@@ -139,6 +150,8 @@ public static class DisenoTiquete
         t.Add(new(DosColumnas("Base inicial", Dinero(turno.BaseInicial), columnas)));
         var efectivo = turno.PorMetodoPago.Where(m => m.MetodoPago == MetodoPago.Efectivo).Sum(m => m.Total);
         t.Add(new(DosColumnas("Ventas en efectivo", Dinero(efectivo), columnas)));
+        if (turno.AbonosEfectivo > 0)
+            t.Add(new(DosColumnas("+ Abonos en efectivo", Dinero(turno.AbonosEfectivo), columnas)));
         if (turno.TotalIngresos > 0)
             t.Add(new(DosColumnas("+ Ingresos a la caja", Dinero(turno.TotalIngresos), columnas)));
         if (turno.TotalRetiros > 0)

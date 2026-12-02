@@ -53,6 +53,9 @@ public class Venta
     /// </summary>
     public int? DescuentoAutorizadoPorId { get; set; }
 
+    /// <summary>Administrador que autorizó fiar por encima del cupo del cliente (null si no hizo falta).</summary>
+    public int? CreditoAutorizadoPorId { get; set; }
+
     /// <summary>El cliente de la venta (opcional): sale en el tiquete y servirá para la factura electrónica.</summary>
     public int? ClienteId { get; set; }
 

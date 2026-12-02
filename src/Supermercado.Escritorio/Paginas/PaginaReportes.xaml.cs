@@ -529,6 +529,7 @@ public partial class PaginaReportes : UserControl, IPagina
         MetodoPago.Nequi => (Brush)FindResource("Oscuro"),
         MetodoPago.Daviplata => new SolidColorBrush(Color.FromRgb(0x9E, 0x8E, 0x80)),
         MetodoPago.Transferencia => new SolidColorBrush(Color.FromRgb(0xC9, 0xBD, 0xB1)),
+        MetodoPago.Credito => new SolidColorBrush(Color.FromRgb(0xC2, 0x61, 0x1F)),
         _ => (Brush)FindResource("BordeFuerte"),
     };
 

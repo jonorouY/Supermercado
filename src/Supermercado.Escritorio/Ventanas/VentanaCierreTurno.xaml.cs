@@ -125,7 +125,7 @@ public partial class VentanaCierreTurno : Window
             Fila("  − Gastos", t.TotalGastos.ToString("C0"));
 
         // Tarjeta y transferencias no están en la caja: se revisan contra el datáfono y las apps.
-        var otros = t.PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).ToList();
+        var otros = t.PorMetodoPago.Where(m => m.MetodoPago is not (MetodoPago.Efectivo or MetodoPago.Credito)).ToList();
         if (otros.Count > 0)
         {
             Fila("", "");
@@ -135,10 +135,25 @@ public partial class VentanaCierreTurno : Window
             Fila("  Total otros medios", t.OtrosMedios.ToString("C0"), negrita: true);
         }
 
+        // Fiado: no entró dinero, los clientes quedaron debiendo. Abonos: lo que pagaron de sus deudas.
+        if (t.TotalFiado > 0 || t.TotalAbonos > 0)
+        {
+            Fila("", "");
+            Fila("Crédito (fiado)", "", negrita: true);
+            if (t.TotalFiado > 0)
+                Fila("  Fiado en el turno (no entró dinero)", t.TotalFiado.ToString("C0"));
+            if (t.TotalAbonos > 0)
+                Fila("  Abonos recibidos", t.TotalAbonos.ToString("C0"));
+        }
+
         Fila("", "");
         Fila("Efectivo en la caja", "", negrita: true);
         Fila("  Base inicial", t.BaseInicial.ToString("C0"));
-        Fila("+ Ventas en efectivo", (t.EfectivoEsperado - t.BaseInicial)?.ToString("C0") ?? "-");
+        Fila("+ Ventas en efectivo", (t.EfectivoEsperado - t.BaseInicial - t.AbonosEfectivo - t.TotalIngresos + t.TotalRetiros + t.TotalGastos)?.ToString("C0") ?? "-");
+        if (t.AbonosEfectivo > 0)
+            Fila("+ Abonos en efectivo", t.AbonosEfectivo.ToString("C0"));
+        if (t.TotalIngresos > 0 || t.TotalRetiros > 0 || t.TotalGastos > 0)
+            Fila("± Ingresos, retiros y gastos", (t.TotalIngresos - t.TotalRetiros - t.TotalGastos).ToString("C0"));
         Fila("= Debería haber", t.EfectivoEsperado?.ToString("C0") ?? "-", negrita: true);
         Fila("Contado", t.EfectivoContado?.ToString("C0") ?? "-", negrita: true);
 

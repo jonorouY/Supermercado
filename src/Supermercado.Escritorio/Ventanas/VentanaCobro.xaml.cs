@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 
@@ -9,21 +10,26 @@ namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
 /// Cobro de la venta (tecla F12 en la caja). El cliente puede pagar en efectivo, con tarjeta, Nequi,
-/// Daviplata, transferencia, o mezclando varios (pago mixto). Muestra cuánto falta o el cambio.
+/// transferencia, fiado (crédito, a nombre del cliente de la venta) o mezclando varios (pago mixto). Muestra cuánto falta o el cambio.
 /// El efectivo empieza con el total escrito (Enter = pagó exacto); vacío o en 0 no se acepta.
 /// </summary>
 public partial class VentanaCobro : Window
 {
     private readonly decimal _total;
     private readonly List<FilaPago> _filas = [];
+    private readonly Func<ClienteDto?>? _escogerCliente;
 
     /// <summary>Un medio de pago en la ventana: su casilla de valor y (si no es efectivo) la de referencia.</summary>
     private sealed record FilaPago(MetodoPago Metodo, Key? Tecla, TextBox Valor, TextBox? Referencia);
 
-    public VentanaCobro(decimal total)
+    /// <param name="cliente">El cliente de la venta (a quien se le fía), o null.</param>
+    /// <param name="escogerCliente">Abre la lista de clientes si se fía y la venta no tiene cliente.</param>
+    public VentanaCobro(decimal total, ClienteDto? cliente = null, Func<ClienteDto?>? escogerCliente = null)
     {
         InitializeComponent();
         _total = total;
+        Cliente = cliente;
+        _escogerCliente = escogerCliente;
         TextoTotal.Text = total.ToString("C0");
         CrearFilas();
         MostrarResultado();
@@ -31,6 +37,9 @@ public partial class VentanaCobro : Window
 
     /// <summary>Lo que entregó el cliente con cada medio (en efectivo, lo que entregó antes del cambio).</summary>
     public IReadOnlyList<PagoDto> Pagos { get; private set; } = [];
+
+    /// <summary>El cliente de la venta (puede haberse escogido aquí, al fiar).</summary>
+    public ClienteDto? Cliente { get; private set; }
 
     private void CrearFilas()
     {
@@ -61,7 +70,7 @@ public partial class VentanaCobro : Window
             valor.GotKeyboardFocus += (_, _) => valor.SelectAll();
 
             TextBox? referencia = null;
-            if (metodo != MetodoPago.Efectivo)
+            if (metodo is not (MetodoPago.Efectivo or MetodoPago.Credito))
             {
                 referencia = new TextBox
                 {
@@ -180,9 +189,29 @@ public partial class VentanaCobro : Window
         return true;
     }
 
+    /// <summary>Si se está fiando: a quién, cuánto debe y cuánto quedaría debiendo (avisa si pasa del cupo).</summary>
+    private void MostrarCredito(decimal credito)
+    {
+        PanelCredito.Visibility = credito > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (credito <= 0)
+            return;
+
+        if (Cliente is not { } cliente)
+        {
+            TextoCredito.Text = "Para fiar hay que escoger el cliente: al cobrar se abre la lista de clientes.";
+            return;
+        }
+
+        var quedaria = cliente.Saldo + credito;
+        TextoCredito.Text = $"Fiado a {cliente.Nombre}. Debe {cliente.Saldo:C0} y quedaría debiendo {quedaria:C0} " +
+                            $"(cupo {cliente.CupoCredito:C0})." +
+                            (quedaria > cliente.CupoCredito ? " Pasa del cupo: se pedirá la clave de un administrador." : "");
+    }
+
     private void MostrarResultado()
     {
         TextoError.Text = "";
+        MostrarCredito(_filas.Where(f => f.Metodo == MetodoPago.Credito).Sum(f => LeerValor(f) ?? 0));
         if (!LeerPagos(out var pagos, out _))
         {
             EtiquetaResultado.Text = "Cambio:";
@@ -226,6 +255,18 @@ public partial class VentanaCobro : Window
         {
             Error(resultado.Error!, Efectivo.Valor);
             return;
+        }
+
+        // Fiado sin cliente: se abre la lista para escoger quién queda debiendo.
+        if (pagos.Any(p => p.MetodoPago == MetodoPago.Credito) && Cliente is null)
+        {
+            Cliente = _escogerCliente?.Invoke();
+            MostrarResultado();
+            if (Cliente is null)
+            {
+                Error("Para fiar hay que escoger el cliente que queda debiendo.", _filas.First(f => f.Metodo == MetodoPago.Credito).Valor);
+                return;
+            }
         }
 
         Pagos = pagos;

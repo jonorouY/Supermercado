@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Windows;
 using Supermercado.Contratos.Clientes;
 using Supermercado.Escritorio.Servicios;
+using Supermercado.Escritorio.Caja;
 
 namespace Supermercado.Escritorio.Ventanas;
 
@@ -12,16 +13,23 @@ public partial class VentanaEditarCliente : Window
 
     private readonly ClienteApi _api;
     private readonly ClienteDto? _existente;
+    private readonly bool _puedeCambiarCupo;
     private bool _guardando;
 
     /// <param name="textoInicial">
     /// Lo que se escribió en la búsqueda: si son números, se pone como documento; si no, como nombre.
     /// </param>
-    public VentanaEditarCliente(ClienteApi api, ClienteDto? existente, string? textoInicial = null)
+    /// <param name="puedeCambiarCupo">Solo un administrador cambia el cupo de crédito; para el cajero se ve pero no se edita.</param>
+    public VentanaEditarCliente(ClienteApi api, ClienteDto? existente, string? textoInicial = null, bool puedeCambiarCupo = false)
     {
         InitializeComponent();
         _api = api;
         _existente = existente;
+        _puedeCambiarCupo = puedeCambiarCupo;
+        CajaCupo.Text = Numeros.MostrarPrecio(existente?.CupoCredito ?? 0);
+        CajaCupo.IsReadOnly = !puedeCambiarCupo;
+        TextoCupo.Text = (puedeCambiarCupo ? "Pasarlo pide clave de administrador." : "Solo un administrador lo cambia.") +
+                         (existente is { Saldo: > 0 } ? $" Hoy debe {existente.Saldo:C0}." : "");
 
         var tipos = Enum.GetValues<TipoDocumento>().Select(t => new OpcionTipo(t, $"{t.Nombre()} ({t.Sigla()})")).ToList();
         ListaTipo.ItemsSource = tipos;
@@ -65,7 +73,18 @@ public partial class VentanaEditarCliente : Window
 
         var datos = new GuardarClienteDto(
             (ListaTipo.SelectedItem as OpcionTipo)?.Tipo ?? TipoDocumento.CedulaCiudadania,
-            CajaNumero.Text, CajaNombre.Text, CajaTelefono.Text, CajaCorreo.Text, CajaDireccion.Text);
+            CajaNumero.Text, CajaNombre.Text, CajaTelefono.Text, CajaCorreo.Text, CajaDireccion.Text, null);
+
+        if (_puedeCambiarCupo)
+        {
+            if (!Numeros.IntentarLeerDinero(CajaCupo.Text.Trim().Length == 0 ? "0" : CajaCupo.Text, out var cupo))
+            {
+                TextoError.Text = "Escriba el cupo en números, por ejemplo 200000 (0 si no se le fía sin clave).";
+                CajaCupo.Focus();
+                return;
+            }
+            datos = datos with { CupoCredito = cupo };
+        }
 
         var errores = datos.Validar();
         if (errores.Count > 0)
