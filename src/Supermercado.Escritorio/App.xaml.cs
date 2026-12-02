@@ -35,11 +35,40 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Registrar(args.Exception);
+
+            // Si el mismo problema se repite sin parar (por ejemplo, al dibujar la pantalla), seguir no sirve:
+            // se avisa una vez y se deja que el programa se cierre.
+            var ahora = DateTime.UtcNow;
+            _erroresRecientes.Enqueue(ahora);
+            while (_erroresRecientes.Count > 0 && ahora - _erroresRecientes.Peek() > VentanaErrores)
+                _erroresRecientes.Dequeue();
+            if (_erroresRecientes.Count > MaximoErroresSeguidos)
+            {
+                if (!_cerrandoPorErrores)
+                {
+                    _cerrandoPorErrores = true;
+                    MessageBox.Show("La caja tuvo muchos errores seguidos y se va a cerrar. Ábrala de nuevo; las ventas " +
+                                    "abiertas en otros botones se recuperan. Si se repite, avise al soporte.",
+                                    "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return; // sin Handled: el programa se cierra
+            }
+
             args.Handled = true;
-            MessageBox.Show(
-                "Ocurrió un error inesperado, pero la caja sigue funcionando. Revise que la última acción se haya hecho " +
-                $"y, si se repite, avise al soporte.\n\nDetalle: {args.Exception.Message}",
-                "Error inesperado", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_mostrandoError)
+                return; // ya hay un aviso abierto: no se apilan
+            _mostrandoError = true;
+            try
+            {
+                MessageBox.Show(
+                    "Ocurrió un error inesperado, pero la caja sigue funcionando. Revise que la última acción se haya hecho " +
+                    $"y, si se repite, avise al soporte.\n\nDetalle: {args.Exception.Message}",
+                    "Error inesperado", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _mostrandoError = false;
+            }
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
@@ -51,13 +80,24 @@ public partial class App : Application
         Dispatcher.InvokeAsync(IniciarAsync);
     }
 
-    /// <summary>Escribe el error en "errores.log" junto al programa (para el soporte). Si no se puede, se ignora.</summary>
+    private static readonly TimeSpan VentanaErrores = TimeSpan.FromSeconds(10);
+    private const int MaximoErroresSeguidos = 5;
+    private readonly Queue<DateTime> _erroresRecientes = new();
+    private bool _mostrandoError;
+    private bool _cerrandoPorErrores;
+
+    /// <summary>Dónde queda el registro de errores: en la carpeta del usuario (se puede escribir aunque el programa
+    /// esté instalado en "Archivos de programa").</summary>
+    public static string RutaRegistro => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supermercado", "errores.log");
+
+    /// <summary>Escribe el error en el registro (para el soporte). Si no se puede, se ignora.</summary>
     private static void Registrar(Exception ex)
     {
         try
         {
-            var ruta = System.IO.Path.Combine(AppContext.BaseDirectory, "errores.log");
-            System.IO.File.AppendAllText(ruta, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(RutaRegistro)!);
+            System.IO.File.AppendAllText(RutaRegistro, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
         }
         catch (Exception)
         {

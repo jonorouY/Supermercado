@@ -85,7 +85,17 @@ public static class VentasEsperaEndpoints
                 : null,
         };
         db.VentasEnEspera.Add(fila);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (fila.ClienteId is not null
+            && ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ForeignKeyViolation })
+        {
+            // Borraron el cliente justo ahora: la venta se guarda igual, sin cliente.
+            fila.ClienteId = null;
+            await db.SaveChangesAsync(ct);
+        }
 
         var cajero = await db.Usuarios.Where(u => u.Id == fila.UsuarioId).Select(u => u.Nombre).FirstAsync(ct);
         return Results.Created($"{Rutas.VentasEnEspera}/{fila.Id}", ADto(fila, cajero, datos.Lineas, productos));

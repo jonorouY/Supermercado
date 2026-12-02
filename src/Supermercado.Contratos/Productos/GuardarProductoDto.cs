@@ -46,7 +46,11 @@ public sealed record GuardarProductoDto(
     public const decimal MaximoStock = 9_999_999m;
 
     /// <summary>Revisa los datos y devuelve los errores encontrados (vacío si todo está bien).</summary>
-    public Dictionary<string, string[]> Validar()
+    /// <param name="precioAnterior">
+    /// Al modificar: el precio que el producto tiene guardado. Un producto viejo que ya estaba en $0 se puede
+    /// seguir guardando así (reactivar, cambiar el nombre...), aunque no se puede vender hasta que tenga precio.
+    /// </param>
+    public Dictionary<string, string[]> Validar(decimal? precioAnterior = null)
     {
         var errores = new Dictionary<string, string[]>();
 
@@ -60,7 +64,7 @@ public sealed record GuardarProductoDto(
         else if (Nombre.Trim().Length > 200)
             errores[nameof(Nombre)] = ["El nombre no puede tener más de 200 caracteres."];
 
-        if (PrecioVenta <= 0)
+        if (PrecioVenta < 0 || (PrecioVenta == 0 && precioAnterior != 0))
             errores[nameof(PrecioVenta)] = ["El precio de venta debe ser mayor que $0 (un producto en $0 saldría gratis)."];
         else if (PrecioVenta > MaximoPrecio)
             errores[nameof(PrecioVenta)] = [$"El precio de venta no puede pasar de {MaximoPrecio:N0}."];
