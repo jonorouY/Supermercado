@@ -31,6 +31,10 @@ public class GuardarProductoDtoTests
         Assert.True((Valido() with { PrecioVenta = -1m }).Validar().ContainsKey("PrecioVenta"));
 
     [Fact]
+    public void Precio_cero_es_error() =>
+        Assert.True((Valido() with { PrecioVenta = 0m }).Validar().ContainsKey("PrecioVenta"));
+
+    [Fact]
     public void Precio_exagerado_es_error() =>
         Assert.True((Valido() with { PrecioVenta = GuardarProductoDto.MaximoPrecio + 1 }).Validar().ContainsKey("PrecioVenta"));
 

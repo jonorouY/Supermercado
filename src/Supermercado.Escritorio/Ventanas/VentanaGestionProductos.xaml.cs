@@ -397,7 +397,12 @@ public partial class VentanaGestionProductos : Window
         // Pudo crearse una categoría nueva; y si el filtro es de otra categoría, el producto no se vería.
         await CargarCategoriasAsync();
         if (CategoriaFiltrada is { } filtro && filtro != (guardado.CategoriaId ?? 0))
+        {
+            // Sin disparar otra búsqueda: la de abajo ya trae la lista.
+            _cargandoCategorias = true;
             ListaFiltroCategoria.SelectedIndex = 0; // Todas
+            _cargandoCategorias = false;
+        }
 
         await BuscarAsync(guardado.Id);
         MostrarInfo(existente is null ? $"Se creó «{guardado.Nombre}»." : $"Se guardaron los cambios de «{guardado.Nombre}».");

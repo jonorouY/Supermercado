@@ -30,8 +30,39 @@ public partial class App : Application
             typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
 
+        // Un error inesperado no debe cerrar la caja de golpe (se perdería la venta en pantalla): se guarda en
+        // el registro, se avisa y el programa sigue.
+        DispatcherUnhandledException += (_, args) =>
+        {
+            Registrar(args.Exception);
+            args.Handled = true;
+            MessageBox.Show(
+                "Ocurrió un error inesperado, pero la caja sigue funcionando. Revise que la última acción se haya hecho " +
+                $"y, si se repite, avise al soporte.\n\nDetalle: {args.Exception.Message}",
+                "Error inesperado", MessageBoxButton.OK, MessageBoxImage.Warning);
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Registrar(args.Exception);
+            args.SetObserved();
+        };
+
         base.OnStartup(e);
         Dispatcher.InvokeAsync(IniciarAsync);
+    }
+
+    /// <summary>Escribe el error en "errores.log" junto al programa (para el soporte). Si no se puede, se ignora.</summary>
+    private static void Registrar(Exception ex)
+    {
+        try
+        {
+            var ruta = System.IO.Path.Combine(AppContext.BaseDirectory, "errores.log");
+            System.IO.File.AppendAllText(ruta, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+        }
+        catch (Exception)
+        {
+            // Sin registro: no hay más que hacer.
+        }
     }
 
     private async Task IniciarAsync()

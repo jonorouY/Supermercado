@@ -418,6 +418,16 @@ public sealed class ClienteApi : IDisposable
         return await respuesta.Content.ReadFromJsonAsync<List<ClienteDto>>(ct) ?? [];
     }
 
+    /// <summary>Un cliente por su id; null si ya no existe.</summary>
+    public async Task<ClienteDto?> ObtenerClienteAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"{Relativa(Rutas.Clientes)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ClienteDto>(ct);
+    }
+
     /// <summary>Crea (id null) o modifica un cliente.</summary>
     public async Task<ClienteDto> GuardarClienteAsync(int? id, GuardarClienteDto datos, CancellationToken ct = default)
     {

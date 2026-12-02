@@ -6,7 +6,9 @@ namespace Supermercado.Contratos.Ventas;
 /// Solo se guarda qué productos y cuántos (con su descuento); los precios se vuelven a leer al retomarla.
 /// </summary>
 /// <param name="Nota">Para reconocerla en la lista, por ejemplo "señora del arroz" (opcional).</param>
-public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IReadOnlyList<LineaVentaDto> Lineas)
+/// <param name="ClienteId">El cliente que tenía la venta (Ctrl+L), para recuperarlo con ella. Null si no tenía.</param>
+public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IReadOnlyList<LineaVentaDto> Lineas,
+    int? ClienteId = null)
 {
     public const int MaximoNota = 100;
 
@@ -43,7 +45,8 @@ public sealed record VentaEnEsperaDto(
     string? Nota,
     DateTimeOffset CreadaEl,
     decimal TotalAproximado,
-    IReadOnlyList<LineaEnEsperaDto> Lineas)
+    IReadOnlyList<LineaEnEsperaDto> Lineas,
+    int? ClienteId = null)
 {
     public decimal CantidadArticulos => Lineas.Sum(l => l.Cantidad);
 }

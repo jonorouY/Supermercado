@@ -701,6 +701,9 @@ namespace Supermercado.Api.Datos.Migraciones
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("ClienteId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CreadaEl")
                         .HasColumnType("timestamp with time zone");
 
@@ -719,6 +722,8 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClienteId");
 
                     b.HasIndex("CreadaEl");
 
@@ -882,6 +887,11 @@ namespace Supermercado.Api.Datos.Migraciones
 
             modelBuilder.Entity("Supermercado.Api.Dominio.VentaEnEspera", b =>
                 {
+                    b.HasOne("Supermercado.Api.Dominio.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
                         .WithMany()
                         .HasForeignKey("UsuarioId")
