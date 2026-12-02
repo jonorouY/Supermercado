@@ -370,8 +370,8 @@
 
                                 <TextBlock Text="Imprimir el tiquete al cobrar" Style="{StaticResource EtiquetaCampo}" Margin="0,22,0,8" />
                                 <ComboBox x:Name="ListaCuando" Style="{StaticResource Lista}" Width="320" HorizontalAlignment="Left">
-                                    <ComboBoxItem Content="Siempre" />
-                                    <ComboBoxItem Content="Preguntar cada vez" />
+                                    <ComboBoxItem Content="Siempre (casilla marcada)" />
+                                    <ComboBoxItem Content="El cajero decide (casilla sin marcar)" />
                                     <ComboBoxItem Content="Nunca (solo con F5)" />
                                 </ComboBox>
 

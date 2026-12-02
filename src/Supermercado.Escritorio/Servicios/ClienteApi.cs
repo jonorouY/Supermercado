@@ -527,10 +527,15 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la categoría.");
     }
 
-    /// <summary>Elimina una categoría (sus productos quedan sin categoría). Solo administrador.</summary>
-    public async Task EliminarCategoriaAsync(int id, CancellationToken ct = default)
+    /// <summary>
+    /// Elimina una categoría. Sus productos pasan a <paramref name="pasarA"/> o, si es null, quedan sin categoría.
+    /// Solo administrador.
+    /// </summary>
+    public async Task EliminarCategoriaAsync(int id, int? pasarA = null, CancellationToken ct = default)
     {
-        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Categorias)}/{id}", ct);
+        var ruta = $"{Relativa(Rutas.Categorias)}/{id}" + (pasarA is { } destino ? $"?pasarA={destino}" : "");
+        using var respuesta = await _http.DeleteAsync(ruta, ct);
+
         if (respuesta.StatusCode == HttpStatusCode.NotFound)
             return; // ya no estaba
         await AsegurarExitoAsync(respuesta, ct);

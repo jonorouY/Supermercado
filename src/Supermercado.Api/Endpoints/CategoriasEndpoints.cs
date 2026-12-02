@@ -68,11 +68,35 @@ public static class CategoriasEndpoints
         return Results.Ok(new CategoriaDto(categoria.Id, categoria.Nombre, cantidad));
     }
 
-    /// <summary>Elimina la categoría; sus productos quedan sin categoría (la base de datos lo hace sola).</summary>
-    private static async Task<IResult> Eliminar(int id, PosDbContext db, CancellationToken ct)
+    /// <summary>
+    /// Elimina una categoría. Sus productos pasan a la categoría <paramref name="pasarA"/> o, si no se indica,
+    /// quedan sin categoría. Todo junto: si algo falla, no cambia nada.
+    /// </summary>
+    private static async Task<IResult> Eliminar(int id, int? pasarA, PosDbContext db, CancellationToken ct)
     {
+        if (pasarA == id)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(pasarA)] = ["Los productos no se pueden pasar a la misma categoría que se elimina."],
+            });
+
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+        if (pasarA is { } destino)
+        {
+            if (!await db.Categorias.AnyAsync(c => c.Id == destino, ct))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(pasarA)] = ["La categoría a la que se iban a pasar los productos ya no existe."],
+                });
+            await db.Productos.Where(p => p.CategoriaId == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.CategoriaId, destino), ct);
+        }
+
         var borradas = await db.Categorias.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
-        return borradas == 0 ? Results.NotFound() : Results.NoContent();
+        if (borradas == 0)
+            return Results.NotFound(); // la transacción se descarta: no se movió nada
+        await transaccion.CommitAsync(ct);
+        return Results.NoContent();
     }
 
     /// <summary>
