@@ -324,6 +324,10 @@ public partial class MainWindow : Window
             }
         }
 
+        // La venta donde se pasó el código: si el cajero cambia de venta mientras se consulta el servidor,
+        // el producto no debe caer en la otra.
+        var ventaDelCodigo = _actual;
+
         await _enOrden.WaitAsync();
         try
         {
@@ -349,6 +353,12 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
             {
                 MostrarError($"No se pudo consultar el producto ({ex.Message}). Revise la conexión con el servidor.");
+                return;
+            }
+
+            if (_actual != ventaDelCodigo)
+            {
+                MostrarError($"Se cambió de venta mientras se buscaba '{codigo}': no se agregó. Páselo otra vez en la venta correcta.");
                 return;
             }
 
@@ -518,7 +528,8 @@ public partial class MainWindow : Window
         {
             await BorrarRespaldoAsync(venta);
             var datos = new GuardarVentaEnEsperaDto(_configuracion.NumeroCaja, venta.Nombre,
-                venta.Carrito.Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList());
+                venta.Carrito.Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList(),
+                venta.Carrito.Cliente?.Id);
             venta.RespaldoId = (await _api.PonerEnEsperaAsync(datos)).Id;
             return true;
         }
@@ -592,9 +603,19 @@ public partial class MainWindow : Window
 
             if (carrito.EstaVacio)
             {
-                await _api.QuitarDeEsperaAsync(guardada.Id);
+                // Ningún producto se pudo recuperar: se borra la copia (si falla la red, se intenta la próxima vez).
+                try { await _api.QuitarDeEsperaAsync(guardada.Id); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
                 continue;
             }
+
+            // El cliente que tenía la venta (si todavía existe).
+            if (guardada.ClienteId is { } clienteId)
+            {
+                try { carrito.Cliente = await _api.ObtenerClienteAsync(clienteId); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
+            }
+
             var venta = AbrirVenta(carrito);
             venta.RespaldoId = guardada.Id;
             primera ??= venta;
@@ -637,6 +658,11 @@ public partial class MainWindow : Window
         if (!producto.Activo)
         {
             MostrarError($"'{producto.Nombre}' está desactivado y no se puede vender.");
+            return;
+        }
+        if (producto.PrecioVenta <= 0)
+        {
+            MostrarError($"'{producto.Nombre}' no tiene precio ($0). Un administrador debe ponérselo en F8 antes de venderlo.");
             return;
         }
 
@@ -1121,6 +1147,12 @@ public partial class MainWindow : Window
         if (_turno is null)
         {
             MostrarError("No hay turno abierto: no se puede vender. Presione F6 para abrir un turno.");
+            return;
+        }
+
+        if (_carrito.Total <= 0)
+        {
+            MostrarError("La venta está en $0: revise los precios y los descuentos (Ctrl+D) antes de cobrar.");
             return;
         }
 

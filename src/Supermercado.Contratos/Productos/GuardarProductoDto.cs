@@ -60,8 +60,8 @@ public sealed record GuardarProductoDto(
         else if (Nombre.Trim().Length > 200)
             errores[nameof(Nombre)] = ["El nombre no puede tener más de 200 caracteres."];
 
-        if (PrecioVenta < 0)
-            errores[nameof(PrecioVenta)] = ["El precio de venta no puede ser negativo."];
+        if (PrecioVenta <= 0)
+            errores[nameof(PrecioVenta)] = ["El precio de venta debe ser mayor que $0 (un producto en $0 saldría gratis)."];
         else if (PrecioVenta > MaximoPrecio)
             errores[nameof(PrecioVenta)] = [$"El precio de venta no puede pasar de {MaximoPrecio:N0}."];
 

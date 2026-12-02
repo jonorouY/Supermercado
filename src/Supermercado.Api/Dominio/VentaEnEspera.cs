@@ -17,6 +17,9 @@ public class VentaEnEspera
 
     public string? Nota { get; set; }
 
+    /// <summary>El cliente de la venta, si tenía. Si el cliente se elimina, la venta en espera queda sin cliente.</summary>
+    public int? ClienteId { get; set; }
+
     public DateTimeOffset CreadaEl { get; set; }
 
     /// <summary>Los productos (id, cantidad y descuento) en JSON. Los precios se leen al retomarla.</summary>

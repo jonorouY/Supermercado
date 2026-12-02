@@ -45,6 +45,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             espera.Property(e => e.Lineas).HasColumnType("jsonb").IsRequired();
             espera.HasIndex(e => e.CreadaEl);
             espera.HasOne(e => e.Usuario).WithMany().HasForeignKey(e => e.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            espera.HasOne<Cliente>().WithMany().HasForeignKey(e => e.ClienteId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<DatosNegocio>(negocio =>

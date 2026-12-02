@@ -79,6 +79,10 @@ public static class VentasEsperaEndpoints
             Nota = string.IsNullOrWhiteSpace(datos.Nota) ? null : datos.Nota.Trim(),
             CreadaEl = reloj.GetUtcNow(),
             Lineas = JsonSerializer.Serialize(datos.Lineas, Json),
+            // Un cliente que ya no existe no se guarda (la venta sigue, sin cliente).
+            ClienteId = datos.ClienteId is { } clienteId && await db.Clientes.AnyAsync(c => c.Id == clienteId, ct)
+                ? clienteId
+                : null,
         };
         db.VentasEnEspera.Add(fila);
         await db.SaveChangesAsync(ct);
@@ -122,6 +126,7 @@ public static class VentasEsperaEndpoints
                     productos.TryGetValue(l.ProductoId, out var p) ? p.Nombre : $"Producto {l.ProductoId} (ya no existe)",
                     l.Cantidad,
                     l.Descuento))
-                .ToList());
+                .ToList(),
+            e.ClienteId);
     }
 }

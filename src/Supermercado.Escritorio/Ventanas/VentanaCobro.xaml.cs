@@ -10,7 +10,7 @@ namespace Supermercado.Escritorio.Ventanas;
 /// <summary>
 /// Cobro de la venta (tecla F12 en la caja). El cliente puede pagar en efectivo, con tarjeta, Nequi,
 /// Daviplata, transferencia, o mezclando varios (pago mixto). Muestra cuánto falta o el cambio.
-/// Si todo se deja vacío, se asume que pagó exacto en efectivo.
+/// El efectivo empieza con el total escrito (Enter = pagó exacto); vacío o en 0 no se acepta.
 /// </summary>
 public partial class VentanaCobro : Window
 {
@@ -87,7 +87,16 @@ public partial class VentanaCobro : Window
 
     private FilaPago Efectivo => _filas[0];
 
-    private void Window_Loaded(object sender, RoutedEventArgs e) => Efectivo.Valor.Focus();
+    /// <summary>
+    /// El efectivo empieza con el total ya escrito y seleccionado: Enter cobra exacto (y se ve qué se cobra),
+    /// o el cajero escribe encima lo que entregó el cliente.
+    /// </summary>
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        Efectivo.Valor.Text = Numeros.MostrarPrecio(_total);
+        Efectivo.Valor.Focus();
+        Efectivo.Valor.SelectAll();
+    }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -96,6 +105,10 @@ public partial class VentanaCobro : Window
         if (fila is not null)
         {
             e.Handled = true;
+            // Si el efectivo sigue con el total que se puso solo al abrir, el cliente no paga en efectivo:
+            // se borra para que este medio reciba todo lo que falta.
+            if (Efectivo.Valor.Text == Numeros.MostrarPrecio(_total))
+                Efectivo.Valor.Text = "";
             var otros = _filas.Where(f => f != fila && f.Metodo != MetodoPago.Efectivo).Sum(f => LeerValor(f) ?? 0);
             var efectivo = LeerValor(Efectivo) ?? 0;
             var falta = Math.Max(0, _total - otros - efectivo);
@@ -111,22 +124,15 @@ public partial class VentanaCobro : Window
     private static decimal? LeerValor(FilaPago fila) =>
         Numeros.IntentarLeerDinero(fila.Valor.Text, out var valor) ? valor : null;
 
-    private bool TodoVacio => _filas.All(f => string.IsNullOrWhiteSpace(f.Valor.Text));
-
     /// <summary>
     /// Arma la lista de pagos con lo escrito. Devuelve false (y la casilla con el error) si algo no es un número.
+    /// Las casillas vacías o en 0 no cuentan: si nada tiene valor, el cobro dirá cuánto falta (nunca se da por
+    /// pagado algo que nadie escribió).
     /// </summary>
     private bool LeerPagos(out List<PagoDto> pagos, out TextBox? casillaMala)
     {
         pagos = [];
         casillaMala = null;
-
-        // Todo vacío: pagó exacto en efectivo.
-        if (TodoVacio)
-        {
-            pagos.Add(new PagoDto(MetodoPago.Efectivo, _total));
-            return true;
-        }
 
         foreach (var fila in _filas)
         {
@@ -175,6 +181,12 @@ public partial class VentanaCobro : Window
         if (!LeerPagos(out var pagos, out var casillaMala))
         {
             Error("Escriba los valores en números, por ejemplo 50000 o 50.000.", casillaMala);
+            return;
+        }
+
+        if (pagos.Count == 0)
+        {
+            Error($"Escriba cuánto pagó el cliente (el total es {_total:C0}).", Efectivo.Valor);
             return;
         }
 

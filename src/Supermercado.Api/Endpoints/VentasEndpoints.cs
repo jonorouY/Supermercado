@@ -144,6 +144,8 @@ public static class VentasEndpoints
                 problemas.Add($"El producto {id} no existe.");
             else if (!p.Activo)
                 problemas.Add($"El producto '{p.Nombre}' está desactivado y no se puede vender.");
+            else if (p.PrecioVenta <= 0)
+                problemas.Add($"El producto '{p.Nombre}' no tiene precio ($0). Póngaselo en F8 antes de venderlo.");
         }
         if (problemas.Count > 0)
             return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
@@ -227,6 +229,12 @@ public static class VentasEndpoints
         venta.Subtotal = venta.Detalles.Sum(d => d.Base);
         venta.TotalIva = venta.Detalles.Sum(d => d.Iva);
         venta.Total = venta.Detalles.Sum(d => d.Total);
+
+        if (venta.Total <= 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(datos.Lineas)] = ["La venta está en $0 (todo con descuento del 100 %). No se puede registrar una venta sin valor."],
+            });
 
         if (venta.Total != datos.TotalEsperado)
         {

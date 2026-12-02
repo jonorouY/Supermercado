@@ -195,9 +195,8 @@ public partial class VentanaEditarProducto : Window
     private bool ConfirmarAdvertencias(GuardarProductoDto datos)
     {
         var avisos = new List<string>();
-        if (datos.PrecioVenta == 0)
-            avisos.Add("El precio de venta es $ 0: el producto saldría gratis.");
-        else if (datos.Costo > datos.PrecioVenta)
+        // (El precio $0 ya no se acepta: lo rechaza GuardarProductoDto.Validar.)
+        if (datos.Costo > datos.PrecioVenta)
             avisos.Add($"El costo ({datos.Costo:C0}) es mayor que el precio de venta ({datos.PrecioVenta:C0}): se vendería con pérdida.");
 
         if (avisos.Count == 0)
