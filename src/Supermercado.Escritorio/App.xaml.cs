@@ -306,8 +306,41 @@ public partial class App : Application
             return false;
 
         var api = ((App)Current)._api!;
-        var cierre = new VentanaCierreTurno(api, turno) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
-        cierre.ShowDialog();
+        AbrirCierreEnVentana(api, turno);
         return true; // vuelve a revisar el estado (se haya cerrado o no)
     }
+
+    /// <summary>
+    /// El cierre de un turno pendiente, antes de entrar a la caja: la misma página del cierre, sola en una ventana.
+    /// </summary>
+    private static void AbrirCierreEnVentana(ClienteApi api, TurnoDto turno)
+    {
+        var pagina = new Paginas.PaginaCierre(api, new Impresion.ServicioImpresion(api), turno);
+        var ventana = new Window
+        {
+            Title = "Cierre de caja",
+            Content = new System.Windows.Controls.Border { Padding = new Thickness(32, 24, 32, 20), Child = pagina },
+            Background = (System.Windows.Media.Brush)Current.FindResource("Fondo"),
+            Width = 1500,
+            Height = 950,
+            WindowState = WindowState.Maximized,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+        };
+        pagina.Volver += ventana.Close;
+        pagina.Terminado += _ => ventana.Close();
+        ventana.PreviewKeyDown += (_, e) =>
+        {
+            if (pagina.ManejarTecla(e))
+                e.Handled = true;
+            else if (e.Key == System.Windows.Input.Key.Escape)
+            {
+                e.Handled = true;
+                ventana.Close();
+            }
+        };
+        ventana.Closing += (_, e) => e.Cancel = !pagina.PuedeSalir();
+        ventana.Loaded += (_, _) => ventana.Dispatcher.BeginInvoke(pagina.Enfocar, System.Windows.Threading.DispatcherPriority.Loaded);
+        ventana.ShowDialog();
+    }
+
 }

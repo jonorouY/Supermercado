@@ -201,7 +201,7 @@ public partial class MainWindow : Window
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
             var navega = e.Key is Key.Escape or Key.F6 or Key.F7 or Key.F8 or Key.F9 or Key.F10 or Key.F11
                          || (e.Key == Key.System && e.SystemKey == Key.F10)
-                         || (ctrl && e.Key is Key.U or Key.R);
+                         || (ctrl && e.Key is Key.U or Key.R or Key.K or Key.P);
             if (!navega)
                 return;
 
@@ -217,6 +217,8 @@ public partial class MainWindow : Window
                 case Key.F11: await VerVentasDelTurnoAsync(); break;
                 case Key.U: await GestionarUsuariosAsync(); break;
                 case Key.R: await VerReportesAsync(); break;
+                case Key.K: await GestionarClientesAsync(); break;
+                case Key.P: await GestionarProveedoresAsync(); break;
             }
             EnfocarPantalla();
             return;
@@ -333,6 +335,16 @@ public partial class MainWindow : Window
             case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
                 e.Handled = true;
                 await VerReportesAsync();
+                break;
+
+            case Key.K when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await GestionarClientesAsync();
+                break;
+
+            case Key.P when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                await GestionarProveedoresAsync();
                 break;
 
             case Key.F12:
@@ -771,6 +783,7 @@ public partial class MainWindow : Window
             return;
 
         var pagina = new PaginaProductos(admin.Api, pendiente?.Codigo, soloStockBajo);
+        pagina.ProveedoresPedidos += () => Ejecutar(GestionarProveedoresAsync);
         if (pendiente is { } p)
         {
             // Se creó el producto que no existía: vuelve a la venta y lo agrega.
@@ -842,7 +855,7 @@ public partial class MainWindow : Window
     /// <summary>Pone en naranja el botón del menú lateral de la sección que se está viendo.</summary>
     private void MarcarMenu(System.Windows.Controls.Button activo)
     {
-        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuMovimientos, MenuProductos, MenuReportes, MenuUsuarios, MenuAjustes })
+        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuMovimientos, MenuCierre, MenuProductos, MenuClientes, MenuProveedores, MenuReportes, MenuUsuarios, MenuAjustes })
             boton.Tag = boton == activo ? "Activo" : null;
     }
 
@@ -932,6 +945,28 @@ public partial class MainWindow : Window
         await MostrarPaginaAsync(pagina, MenuVentasTurno, admin: null);
     }
 
+    /// <summary>
+    /// Ctrl+K: clientes y su cuenta de fiado. Cualquier cajero los crea, corrige y recibe abonos; el cupo y eliminar son
+    /// solo para administradores.
+    /// </summary>
+    private async Task GestionarClientesAsync()
+    {
+        if (_pagina is PaginaClientes)
+            return;
+        await MostrarPaginaAsync(new PaginaClientes(_api, _configuracion.NumeroCaja, EsAdministrador), MenuClientes, null);
+    }
+
+    /// <summary>Ctrl+P: proveedores (a quién se le pide y cuándo pasa el vendedor). Solo administrador.</summary>
+    private async Task GestionarProveedoresAsync()
+    {
+        if (_pagina is PaginaProveedores)
+            return;
+        var admin = PedirAdministrador("Administrar los proveedores.");
+        if (admin is null)
+            return;
+        await MostrarPaginaAsync(new PaginaProveedores(admin.Api), MenuProveedores, admin);
+    }
+
     /// <summary>Ctrl+R: reportes de ventas, ganancia, IVA y cierres. Solo administrador.</summary>
     private async Task VerReportesAsync()
     {
@@ -997,6 +1032,8 @@ public partial class MainWindow : Window
     /// <summary>F6: si no hay turno, lo abre; si hay, hace el cierre de caja (y luego vuelve a la ventana de ingreso).</summary>
     private async Task AbrirOCerrarTurnoAsync()
     {
+        if (_pagina is PaginaCierre)
+            return;
         // El turno se maneja desde la pantalla de venta (ahí se ven las ventas sin cobrar).
         if (!await SalirDePaginaAsync())
             return;
@@ -1027,31 +1064,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        var cierre = new VentanaCierreTurno(_api, _turno) { Owner = this };
-        cierre.ShowDialog();
-        if (cierre.Cerrado is not { } cerrado)
-            return;
-
-        if (_impresion.Configuracion.HayImpresora
-            && MessageBox.Show(this, "¿Imprimir el cierre de caja?", "Cierre de caja", MessageBoxButton.YesNo,
-                MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+        // El cierre se hace en su propia página (contar el efectivo y luego ver el resultado).
+        var cierre = new PaginaCierre(_api, _impresion, _turno);
+        cierre.Volver += () => Ejecutar(async () => { await SalirDePaginaAsync(); });
+        cierre.Terminado += _ => Ejecutar(async () =>
         {
-            try
-            {
-                await _impresion.ImprimirCierreAsync(cerrado);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
-            {
-                MessageBox.Show(this, "El turno quedó cerrado, pero no se pudo imprimir: " + ex.Message +
-                    "\n\nSe puede consultar después en el servidor.", "Cierre de caja", MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
-        }
-
-        _turno = null;
-        Resultado = ResultadoCaja.CambiarUsuario;
-        Close();
+            await SalirDePaginaAsync();
+            _turno = null;
+            Resultado = ResultadoCaja.CambiarUsuario;
+            Close();
+        });
+        await MostrarPaginaAsync(cierre, MenuCierre, null);
     }
+
 
     /// <summary>F7: vuelve a la ventana de ingreso. El turno sigue abierto (el mismo cajero puede seguir después).</summary>
     private async Task CambiarUsuarioAsync()
@@ -1097,6 +1122,8 @@ public partial class MainWindow : Window
     private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCajaAsync);
     private void Turno_Click(object sender, RoutedEventArgs e) => Ejecutar(AbrirOCerrarTurnoAsync);
     private void Productos_Click(object sender, RoutedEventArgs e) => Ejecutar(() => GestionarProductosAsync());
+    private void Clientes_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarClientesAsync);
+    private void Proveedores_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarProveedoresAsync);
     private void Reportes_Click(object sender, RoutedEventArgs e) => Ejecutar(VerReportesAsync);
     private void Usuarios_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarUsuariosAsync);
     private void Configuracion_Click(object sender, RoutedEventArgs e) => Ejecutar(ConfigurarAsync);

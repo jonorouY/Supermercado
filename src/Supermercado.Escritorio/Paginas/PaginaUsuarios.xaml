@@ -278,7 +278,7 @@
 
                     <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" />
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-20,0" Padding="0,0,8,0">
                         <StackPanel x:Name="Formulario">
                             <TextBlock x:Name="TextoTituloFormulario" Text="EDITAR USUARIO" Style="{StaticResource EtiquetaSeccion}" />
 

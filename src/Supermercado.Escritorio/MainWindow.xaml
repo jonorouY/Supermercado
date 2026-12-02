@@ -42,6 +42,7 @@
                     </StackPanel>
                 </Button>
 
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
                 <StackPanel>
                     <Button x:Name="MenuVender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
                         <StackPanel>
@@ -61,7 +62,7 @@
                             <TextBlock Text="Retiros y gastos" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
+                    <Button x:Name="MenuCierre" Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
                         <StackPanel>
                             <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock x:Name="TextoBotonTurno" Text="Cierre de caja" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
@@ -74,6 +75,18 @@
                         <StackPanel>
                             <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Productos" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="MenuClientes" Style="{StaticResource BotonMenu}" Click="Clientes_Click" ToolTip="Clientes, fiado y abonos (Ctrl+K)">
+                        <StackPanel>
+                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Clientes" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="MenuProveedores" Style="{StaticResource BotonMenu}" Click="Proveedores_Click" ToolTip="Proveedores (Ctrl+P)">
+                        <StackPanel>
+                            <TextBlock Text="&#xE806;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Proveedores" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="MenuReportes" Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
@@ -95,6 +108,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -486,7 +500,7 @@
 
                             <!-- Productos de la venta: tocar uno lo selecciona -->
                             <Grid>
-                                <ListBox x:Name="TablaCarrito" BorderThickness="0" Background="Transparent" Focusable="False"
+                                <ListBox x:Name="TablaCarrito" BorderThickness="0" Background="Transparent" Focusable="False" Margin="-13,0,-13,0" Language="es-CO"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          SelectionChanged="TablaCarrito_SelectionChanged"
                                          PreviewMouseLeftButtonUp="TablaCarrito_PreviewMouseLeftButtonUp">
@@ -499,7 +513,7 @@
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
                                                         <Border x:Name="Fondo" Background="Transparent" BorderBrush="Transparent"
-                                                                BorderThickness="3,0,0,0" Padding="10,8" Margin="-13,0,-13,0">
+                                                                BorderThickness="3,0,0,0" Padding="10,8">
                                                             <ContentPresenter />
                                                         </Border>
                                                         <ControlTemplate.Triggers>

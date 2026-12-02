@@ -133,6 +133,14 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el turno.");
     }
 
+    public async Task<TurnoDto> GuardarObservacionCierreAsync(long id, ObservacionCierreDto datos, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Turnos)}/{id}/observaciones", datos, ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<TurnoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el cierre.");
+    }
+
     public async Task<TurnoDto> CerrarTurnoAsync(long id, CerrarTurnoDto datos, CancellationToken ct = default)
     {
         using var respuesta = await _http.PostAsJsonAsync($"{Relativa(Rutas.Turnos)}/{id}/cerrar", datos, ct);

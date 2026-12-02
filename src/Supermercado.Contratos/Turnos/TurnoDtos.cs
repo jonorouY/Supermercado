@@ -39,6 +39,24 @@ public sealed record CerrarTurnoDto(decimal EfectivoContado, string? Observacion
 }
 
 /// <summary>
+/// La observación del cierre, que se escribe en el paso 2, ya viendo si la caja cuadró.
+/// Es opcional (por ejemplo, qué pudo pasar si sobra o falta dinero).
+/// </summary>
+public sealed record ObservacionCierreDto(string? Observaciones)
+{
+    /// <summary>Un cajero solo puede cambiarla poco después de cerrar; un administrador, cuando quiera.</summary>
+    public static readonly TimeSpan PlazoCajero = TimeSpan.FromHours(1);
+
+    public Dictionary<string, string[]> Validar()
+    {
+        var errores = new Dictionary<string, string[]>();
+        if (Observaciones?.Trim().Length > CerrarTurnoDto.MaximoObservaciones)
+            errores[nameof(Observaciones)] = [$"La observación no puede tener más de {CerrarTurnoDto.MaximoObservaciones} caracteres."];
+        return errores;
+    }
+}
+
+/// <summary>
 /// Un turno de caja: desde que un cajero abre con una base hasta que cuenta el dinero y cierra.
 /// Mientras está abierto, los totales y el cuadre vienen vacíos (el cajero cuenta "a ciegas",
 /// sin ver cuánto debería haber, para que el conteo sea honesto).
