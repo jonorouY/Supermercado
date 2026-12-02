@@ -277,6 +277,29 @@ public static class VentasEndpoints
                 return RevisarTurno(null, datos.NumeroCaja)!;
             }
 
+            // Fiado: si con esta venta el cliente pasa de su cupo, un administrador debe autorizarlo. El cliente se
+            // bloquea para que dos cajas fiándole al mismo tiempo no se salten el cupo.
+            var credito = venta.Pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor);
+            if (credito > 0 && cliente is not null)
+            {
+                await ClientesEndpoints.BloquearAsync(db, cliente.Id, ct);
+                var saldo = await ClientesEndpoints.SaldoAsync(db, cliente.Id, ct);
+                if (saldo + credito > cliente.CupoCredito && !yo.EsAdministrador())
+                {
+                    var adminId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
+                    if (adminId is null)
+                    {
+                        await transaccion.RollbackAsync(CancellationToken.None);
+                        return Results.Problem(title: Problemas.CreditoSinAutorizacion,
+                            detail: string.Create(Colombia,
+                                $"{cliente.Nombre} debe ${saldo:N0} y su cupo es ${cliente.CupoCredito:N0}: con esta venta quedaría " +
+                                $"debiendo ${saldo + credito:N0}. Un administrador debe autorizarlo con su usuario y contraseña."),
+                            statusCode: StatusCodes.Status409Conflict);
+                    }
+                    venta.CreditoAutorizadoPorId = adminId;
+                }
+            }
+
             db.Ventas.Add(venta);
             await db.SaveChangesAsync(ct);
 
@@ -373,7 +396,7 @@ public static class VentasEndpoints
     }
 
     /// <summary>Error para mostrar en la caja si el cajero no tiene un turno abierto en esa caja (null si todo bien).</summary>
-    private static IResult? RevisarTurno(TurnoCaja? turno, int numeroCaja)
+    internal static IResult? RevisarTurno(TurnoCaja? turno, int numeroCaja)
     {
         if (turno is null)
             return Results.Problem(title: Problemas.SinTurno,

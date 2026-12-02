@@ -24,6 +24,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Categoria> Categorias => Set<Categoria>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
+    public DbSet<AbonoCredito> AbonosCredito => Set<AbonoCredito>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -101,9 +102,24 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             cliente.Property(c => c.Telefono).HasMaxLength(30);
             cliente.Property(c => c.Correo).HasMaxLength(150);
             cliente.Property(c => c.Direccion).HasMaxLength(200);
+            cliente.Property(c => c.CupoCredito).HasPrecision(14, 2);
             // El mismo documento no se registra dos veces.
             cliente.HasIndex(c => new { c.TipoDocumento, c.NumeroDocumento }).IsUnique();
             cliente.HasIndex(c => c.Nombre);
+        });
+
+        modelBuilder.Entity<AbonoCredito>(abono =>
+        {
+            abono.ToTable("abonos_credito");
+            abono.Property(a => a.Valor).HasPrecision(14, 2);
+            abono.Property(a => a.MetodoPago).HasConversion<string>().HasMaxLength(30);
+            abono.Property(a => a.Nota).HasMaxLength(RegistrarAbonoDto.MaximoNota);
+            // Un cliente con abonos no se puede borrar (igual que con ventas).
+            abono.HasOne<Cliente>().WithMany().HasForeignKey(a => a.ClienteId).OnDelete(DeleteBehavior.Restrict);
+            abono.HasOne(a => a.Usuario).WithMany().HasForeignKey(a => a.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            abono.HasOne<TurnoCaja>().WithMany().HasForeignKey(a => a.TurnoId).OnDelete(DeleteBehavior.Restrict);
+            abono.HasIndex(a => new { a.ClienteId, a.FechaHora });
+            abono.HasIndex(a => a.TurnoId);
         });
 
         modelBuilder.Entity<Proveedor>(proveedor =>
@@ -151,6 +167,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             venta.Property(v => v.MotivoAnulacion).HasMaxLength(AnularVentaDto.MaximoMotivo);
             venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.AnuladaPorId).OnDelete(DeleteBehavior.Restrict);
             venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.DescuentoAutorizadoPorId).OnDelete(DeleteBehavior.Restrict);
+            venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.CreditoAutorizadoPorId).OnDelete(DeleteBehavior.Restrict);
             // Un cliente con ventas no se puede borrar.
             venta.HasOne(v => v.Cliente).WithMany().HasForeignKey(v => v.ClienteId).OnDelete(DeleteBehavior.Restrict);
 
@@ -239,6 +256,8 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
             turno.Property(t => t.TotalIngresos).HasPrecision(14, 2);
             turno.Property(t => t.TotalRetiros).HasPrecision(14, 2);
             turno.Property(t => t.TotalGastos).HasPrecision(14, 2);
+            turno.Property(t => t.TotalAbonos).HasPrecision(14, 2);
+            turno.Property(t => t.AbonosEfectivo).HasPrecision(14, 2);
 
             turno.HasOne(t => t.Usuario).WithMany().HasForeignKey(t => t.UsuarioId).OnDelete(DeleteBehavior.Restrict);
             turno.HasOne(t => t.CerradoPor).WithMany().HasForeignKey(t => t.CerradoPorId).OnDelete(DeleteBehavior.Restrict);

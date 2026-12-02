@@ -11,7 +11,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#FF2B3A4A" Padding="12,6">
             <TextBlock x:Name="TextoAtajos" Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Enter: buscar / poner en la venta   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: modificar   ·   F4: quitar el cliente de la venta   ·   Supr: eliminar   ·   Esc: volver" />
+                       Text="Enter: buscar / poner en la venta   ·   ↑ ↓: moverse   ·   F2: nuevo   ·   F3: modificar   ·   F4: quitar el cliente de la venta   ·   F5: abono   ·   Supr: eliminar   ·   Esc: volver" />
         </Border>
 
         <TextBlock x:Name="TextoEstado" DockPanel.Dock="Bottom" Margin="12,0,12,6" TextWrapping="Wrap" />
@@ -28,6 +28,8 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
                 <Button Content="Nuevo (F2)" Padding="12,4" Focusable="False" Click="Nuevo_Click" />
                 <Button Content="Modificar (F3)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Modificar_Click" />
+                <Button Content="Abono (F5)" Padding="12,4" Margin="8,0,0,0" Focusable="False" Click="Abono_Click"
+                        ToolTip="El cliente paga parte o todo lo que debe por fiado" />
                 <Button x:Name="BotonQuitar" Content="Quitar de la venta (F4)" Padding="12,4" Margin="8,0,0,0"
                         Focusable="False" Click="Quitar_Click" Visibility="Collapsed" />
             </StackPanel>
@@ -42,6 +44,7 @@
                 <DataGridTextColumn Header="Documento" Binding="{Binding Documento}" Width="170" />
                 <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" />
                 <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="140" />
+                <DataGridTextColumn Header="Debe" Binding="{Binding Saldo, StringFormat=C0, ConverterCulture=es-CO}" Width="120" />
                 <DataGridTextColumn Header="Correo" Binding="{Binding Correo}" Width="200" />
             </DataGrid.Columns>
         </DataGrid>

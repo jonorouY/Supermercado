@@ -66,15 +66,20 @@ public sealed record TurnoDto(
     decimal TotalAnulado = 0,
     decimal TotalIngresos = 0,
     decimal TotalRetiros = 0,
-    decimal TotalGastos = 0)
+    decimal TotalGastos = 0,
+    decimal TotalAbonos = 0,
+    decimal AbonosEfectivo = 0)
 {
     public bool Abierto => CerradoEl is null;
 
     /// <summary>
-    /// Lo que entró por tarjeta, Nequi, Daviplata y transferencias. No está en la caja: se revisa
+    /// Lo que entró por tarjeta, Nequi y transferencias (no el fiado, que no entra). No está en la caja: se revisa
     /// contra el datáfono y las apps, no se cuenta con el efectivo.
     /// </summary>
-    public decimal OtrosMedios => PorMetodoPago.Where(m => m.MetodoPago != MetodoPago.Efectivo).Sum(m => m.Total);
+    public decimal OtrosMedios => PorMetodoPago.Where(m => m.MetodoPago is not (MetodoPago.Efectivo or MetodoPago.Credito)).Sum(m => m.Total);
+
+    /// <summary>Lo que se fió en el turno: no entró dinero, el cliente quedó debiendo.</summary>
+    public decimal TotalFiado => PorMetodoPago.Where(m => m.MetodoPago == MetodoPago.Credito).Sum(m => m.Total);
 }
 
 /// <summary>

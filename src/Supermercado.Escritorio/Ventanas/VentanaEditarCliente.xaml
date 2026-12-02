@@ -32,6 +32,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock x:Name="TextoTitulo" Grid.ColumnSpan="2" FontSize="20" FontWeight="SemiBold" />
@@ -57,10 +58,17 @@
         <TextBlock Grid.Row="6" Text="Dirección:" Style="{StaticResource Etiqueta}" />
         <TextBox x:Name="CajaDireccion" Grid.Row="6" Grid.Column="1" MaxLength="200" />
 
-        <TextBlock x:Name="TextoError" Grid.Row="7" Grid.ColumnSpan="2" Margin="0,10,0,0" Foreground="Firebrick"
+        <TextBlock Grid.Row="7" Text="Cupo de crédito:" Style="{StaticResource Etiqueta}" />
+        <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0">
+            <TextBox x:Name="CajaCupo" Width="160" Margin="0" MaxLength="14" HorizontalContentAlignment="Right"
+                     ToolTip="Hasta cuánto se le puede fiar sin clave de administrador. 0: cada fiado pide la clave." />
+            <TextBlock x:Name="TextoCupo" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="Gray" FontSize="14" TextWrapping="Wrap" MaxWidth="320" />
+        </StackPanel>
+
+        <TextBlock x:Name="TextoError" Grid.Row="8" Grid.ColumnSpan="2" Margin="0,10,0,0" Foreground="Firebrick"
                    TextWrapping="Wrap" MaxWidth="520" />
 
-        <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <StackPanel Grid.Row="9" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="BotonGuardar" Content="Guardar (Enter)" IsDefault="True" Padding="16,6" Click="Guardar_Click" />
             <Button Content="Cancelar (Esc)" IsCancel="True" Padding="16,6" Margin="8,0,0,0" />
         </StackPanel>

@@ -1250,7 +1250,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ElegirCliente()
     {
-        var ventana = new VentanaClientes(_api, _carrito.Cliente) { Owner = this };
+        var ventana = new VentanaClientes(_api, _carrito.Cliente, _configuracion.NumeroCaja, EsAdministrador) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
 
@@ -1373,23 +1373,35 @@ public partial class MainWindow : Window
             return;
         }
 
-        var ventana = new VentanaCobro(_carrito.Total) { Owner = this };
+        var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar) { Owner = this };
         if (ventana.ShowDialog() != true)
+            return;
+
+        // Si al fiar se escogió el cliente en el cobro, queda en la venta.
+        if (ventana.Cliente is { } escogido && escogido.Id != _carrito.Cliente?.Id)
+        {
+            _carrito.Cliente = escogido;
+            ActualizarTotales();
+        }
+
+        // Fiado por encima del cupo: se pide la clave de un administrador antes de enviar la venta.
+        var autorizacionCredito = await AutorizarCreditoAsync(ventana.Pagos);
+        if (autorizacionCredito is { Denegada: true })
             return;
 
         _cobrando = true;
         TextoEstado.Text = "Guardando venta...";
         try
         {
-            var venta = await _api.RegistrarVentaAsync(
-                _carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos, _autorizacionDescuento?.Api.Token));
+            var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos,
+                _autorizacionDescuento?.Api.Token ?? autorizacionCredito?.Admin?.Api.Token));
 
             _carrito.Nueva();
             await TerminarAutorizacionDescuentoAsync();
             // Si hay otras ventas abiertas, el botón de la cobrada se cierra y se pasa a otra.
             var cerrada = await CerrarVentaActualAsync();
             ActualizarTotales();
-            var comoPago = string.Join(" + ", venta.Pagos.Select(p => $"{p.MetodoPago} {p.Valor:C0}"));
+            var comoPago = string.Join(" + ", venta.Pagos.Select(p => $"{p.MetodoPago.Nombre()} {p.Valor:C0}"));
             TextoUltimaVenta.Text = $"Venta #{venta.Id}  ·  Total {venta.Total:C0}  ·  {comoPago}";
             TextoCambio.Text = venta.Cambio.ToString("C0");
             PanelUltimaVenta.Visibility = Visibility.Visible;
@@ -1424,6 +1436,12 @@ public partial class MainWindow : Window
             _autorizacionDescuento = admin;
             MostrarInfo("Descuentos autorizados. Presione F12 para cobrar.");
         }
+        catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.CreditoSinAutorizacion)
+        {
+            // Mientras tanto otra caja le fió o cambió el cupo: al cobrar de nuevo se pide la clave.
+            TextoEstado.Text = "Conectado";
+            MostrarError(ex.Message + " Presione F12 para cobrar de nuevo.");
+        }
         catch (ErrorApiException ex)
         {
             TextoEstado.Text = "Conectado";
@@ -1438,8 +1456,57 @@ public partial class MainWindow : Window
         finally
         {
             _cobrando = false;
+            if (autorizacionCredito?.Admin is { } admin)
+                await admin.TerminarAsync();
             CajaCodigo.Focus();
         }
+    }
+
+    /// <summary>Resultado de revisar el cupo al fiar: el administrador que autorizó (si hizo falta) o si se negó.</summary>
+    private sealed record AutorizacionCredito(AutorizacionAdmin? Admin, bool Denegada);
+
+    /// <summary>
+    /// Si la venta se fía y con ella el cliente pasa de su cupo, pide la clave de un administrador (con el saldo al día,
+    /// por si otra caja le fió). Null si no hace falta autorización.
+    /// </summary>
+    private async Task<AutorizacionCredito?> AutorizarCreditoAsync(IReadOnlyList<PagoDto> pagos)
+    {
+        var credito = pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor);
+        // Un administrador (o uno que ya autorizó descuentos en esta venta) no necesita otra clave.
+        if (credito <= 0 || _carrito.Cliente is not { } cliente || EsAdministrador || _autorizacionDescuento is not null)
+            return null;
+
+        try
+        {
+            if (await _api.ObtenerClienteAsync(cliente.Id) is { } alDia)
+                cliente = alDia;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            // Sin conexión se usa el saldo que ya se tenía; el servidor lo vuelve a revisar al guardar.
+        }
+
+        var quedaria = cliente.Saldo + credito;
+        if (quedaria <= cliente.CupoCredito)
+            return null;
+
+        var admin = PedirAdministrador($"Fiar a {cliente.Nombre}: debe {cliente.Saldo:C0} y su cupo es {cliente.CupoCredito:C0}. " +
+                                       $"Con esta venta quedaría debiendo {quedaria:C0}.");
+        if (admin is null)
+        {
+            MostrarError($"Sin la clave de un administrador no se puede fiar por encima del cupo de {cliente.Nombre}. " +
+                         "Cobre con otro medio o fíe menos (F12).");
+            return new AutorizacionCredito(null, Denegada: true);
+        }
+        return new AutorizacionCredito(admin, Denegada: false);
+    }
+
+    /// <summary>Al fiar una venta sin cliente: abre la lista de clientes encima del cobro para escoger quién debe.</summary>
+    private Contratos.Clientes.ClienteDto? EscogerClienteParaFiar()
+    {
+        var encima = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this;
+        var ventana = new VentanaClientes(_api, null, _configuracion.NumeroCaja, EsAdministrador) { Owner = encima };
+        return ventana.ShowDialog() == true ? ventana.Escogido : null;
     }
 
     // ───────────────────────────── Tiquete ─────────────────────────────

@@ -45,23 +45,31 @@ public sealed record ClienteDto(
     string Nombre,
     string? Telefono = null,
     string? Correo = null,
-    string? Direccion = null)
+    string? Direccion = null,
+    decimal CupoCredito = 0,
+    decimal Saldo = 0)
 {
     /// <summary>"CC 1020304" para listas y tiquete.</summary>
     public string Documento => $"{TipoDocumento.Sigla()} {NumeroDocumento}";
 }
 
 /// <summary>Datos para crear o modificar un cliente.</summary>
+/// <param name="CupoCredito">
+/// Hasta cuánto se le puede fiar sin clave de administrador (0: cada fiado la pide). Null: no se cambia
+/// (al crear, queda en 0). Solo un administrador lo puede cambiar.
+/// </param>
 public sealed record GuardarClienteDto(
     TipoDocumento TipoDocumento,
     string NumeroDocumento,
     string Nombre,
     string? Telefono = null,
     string? Correo = null,
-    string? Direccion = null)
+    string? Direccion = null,
+    decimal? CupoCredito = null)
 {
     public const int MaximoNombre = 150;
     public const int MaximoDocumento = 20;
+    public const decimal MaximoCupo = 100_000_000m;
 
     public Dictionary<string, string[]> Validar()
     {
@@ -89,6 +97,8 @@ public sealed record GuardarClienteDto(
             errores[nameof(Correo)] = ["El correo no es válido (ejemplo: nombre@correo.com)."];
         if (Direccion?.Trim().Length > 200)
             errores[nameof(Direccion)] = ["La dirección puede tener máximo 200 caracteres."];
+        if (CupoCredito is < 0 or > MaximoCupo)
+            errores[nameof(CupoCredito)] = [$"El cupo de crédito debe estar entre 0 y {MaximoCupo:N0}."];
 
         return errores;
     }
@@ -104,7 +114,8 @@ public sealed record GuardarClienteDto(
         string.Join(' ', (Nombre ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)),
         Vacio(Telefono),
         Vacio(Correo)?.ToLowerInvariant(),
-        Vacio(Direccion));
+        Vacio(Direccion),
+        CupoCredito is { } cupo ? Math.Round(cupo, 0) : null);
 
     private static string? Vacio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 }

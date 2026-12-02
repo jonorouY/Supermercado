@@ -22,6 +22,50 @@ namespace Supermercado.Api.Datos.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.AbonoCredito", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("FechaHora")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MetodoPago")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("TurnoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TurnoId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("ClienteId", "FechaHora");
+
+                    b.ToTable("abonos_credito", (string)null);
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.Categoria", b =>
                 {
                     b.Property<int>("Id")
@@ -57,6 +101,10 @@ namespace Supermercado.Api.Datos.Migraciones
 
                     b.Property<DateTimeOffset>("CreadoEl")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("CupoCredito")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<string>("Direccion")
                         .HasMaxLength(200)
@@ -399,6 +447,10 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<DateTimeOffset>("AbiertoEl")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("AbonosEfectivo")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<decimal>("BaseInicial")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
@@ -433,6 +485,10 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<string>("Observaciones")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("TotalAbonos")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<decimal>("TotalAnulado")
                         .HasPrecision(14, 2)
@@ -559,6 +615,9 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<int?>("ClienteId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CreditoAutorizadoPorId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("DescuentoAutorizadoPorId")
                         .HasColumnType("integer");
 
@@ -607,6 +666,8 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasIndex("AnuladaPorId");
 
                     b.HasIndex("ClienteId");
+
+                    b.HasIndex("CreditoAutorizadoPorId");
 
                     b.HasIndex("DescuentoAutorizadoPorId");
 
@@ -763,6 +824,29 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.ToTable("ventas_pagos", (string)null);
                 });
 
+            modelBuilder.Entity("Supermercado.Api.Dominio.AbonoCredito", b =>
+                {
+                    b.HasOne("Supermercado.Api.Dominio.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)
+                        .WithMany()
+                        .HasForeignKey("TurnoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("Supermercado.Api.Dominio.MovimientoCaja", b =>
                 {
                     b.HasOne("Supermercado.Api.Dominio.TurnoCaja", null)
@@ -848,6 +932,11 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasOne("Supermercado.Api.Dominio.Cliente", "Cliente")
                         .WithMany()
                         .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Supermercado.Api.Dominio.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CreditoAutorizadoPorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Supermercado.Api.Dominio.Usuario", null)

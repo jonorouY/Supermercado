@@ -72,6 +72,8 @@ public sealed record RegistrarVentaDto(
             errores[nameof(Pagos)] = [$"Cada pago debe ser mayor que cero y menor que {MaximoDinero:N0}."];
         else if (Pagos.Any(p => p.Referencia?.Trim().Length > PagoDto.MaximoReferencia))
             errores[nameof(Pagos)] = [$"La referencia del pago puede tener máximo {PagoDto.MaximoReferencia} caracteres."];
+        else if (Pagos.Any(p => p.MetodoPago == MetodoPago.Credito) && ClienteId is null)
+            errores[nameof(Pagos)] = ["Para fiar hay que escoger el cliente que queda debiendo (Ctrl+L)."];
 
         return errores;
     }

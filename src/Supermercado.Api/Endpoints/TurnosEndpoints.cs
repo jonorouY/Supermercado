@@ -208,8 +208,13 @@ public static class TurnosEndpoints
         turno.TotalRetiros = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Retiro).Sum(m => m.Total);
         turno.TotalGastos = movimientos.Where(m => m.Tipo == TipoMovimientoCaja.Gasto).Sum(m => m.Total);
 
+        // Abonos de clientes a lo que deben: el efectivo suma a la caja; los demás medios se informan.
+        turno.TotalAbonos = await db.AbonosCredito.Where(a => a.TurnoId == turno.Id).SumAsync(a => (decimal?)a.Valor, ct) ?? 0;
+        turno.AbonosEfectivo = await db.AbonosCredito.Where(a => a.TurnoId == turno.Id && a.MetodoPago == MetodoPago.Efectivo)
+            .SumAsync(a => (decimal?)a.Valor, ct) ?? 0;
+
         turno.EfectivoEsperado = CalculadoraCierre.EfectivoEsperado(turno.BaseInicial, turno.VentasEfectivo,
-            turno.TotalIngresos, turno.TotalRetiros, turno.TotalGastos);
+            turno.TotalIngresos, turno.TotalRetiros, turno.TotalGastos, turno.AbonosEfectivo);
         turno.EfectivoContado = datos.EfectivoContado;
         turno.Diferencia = CalculadoraCierre.Diferencia(datos.EfectivoContado, turno.EfectivoEsperado.Value);
         turno.Observaciones = string.IsNullOrWhiteSpace(datos.Observaciones) ? null : datos.Observaciones.Trim();
@@ -326,5 +331,7 @@ public static class TurnosEndpoints
         t.TotalAnulado,
         t.TotalIngresos,
         t.TotalRetiros,
-        t.TotalGastos);
+        t.TotalGastos,
+        t.TotalAbonos,
+        t.AbonosEfectivo);
 }
