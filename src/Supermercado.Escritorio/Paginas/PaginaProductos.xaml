@@ -14,19 +14,52 @@
         <!-- ─────────── Título y botones ─────────── -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <!-- Más opciones: se pone negro mientras su menú está abierto -->
                 <Button x:Name="BotonMas" Focusable="False" Click="Mas_Click" Padding="16,10" ToolTip="Importar desde Excel, categorías y proveedores">
-                    <Button.ContextMenu>
-                        <ContextMenu FontSize="15">
-                            <MenuItem Header="Importar o exportar Excel" InputGestureText="F7" Click="Importar_Click" />
-                            <MenuItem Header="Categorías" InputGestureText="F8" Click="Categorias_Click" />
-                            <MenuItem Header="Proveedores" InputGestureText="F9" Click="Proveedores_Click" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsOpen, ElementName=MenuMas}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource Oscuro}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource Oscuro}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Más opciones" FontWeight="SemiBold" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Iconos}" FontSize="11" VerticalAlignment="Center" Margin="10,2,0,0" />
                     </StackPanel>
                 </Button>
+                <Popup x:Name="MenuMas" PlacementTarget="{Binding ElementName=BotonMas}" Placement="Bottom" HorizontalOffset="-12"
+                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource MenuFlotante}" Width="344">
+                        <StackPanel>
+                            <Button Style="{StaticResource OpcionMenu}" Click="Importar_Click">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource ChipTecla}"><TextBlock Text="F7" Style="{StaticResource TextoChip}" /></Border>
+                                    <TextBlock Text="&#xE9F9;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Importar o exportar Excel" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button Style="{StaticResource OpcionMenu}" Click="Categorias_Click">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource ChipTecla}"><TextBlock Text="F8" Style="{StaticResource TextoChip}" /></Border>
+                                    <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Categorías" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button Style="{StaticResource OpcionMenu}" Click="Proveedores_Click">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource ChipTecla}"><TextBlock Text="F9" Style="{StaticResource TextoChip}" /></Border>
+                                    <TextBlock Text="&#xE806;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Proveedores" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
                 <Button Focusable="False" Click="VerDesactivados_Click" Padding="16,10" Margin="10,0,0,0"
                         ToolTip="Mostrar también los productos desactivados (F5)">
                     <StackPanel Orientation="Horizontal">
@@ -53,16 +86,106 @@
         <!-- ─────────── Búsqueda y filtros ─────────── -->
         <DockPanel Grid.Row="1" Margin="0,18,0,0" Height="58">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <RadioButton x:Name="FiltroTodos" GroupName="Filtro" Style="{StaticResource FiltroPildora}" Content="Todos" IsChecked="True"
-                             Checked="Filtro_Checked" />
-                <RadioButton x:Name="Filtro19" GroupName="Filtro" Style="{StaticResource FiltroPildora}" Content="IVA 19 %" Checked="Filtro_Checked" />
-                <RadioButton x:Name="Filtro5" GroupName="Filtro" Style="{StaticResource FiltroPildora}" Content="IVA 5 %" Checked="Filtro_Checked" />
-                <RadioButton x:Name="FiltroExentos" GroupName="Filtro" Style="{StaticResource FiltroPildora}" Content="Exentos" Checked="Filtro_Checked" />
-                <RadioButton x:Name="FiltroStockBajo" GroupName="Filtro" Style="{StaticResource FiltroPildora}" Content="Stock bajo"
-                             Checked="Filtro_Checked" ToolTip="Solo los que llegaron a su mínimo: lo que hay que pedir (F6)" />
-                <ComboBox x:Name="ListaFiltroCategoria" Width="190" Margin="12,0,0,0" Padding="12,0" FontSize="15"
-                          VerticalContentAlignment="Center" DisplayMemberPath="Texto" SelectionChanged="FiltroCategoria_SelectionChanged"
-                          ToolTip="Ver solo los productos de una categoría" />
+                <!-- Filtros en un solo bloque: el escogido queda negro -->
+                <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="14"
+                        Padding="4" Margin="14,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="FiltroTodos" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="Todos" IsChecked="True"
+                                     Checked="Filtro_Checked" />
+                        <RadioButton x:Name="Filtro19" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 19 %" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="Filtro5" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 5 %" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="FiltroExentos" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="Exentos" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="FiltroStockBajo" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Checked="Filtro_Checked"
+                                     ToolTip="Solo los que llegaron a su mínimo: lo que hay que pedir (F6)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Stock bajo" VerticalAlignment="Center" />
+                                <Border x:Name="ChipStockBajo" Background="{StaticResource RojoSuave}" CornerRadius="9" MinWidth="20" Padding="6,1"
+                                        Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="TextoStockBajo" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Rojo}" HorizontalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+
+                <!-- Categoría: botón con menú propio (cuántos productos hay en cada una) -->
+                <Button x:Name="BotonCategoria" Focusable="False" Click="BotonCategoria_Click" Margin="14,0,0,0" Width="260"
+                        ToolTip="Ver solo los productos de una categoría">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fondo" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1"
+                                    CornerRadius="14" Padding="18,0">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BordeFuerte}" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsOpen, ElementName=MenuCategorias}" Value="True">
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource Oscuro}" />
+                                    <Setter TargetName="Fondo" Property="BorderThickness" Value="2" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Iconos}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Iconos}" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock x:Name="TextoCategoria" Text="Todas las categorías" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                    </DockPanel>
+                </Button>
+                <Popup x:Name="MenuCategorias" PlacementTarget="{Binding ElementName=BotonCategoria}" Placement="Bottom" HorizontalOffset="-50"
+                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource MenuFlotante}" Width="324">
+                        <StackPanel>
+                            <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="ListaOpcionesCategoria">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="OpcionCategoria_Click">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource OpcionMenu}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Escogida}" Value="True">
+                                                                <Setter Property="FontWeight" Value="Bold" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Cantidad}" FontSize="13" FontWeight="Normal"
+                                                               Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="13" Width="24" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Escogida}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Nombre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Border Height="1" Background="{StaticResource Borde}" Margin="8,6" />
+                            <Button Style="{StaticResource OpcionMenu}" Click="Categorias_Click" Foreground="{StaticResource AcentoTexto}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource ChipTecla}"><TextBlock Text="F8" Style="{StaticResource TextoChip}" /></Border>
+                                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource Iconos}" FontSize="13" Width="24" VerticalAlignment="Center" />
+                                    <TextBlock Text="Administrar categorías" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
             </StackPanel>
             <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Oscuro}" BorderThickness="2" CornerRadius="14">
                 <DockPanel Margin="18,0,14,0">
@@ -101,8 +224,9 @@
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Height="44" Margin="18,0,15,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.7*" />
-                            <ColumnDefinition Width="2.6*" />
+                            <ColumnDefinition Width="1.6*" />
+                            <ColumnDefinition Width="2.4*" />
+                            <ColumnDefinition Width="1.4*" />
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="30" />
                             <ColumnDefinition Width="0.7*" />
@@ -112,10 +236,11 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="CÓDIGO" Style="{StaticResource EncabezadoColumna}" />
                         <TextBlock Grid.Column="1" Text="NOMBRE" Style="{StaticResource EncabezadoColumna}" />
-                        <TextBlock Grid.Column="2" Text="PRECIO" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="4" Text="IVA" Style="{StaticResource EncabezadoColumna}" />
-                        <TextBlock Grid.Column="5" Text="STOCK" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="7" Text="ESTADO" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="2" Text="CATEGORÍA" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="3" Text="PRECIO" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Text="IVA" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="6" Text="STOCK" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="8" Text="ESTADO" Style="{StaticResource EncabezadoColumna}" />
                     </Grid>
                     <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource Borde}" />
 
@@ -136,8 +261,9 @@
                                             </Style>
                                         </Grid.Style>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="1.7*" />
-                                            <ColumnDefinition Width="2.6*" />
+                                            <ColumnDefinition Width="1.6*" />
+                                            <ColumnDefinition Width="2.4*" />
+                                            <ColumnDefinition Width="1.4*" />
                                             <ColumnDefinition Width="1*" />
                                             <ColumnDefinition Width="30" />
                                             <ColumnDefinition Width="0.7*" />
@@ -149,9 +275,11 @@
                                                    Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="1" Text="{Binding Nombre}" FontSize="16" FontWeight="SemiBold"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Nombre}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Precio}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="4" Text="{Binding Iva}" FontSize="16" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="5" Text="{Binding Stock}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                        <TextBlock Grid.Column="2" Text="{Binding Categoria}" FontSize="15" Foreground="{StaticResource TextoSuave}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Precio}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="5" Text="{Binding Iva}" FontSize="16" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="6" Text="{Binding Stock}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
@@ -162,7 +290,7 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <Border Grid.Column="7">
+                                        <Border Grid.Column="8">
                                             <Border.Style>
                                                 <Style TargetType="Border" BasedOn="{StaticResource Pastilla}">
                                                     <Setter Property="Background" Value="{StaticResource ExitoSuave}" />
@@ -308,7 +436,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="Categoría" Style="{StaticResource EtiquetaCampo}" />
-                                    <ComboBox x:Name="ListaCategorias" IsEditable="True" FontSize="16" Padding="10,9"
+                                    <ComboBox x:Name="ListaCategorias" IsEditable="True" Style="{StaticResource ListaDesplegable}" Height="46"
                                               ToolTip="Escoja una categoría o escriba una nueva (se crea sola). Vacío: sin categoría."
                                               SelectionChanged="Campo_Cambio" TextBoxBase.TextChanged="Campo_Cambio" />
                                 </StackPanel>

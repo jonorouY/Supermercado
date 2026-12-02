@@ -1,21 +1,28 @@
+using System.Globalization;
 using System.Media;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Supermercado.Contratos.Usuarios;
 using Supermercado.Escritorio.Servicios;
 
 namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
-/// Pide usuario y contraseña. Se usa al abrir la caja y también para que un administrador
-/// autorice algo en la caja de un cajero (por ejemplo, cambiar un precio con F8).
+/// Pide usuario y contraseña. Se usa al abrir la caja (pantalla completa, con la marca a la izquierda y los
+/// usuarios recientes) y también para que un administrador autorice algo en la caja de un cajero (solo la
+/// tarjeta, en una ventana pequeña).
 /// </summary>
 public partial class VentanaIngreso : Window
 {
+    private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
+
     private readonly ClienteApi _api;
     private readonly int _numeroCaja;
     private readonly bool _soloAdministrador;
+    private readonly DispatcherTimer? _reloj;
     private bool _ocupado;
 
     /// <param name="soloAdministrador">True para pedir la autorización de un administrador.</param>
@@ -29,17 +36,34 @@ public partial class VentanaIngreso : Window
 
         if (soloAdministrador)
         {
+            // Ventana pequeña: solo la tarjeta, sin la marca ni los usuarios recientes.
             Title = "Autorización de administrador";
-            TextoTitulo.Text = "Autorización de administrador";
-            TextoDetalle.Text = (motivo is null ? "" : motivo + "\n") + "Un administrador debe escribir su usuario y contraseña.";
-            BotonIngresar.Content = "Autorizar (Enter)";
-            BotonCancelar.Content = "Cancelar (Esc)";
+            WindowState = WindowState.Normal;
+            SizeToContent = SizeToContent.WidthAndHeight;
+            ResizeMode = ResizeMode.NoResize;
+            MinWidth = MinHeight = 0;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
+            PanelMarca.Visibility = Visibility.Collapsed;
+            ColumnaMarca.Width = new GridLength(0);
+            Tarjeta.Margin = new Thickness(20);
+            Tarjeta.Effect = null;
+
+            TextoTitulo.Text = "Autorización de administrador";
+            TextoTitulo.FontSize = 28;
+            TextoDetalle.Text = (motivo is null ? "" : motivo + "\n") + "Un administrador debe escribir su usuario y contraseña.";
+            TextoIngresar.Text = "Autorizar";
+            TextoCancelar.Text = "Cancelar";
         }
         else
         {
-            TextoDetalle.Text = $"Caja {numeroCaja}  ·  Servidor {api.Servidor.Authority}";
+            TextoDetalle.Text = $"Caja {numeroCaja} · Servidor {api.Servidor.Authority}";
+            TextoCaja.Text = $"Caja {numeroCaja}";
+            TextoServidor.Text = $"Servidor {api.Servidor.Authority}";
+            MostrarRecientes();
+
+            _reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            _reloj.Tick += async (_, _) => await ActualizarEstadoAsync();
         }
     }
 
@@ -51,19 +75,146 @@ public partial class VentanaIngreso : Window
     /// </summary>
     public string ClaveEscrita { get; private set; } = "";
 
-    private void Window_Loaded(object sender, RoutedEventArgs e) => CajaUsuario.Focus();
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Si hay un usuario reciente, queda escrito y el cursor va a la contraseña.
+        if (CajaUsuario.Text.Length > 0)
+            EnfocarClave();
+        else
+            CajaUsuario.Focus();
+        RevisarMayusculas();
+
+        if (_reloj is not null)
+        {
+            _reloj.Start();
+            await ActualizarEstadoAsync();
+        }
+    }
+
+    private void Window_Closed(object? sender, EventArgs e) => _reloj?.Stop();
+
+    /// <summary>La fecha y si el servidor responde (abajo a la izquierda).</summary>
+    private async Task ActualizarEstadoAsync()
+    {
+        var ahora = DateTime.Now;
+        var fecha = ahora.ToString("dddd d 'de' MMMM 'de' yyyy", Colombia);
+        TextoFecha.Text = char.ToUpper(fecha[0], Colombia) + fecha[1..] + " · " + ahora.ToString("h:mm tt", Colombia);
+
+        var conectado = await _api.ServidorDisponibleAsync();
+        PuntoConexion.Fill = (Brush)FindResource(conectado ? "Exito" : "Rojo");
+        TextoConexion.Foreground = conectado ? new SolidColorBrush(Color.FromRgb(0x4A, 0xD6, 0x80)) : new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+        TextoConexion.Text = conectado ? "Conectado" : "Sin conexión";
+    }
+
+    // ───────────────────────────── Usuarios recientes ─────────────────────────────
+
+    private sealed record Reciente(string Nombre, bool Escogido)
+    {
+        public string Inicial => Nombre[..1].ToUpper(Colombia);
+    }
+
+    private void MostrarRecientes()
+    {
+        var nombres = UsuariosRecientes.Leer();
+        PanelRecientes.Visibility = nombres.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (nombres.Count > 0 && CajaUsuario.Text.Length == 0)
+            CajaUsuario.Text = nombres[0]; // también vuelve a pintar la lista (Usuario_TextChanged)
+        else
+            PintarRecientes();
+    }
+
+    private void PintarRecientes()
+    {
+        if (_soloAdministrador)
+            return;
+        var escrito = CajaUsuario.Text.Trim();
+        ListaRecientes.ItemsSource = UsuariosRecientes.Leer()
+            .Select(n => new Reciente(n, string.Equals(n, escrito, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    private void Usuario_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => PintarRecientes();
+
+    private void Reciente_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not Reciente reciente)
+            return;
+        CajaUsuario.Text = reciente.Nombre;
+        LimpiarClave();
+        TextoError.Text = "";
+    }
+
+    // ───────────────────────────── Contraseña ─────────────────────────────
+
+    private bool ClaveVisible => CajaClaveVisible.Visibility == Visibility.Visible;
+
+    private string Clave => ClaveVisible ? CajaClaveVisible.Text : CajaClave.Password;
+
+    /// <summary>"Ver": muestra la contraseña escrita (o la vuelve a ocultar).</summary>
+    private void Ver_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClaveVisible)
+        {
+            CajaClave.Password = CajaClaveVisible.Text;
+            CajaClaveVisible.Visibility = Visibility.Collapsed;
+            CajaClave.Visibility = Visibility.Visible;
+            TextoVer.Text = "Ver";
+            IconoVer.Text = "";
+        }
+        else
+        {
+            CajaClaveVisible.Text = CajaClave.Password;
+            CajaClave.Visibility = Visibility.Collapsed;
+            CajaClaveVisible.Visibility = Visibility.Visible;
+            TextoVer.Text = "Ocultar";
+            IconoVer.Text = "";
+        }
+        EnfocarClave();
+    }
+
+    private void EnfocarClave()
+    {
+        if (ClaveVisible)
+        {
+            CajaClaveVisible.Focus();
+            CajaClaveVisible.CaretIndex = CajaClaveVisible.Text.Length;
+        }
+        else
+        {
+            CajaClave.Focus();
+        }
+    }
+
+    private void RevisarMayusculas() =>
+        AvisoMayusculas.Visibility = Keyboard.IsKeyToggled(Key.CapsLock) ? Visibility.Visible : Visibility.Collapsed;
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        if (e.Key == Key.CapsLock)
+            RevisarMayusculas();
+        base.OnPreviewKeyUp(e);
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        RevisarMayusculas(); // pudo cambiar mientras se estaba en otra ventana
+    }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        RevisarMayusculas();
         // Enter en el usuario pasa a la contraseña.
         if (e.Key == Key.Enter && CajaUsuario.IsKeyboardFocusWithin)
         {
             e.Handled = true;
-            CajaClave.Focus();
+            EnfocarClave();
             return;
         }
         base.OnPreviewKeyDown(e);
     }
+
+    // ───────────────────────────── Ingresar ─────────────────────────────
 
     private async void Ingresar_Click(object sender, RoutedEventArgs e)
     {
@@ -77,10 +228,11 @@ public partial class VentanaIngreso : Window
             CajaUsuario.Focus();
             return;
         }
-        if (CajaClave.Password.Length == 0)
+        var clave = Clave;
+        if (clave.Length == 0)
         {
             MostrarError("Escriba su contraseña.");
-            CajaClave.Focus();
+            EnfocarClave();
             return;
         }
 
@@ -88,7 +240,7 @@ public partial class VentanaIngreso : Window
         BotonIngresar.IsEnabled = false;
         try
         {
-            var sesion = await _api.IniciarSesionAsync(new IniciarSesionDto(CajaUsuario.Text.Trim(), CajaClave.Password, _numeroCaja));
+            var sesion = await _api.IniciarSesionAsync(new IniciarSesionDto(CajaUsuario.Text.Trim(), clave, _numeroCaja));
 
             if (_soloAdministrador && (sesion.Usuario.Rol != Rol.Administrador || sesion.Usuario.DebeCambiarClave))
             {
@@ -100,8 +252,10 @@ public partial class VentanaIngreso : Window
                 return;
             }
 
+            if (!_soloAdministrador)
+                UsuariosRecientes.Recordar(CajaUsuario.Text);
             Sesion = sesion;
-            ClaveEscrita = CajaClave.Password;
+            ClaveEscrita = clave;
             DialogResult = true;
         }
         catch (ErrorApiException ex)
@@ -123,7 +277,8 @@ public partial class VentanaIngreso : Window
     private void LimpiarClave()
     {
         CajaClave.Clear();
-        CajaClave.Focus();
+        CajaClaveVisible.Clear();
+        EnfocarClave();
     }
 
     private void MostrarError(string mensaje)
