@@ -91,6 +91,24 @@ public sealed class CategoriasTests(ServidorDePrueba servidor)
     }
 
     [FactConPostgres]
+    public async Task Al_eliminar_la_categoria_sus_productos_pueden_pasar_a_otra()
+    {
+        var producto = await CrearProductoAsync("Arequipe", "Dulces " + Sufijo());
+        var otro = await CrearProductoAsync("Bocadillo", "Postres " + Sufijo());
+
+        var mismo = await Api.DeleteAsync($"{Rutas.Categorias}/{producto.CategoriaId}?pasarA={producto.CategoriaId}");
+        Assert.Equal(HttpStatusCode.BadRequest, mismo.StatusCode);
+        var noExiste = await Api.DeleteAsync($"{Rutas.Categorias}/{producto.CategoriaId}?pasarA=999999999");
+        Assert.Equal(HttpStatusCode.BadRequest, noExiste.StatusCode);
+
+        var respuesta = await Api.DeleteAsync($"{Rutas.Categorias}/{producto.CategoriaId}?pasarA={otro.CategoriaId}");
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+
+        var despues = await Api.GetFromJsonAsync<ProductoDto>($"{Rutas.Productos}/{producto.Id}");
+        Assert.Equal(otro.CategoriaId, despues!.CategoriaId);
+    }
+
+    [FactConPostgres]
     public async Task Sin_sesion_no_se_pueden_crear()
     {
         var respuesta = await servidor.CrearClienteSinSesion().PostAsJsonAsync(Rutas.Categorias, new GuardarCategoriaDto("X"));

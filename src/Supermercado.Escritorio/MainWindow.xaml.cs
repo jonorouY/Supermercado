@@ -1400,7 +1400,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar) { Owner = this };
+        // La casilla "Imprimir tiquete": marcada (Siempre), sin marcar (el cajero decide) o no aparece (Nunca o sin impresora).
+        var config = _impresion.Configuracion;
+        bool? imprimir = !config.HayImpresora || config.ImprimirTiquete == CuandoImprimir.Nunca
+            ? null
+            : config.ImprimirTiquete == CuandoImprimir.Siempre;
+        var subtitulo = $"{_actual.Nombre} · Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · " +
+                        $"{_carrito.CantidadArticulos:0.###} artículo{(_carrito.CantidadArticulos == 1 ? "" : "s")}";
+        var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar, subtitulo, imprimir) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
 
@@ -1439,7 +1446,7 @@ public partial class MainWindow : Window
             TextoEstado.Text = "Conectado";
 
             _ultimaVenta = venta;
-            await ImprimirDespuesDeCobrarAsync(venta);
+            await ImprimirDespuesDeCobrarAsync(venta, ventana.Imprimir);
         }
         catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.PreciosCambiaron)
         {
@@ -1539,10 +1546,10 @@ public partial class MainWindow : Window
     // ───────────────────────────── Tiquete ─────────────────────────────
 
     /// <summary>
-    /// Después de cobrar: abre el cajón si se pagó con efectivo e imprime el tiquete según la
-    /// configuración (siempre, preguntar o nunca). Si la impresora falla, la venta ya quedó guardada.
+    /// Después de cobrar: abre el cajón si se pagó con efectivo e imprime el tiquete si el cajero dejó marcada
+    /// la casilla "Imprimir tiquete" del cobro. Si la impresora falla, la venta ya quedó guardada.
     /// </summary>
-    private async Task ImprimirDespuesDeCobrarAsync(VentaDto venta)
+    private async Task ImprimirDespuesDeCobrarAsync(VentaDto venta, bool imprimir)
     {
         var config = _impresion.Configuracion;
         if (!config.HayImpresora)
@@ -1551,16 +1558,9 @@ public partial class MainWindow : Window
         var abrirCajon = config.AbrirCajon && venta.Pagos.Any(p => p.MetodoPago == MetodoPago.Efectivo);
         try
         {
-            var imprimir = config.ImprimirTiquete switch
-            {
-                CuandoImprimir.Siempre => true,
-                CuandoImprimir.Preguntar => PreguntarImprimir(abrirCajon),
-                _ => false,
-            };
-
             if (imprimir)
                 await _impresion.ImprimirVentaAsync(venta, _usuario.Nombre, abrirCajon);
-            else if (abrirCajon && config.ImprimirTiquete == CuandoImprimir.Nunca)
+            else if (abrirCajon)
                 await _impresion.AbrirCajonAsync();
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
@@ -1569,15 +1569,6 @@ public partial class MainWindow : Window
             MostrarError($"Venta #{venta.Id} guardada.{cambio} No se pudo imprimir: {ex.Message} " +
                          "Revise la impresora y presione F5 para reimprimir.");
         }
-    }
-
-    /// <summary>Modo "Preguntar": el cajón se abre antes de preguntar, para no hacer esperar al cliente.</summary>
-    private bool PreguntarImprimir(bool abrirCajon)
-    {
-        if (abrirCajon)
-            _ = _impresion.AbrirCajonAsync().ContinueWith(_ => { }, TaskScheduler.Default); // si falla, se avisa al imprimir
-        return MessageBox.Show(this, "¿Imprimir el tiquete?", "Tiquete", MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes;
     }
 
     /// <summary>F5: vuelve a imprimir el tiquete de la última venta de esta caja (sin abrir el cajón).</summary>
