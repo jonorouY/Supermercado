@@ -111,6 +111,10 @@ public partial class PaginaProductos : UserControl, IPagina
                 CajaNombre.SelectAll();
                 return true;
 
+            case Key.Escape when MenuMas.IsOpen || MenuCategorias.IsOpen:
+                CerrarMenus();
+                return true;
+
             case Key.Escape when _sucio:
                 Deshacer();
                 return true;
@@ -204,18 +208,27 @@ public partial class PaginaProductos : UserControl, IPagina
             await CambiarVerDesactivadosAsync();
     }
 
-    private void Mas_Click(object sender, RoutedEventArgs e)
+    private void Mas_Click(object sender, RoutedEventArgs e) => MenuMas.IsOpen = !MenuMas.IsOpen;
+
+    private void CerrarMenus() => MenuMas.IsOpen = MenuCategorias.IsOpen = false;
+
+    private async void Importar_Click(object sender, RoutedEventArgs e)
     {
-        BotonMas.ContextMenu.PlacementTarget = BotonMas;
-        BotonMas.ContextMenu.Placement = PlacementMode.Bottom;
-        BotonMas.ContextMenu.IsOpen = true;
+        CerrarMenus();
+        await ImportarAsync();
     }
 
-    private async void Importar_Click(object sender, RoutedEventArgs e) => await ImportarAsync();
+    private async void Categorias_Click(object sender, RoutedEventArgs e)
+    {
+        CerrarMenus();
+        await AbrirCategoriasAsync();
+    }
 
-    private async void Categorias_Click(object sender, RoutedEventArgs e) => await AbrirCategoriasAsync();
-
-    private void Proveedores_Click(object sender, RoutedEventArgs e) => AbrirProveedores();
+    private void Proveedores_Click(object sender, RoutedEventArgs e)
+    {
+        CerrarMenus();
+        AbrirProveedores();
+    }
 
     private async void Filtro_Checked(object sender, RoutedEventArgs e)
     {
@@ -239,53 +252,85 @@ public partial class PaginaProductos : UserControl, IPagina
 
     // ───────────────────────────── Categorías ─────────────────────────────
 
-    /// <summary>Una opción del filtro: Id null = todas; 0 = sin categoría.</summary>
-    private sealed record OpcionCategoria(int? Id, string Texto);
+    /// <summary>Una opción del filtro: Id null = todas; 0 = sin categoría. Cantidad = productos activos en ella.</summary>
+    private sealed record OpcionCategoria(int? Id, string Nombre, string Cantidad, bool Escogida);
 
-    private bool _cargandoCategorias;
+    // La categoría que se está viendo (null = todas; 0 = sin categoría) y las que hay, con cuántos productos.
+    private int? _categoriaFiltrada;
+    private List<OpcionCategoria> _opcionesCategoria = [];
 
-    private int? CategoriaFiltrada => (ListaFiltroCategoria.SelectedItem as OpcionCategoria)?.Id;
+    private int? CategoriaFiltrada => _categoriaFiltrada;
 
-    /// <summary>Llena el filtro y la lista del formulario, conservando lo que estaba escogido.</summary>
+    /// <summary>
+    /// Llena el menú de categorías (con cuántos productos activos hay en cada una), la lista del formulario
+    /// y el número rojo de "Stock bajo". Conserva lo que estaba escogido.
+    /// </summary>
     private async Task CargarCategoriasAsync()
     {
         IReadOnlyList<CategoriaDto> categorias;
+        int? sinCategoria = null, stockBajo = null;
         try
         {
             categorias = await _api.ListarCategoriasAsync();
+            sinCategoria = (await _api.ListarProductosAsync(null, categoriaId: 0)).Count;
+            stockBajo = (await _api.ListarProductosAsync(null, soloStockBajo: true)).Count;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
             categorias = [];
         }
 
-        var anterior = CategoriaFiltrada;
-        var opciones = new List<OpcionCategoria> { new(null, "Todas las categorías"), new(0, "Sin categoría") };
-        opciones.AddRange(categorias.Select(c => new OpcionCategoria(c.Id, $"{c.Nombre} ({c.CantidadProductos})")));
+        // La búsqueda trae máximo 200: si llega al tope, se muestra "200+".
+        static string Contar(int? n) => n is not { } valor ? "" : valor >= ClienteApi.MaximoProductosPorBusqueda ? $"{valor}+" : valor.ToString(Colombia);
+        var total = categorias.Sum(c => c.CantidadProductos) + (sinCategoria ?? 0);
 
-        _cargandoCategorias = true;
+        var opciones = new List<(int? Id, string Nombre, string Cantidad)>
+        {
+            (null, "Todas las categorías", sinCategoria is null ? "" : Contar(total)),
+            (0, "Sin categoría", Contar(sinCategoria)),
+        };
+        opciones.AddRange(categorias.Select(c => ((int?)c.Id, c.Nombre, c.CantidadProductos.ToString(Colombia))));
+        if (_categoriaFiltrada is { } filtro && filtro != 0 && categorias.All(c => c.Id != filtro))
+            _categoriaFiltrada = null; // la borraron
+        _opcionesCategoria = opciones.Select(o => new OpcionCategoria(o.Id, o.Nombre, o.Cantidad, false)).ToList();
+        PintarCategorias();
+
+        TextoStockBajo.Text = Contar(stockBajo);
+        ChipStockBajo.Visibility = stockBajo > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         var llenando = _llenando;
         _llenando = true; // cambiar la lista del formulario no es un cambio del producto
         try
         {
-            ListaFiltroCategoria.ItemsSource = opciones;
-            ListaFiltroCategoria.SelectedItem = opciones.FirstOrDefault(o => o.Id == anterior) ?? opciones[0];
-
             var escrita = ListaCategorias.Text;
             ListaCategorias.ItemsSource = categorias.Select(c => c.Nombre).ToList();
             ListaCategorias.Text = escrita;
         }
         finally
         {
-            _cargandoCategorias = false;
             _llenando = llenando;
         }
     }
 
-    private async void FiltroCategoria_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Marca con chulo la categoría que se está viendo y pone su nombre en el botón.</summary>
+    private void PintarCategorias()
     {
-        if (_cargandoCategorias || !IsLoaded)
+        _opcionesCategoria = _opcionesCategoria.Select(o => o with { Escogida = o.Id == _categoriaFiltrada }).ToList();
+        ListaOpcionesCategoria.ItemsSource = _opcionesCategoria;
+        TextoCategoria.Text = _opcionesCategoria.FirstOrDefault(o => o.Escogida)?.Nombre ?? "Todas las categorías";
+    }
+
+    private void BotonCategoria_Click(object sender, RoutedEventArgs e) => MenuCategorias.IsOpen = !MenuCategorias.IsOpen;
+
+    private async void OpcionCategoria_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not OpcionCategoria opcion)
             return;
+        MenuCategorias.IsOpen = false;
+        if (opcion.Id == _categoriaFiltrada)
+            return;
+        _categoriaFiltrada = opcion.Id;
+        PintarCategorias();
         await BuscarAsync();
     }
 
@@ -623,11 +668,7 @@ public partial class PaginaProductos : UserControl, IPagina
             if (existente is null)
                 CajaBusqueda.Text = guardado.CodigoBarras;
             if (CategoriaFiltrada is { } filtro && filtro != (guardado.CategoriaId ?? 0))
-            {
-                _cargandoCategorias = true;
-                ListaFiltroCategoria.SelectedIndex = 0; // Todas
-                _cargandoCategorias = false;
-            }
+                _categoriaFiltrada = null; // Todas (CargarCategoriasAsync lo pinta)
             await CargarCategoriasAsync(); // pudo crearse una categoría nueva
             _enFormulario = guardado;
             _modoNuevo = false;
@@ -870,6 +911,7 @@ public partial class PaginaProductos : UserControl, IPagina
     {
         public string Codigo => Producto.CodigoBarras;
         public string Nombre => Producto.Nombre;
+        public string Categoria => string.IsNullOrWhiteSpace(Producto.Categoria) ? "—" : Producto.Categoria;
         public string Precio => Producto.PrecioVenta.ToString("C0", Colombia);
         public string Iva => $"{Producto.PorcentajeIva:0.##} %";
         public string Stock => Producto.Stock.ToString("0.###", Colombia);

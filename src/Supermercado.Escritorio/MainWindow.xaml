@@ -88,7 +88,7 @@
                             <TextBlock Text="Usuarios" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (F10)">
+                    <Button x:Name="MenuAjustes" Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (F10)">
                         <StackPanel>
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Ajustes" HorizontalAlignment="Center" Margin="0,5,0,0" />

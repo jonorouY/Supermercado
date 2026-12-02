@@ -741,14 +741,14 @@ public partial class MainWindow : Window
 
     private async Task BuscarProductoAsync()
     {
-        var ventana = new VentanaProductos(_api) { Owner = this };
+        var ventana = new VentanaProductos(_api, $"{_actual.Nombre} · Caja {_configuracion.NumeroCaja}") { Owner = this };
         if (ventana.ShowDialog() == true && ventana.Seleccionado is { } producto)
         {
             // Trae el producto otra vez para tener el precio al día.
             var actual = producto;
             try { actual = await _api.ObtenerProductoAsync(producto.Id) ?? producto; }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
-            Agregar(actual, 1);
+            Agregar(actual, ventana.Cantidad);
         }
     }
 
@@ -842,7 +842,7 @@ public partial class MainWindow : Window
     /// <summary>Pone en naranja el botón del menú lateral de la sección que se está viendo.</summary>
     private void MarcarMenu(System.Windows.Controls.Button activo)
     {
-        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuMovimientos, MenuProductos, MenuReportes, MenuUsuarios })
+        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuMovimientos, MenuProductos, MenuReportes, MenuUsuarios, MenuAjustes })
             boton.Tag = boton == activo ? "Activo" : null;
     }
 
@@ -971,27 +971,27 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Configuración (F10): datos del negocio para el tiquete e impresora de esta caja. Solo administrador.</summary>
+    /// <summary>Ajustes (F10): datos del negocio, balanza, impresora de esta caja y copias. Solo administrador.</summary>
     private async Task ConfigurarAsync()
     {
-        var admin = PedirAdministrador("Configurar los datos del negocio y la impresora.");
+        if (_pagina is PaginaAjustes)
+            return;
+        var admin = PedirAdministrador("Configurar los datos del negocio, la impresora y las copias.");
         if (admin is null)
             return;
 
-        try
+        var pagina = new PaginaAjustes(admin.Api, _impresion, _configuracion.NumeroCaja, _usuario.Nombre);
+        pagina.Guardado += () => Ejecutar(async () =>
         {
-            if (new VentanaConfiguracion(admin.Api, _impresion) { Owner = this }.ShowDialog() == true)
-            {
-                await LeerFormatoBalanzaAsync(); // por si cambió el formato de la balanza
-                MostrarInfo(_impresion.Configuracion.HayImpresora
-                    ? $"Configuración guardada. Impresora: {_impresion.Configuracion.NombreImpresora}."
-                    : "Configuración guardada. Esta caja no tiene impresora.");
-            }
-        }
-        finally
-        {
-            await admin.TerminarAsync();
-        }
+            if (!await SalirDePaginaAsync())
+                return;
+            await LeerFormatoBalanzaAsync(); // por si cambió el formato de la balanza
+            MostrarInfo(_impresion.Configuracion.HayImpresora
+                ? $"Ajustes guardados. Impresora: {_impresion.Configuracion.NombreImpresora}."
+                : "Ajustes guardados. Esta caja no tiene impresora.");
+        });
+        pagina.Cancelado += () => Ejecutar(async () => { await SalirDePaginaAsync(); });
+        await MostrarPaginaAsync(pagina, MenuAjustes, admin);
     }
 
     /// <summary>F6: si no hay turno, lo abre; si hay, hace el cierre de caja (y luego vuelve a la ventana de ingreso).</summary>
