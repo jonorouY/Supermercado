@@ -79,6 +79,31 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
     }
 
     [FactConPostgres]
+    public async Task Las_ventas_se_agrupan_por_categoria()
+    {
+        var categoria = "Reporte " + Guid.NewGuid().ToString("N")[..6];
+        var gaseosa = await CrearProductoAsync(precio: 2000m, costo: 1200m, categoria: categoria);
+        var jugo = await CrearProductoAsync(precio: 3000m, costo: 2000m, categoria: categoria);
+        await VenderAsync(gaseosa, 2m);
+        await VenderAsync(jugo, 1m);
+        await VenderAsync(await CrearProductoAsync(precio: 500m, costo: 300m), 1m); // sin categoría
+
+        var r = await ReporteAsync(Hoy, Hoy);
+
+        Assert.NotNull(r.PorCategoria);
+        var fila = Assert.Single(r.PorCategoria!, c => c.Nombre == categoria);
+        Assert.NotNull(fila.CategoriaId);
+        Assert.Equal(2, fila.Productos);
+        Assert.Equal(3m, fila.Cantidad);
+        Assert.Equal(7000m, fila.Total);
+        Assert.Equal(7000m - (2 * 1200m + 2000m), fila.Ganancia);
+        Assert.Contains(r.PorCategoria!, c => c.CategoriaId == null && c.Nombre == VentasPorCategoriaDto.SinCategoria);
+
+        // Todas las categorías juntas suman lo vendido.
+        Assert.Equal(r.TotalVentas, r.PorCategoria!.Sum(c => c.Total));
+    }
+
+    [FactConPostgres]
     public async Task Rango_invalido_y_cierres()
     {
         var alReves = await Api.GetAsync($"{Rutas.Reportes}/ventas?desde={Hoy:yyyy-MM-dd}&hasta={Hoy.AddDays(-1):yyyy-MM-dd}");
@@ -101,11 +126,11 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         return (await respuesta.Content.ReadFromJsonAsync<ReporteVentasDto>())!;
     }
 
-    private async Task<ProductoDto> CrearProductoAsync(decimal precio, decimal costo, decimal iva = 19m)
+    private async Task<ProductoDto> CrearProductoAsync(decimal precio, decimal costo, decimal iva = 19m, string? categoria = null)
     {
         var codigo = "R" + Guid.NewGuid().ToString("N")[..12];
         var respuesta = await Api.PostAsJsonAsync(Rutas.Productos,
-            new GuardarProductoDto(codigo, "Producto " + codigo, precio, costo, iva, 100m));
+            new GuardarProductoDto(codigo, "Producto " + codigo, precio, costo, iva, 100m, Categoria: categoria));
         respuesta.EnsureSuccessStatusCode();
         return (await respuesta.Content.ReadFromJsonAsync<ProductoDto>())!;
     }
