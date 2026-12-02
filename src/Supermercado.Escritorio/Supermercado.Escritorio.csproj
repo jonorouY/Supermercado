@@ -4,8 +4,16 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <AssemblyTitle>Supermercado POS - Caja</AssemblyTitle>
+    <AssemblyTitle>Afin POS</AssemblyTitle>
+    <Product>Afin POS</Product>
+    <Company>Afin POS</Company>
+    <ApplicationIcon>Recursos\afin-pos.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ícono de Afin POS (ventanas, logo del menú y del recibo) -->
+    <Resource Include="Recursos\afin-pos.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Supermercado.Contratos\Supermercado.Contratos.csproj" />

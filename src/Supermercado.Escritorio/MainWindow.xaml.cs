@@ -76,9 +76,10 @@ public partial class MainWindow : Window
         _usuario = usuario;
         _turno = turno;
         _impresion = new ServicioImpresion(api);
-        Title =$"Supermercado POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
-        TextoCaja.Text = $"Caja {_configuracion.NumeroCaja}";
-        TextoUsuario.Text = $"{usuario.Nombre} · {(usuario.Rol == Rol.Administrador ? "Administrador" : "Cajero")}";
+        Title = $"Afin POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
+        TextoUsuario.Text = usuario.Nombre;
+        TextoRol.Text = usuario.Rol == Rol.Administrador ? "Admin" : "Cajero";
+        TextoInicial.Text = usuario.Nombre.Trim() is { Length: > 0 } nombre ? nombre[..1].ToUpperInvariant() : "?";
         _actual = AbrirVenta(new Carrito());
         _carrito = _actual.Carrito;
         TablaCarrito.ItemsSource = _carrito.Lineas;
@@ -87,9 +88,15 @@ public partial class MainWindow : Window
         // El punto junto a "Conectado / Sin conexión" se pone verde o rojo solo.
         System.ComponentModel.DependencyPropertyDescriptor
             .FromProperty(System.Windows.Controls.TextBlock.TextProperty, typeof(System.Windows.Controls.TextBlock))
-            .AddValueChanged(TextoEstado, (_, _) => PuntoConexion.Fill = TextoEstado.Text == "Conectado"
-                ? (Brush)FindResource("Verde")
-                : TextoEstado.Text == "Sin conexión" ? (Brush)FindResource("Rojo") : (Brush)FindResource("TextoSuave"));
+            .AddValueChanged(TextoEstado, (_, _) =>
+            {
+                var color = TextoEstado.Text == "Conectado"
+                    ? (Brush)FindResource("Exito")
+                    : TextoEstado.Text == "Sin conexión" ? (Brush)FindResource("Rojo") : (Brush)FindResource("TextoSuave");
+                PuntoConexion.Fill = color;
+                PuntoAvatar.Fill = color;
+                TextoEstado.Foreground = color;
+            });
     }
 
     /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
@@ -99,7 +106,7 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        TextoServidor.Text = $"Servidor: {_api.Servidor}";
+        TextoServidor.Text = _api.Servidor.ToString().Replace("http://", "").Replace("https://", "").TrimEnd('/');
         ActualizarTotales();
         CajaCodigo.Focus();
 
@@ -209,19 +216,20 @@ public partial class MainWindow : Window
                 await IrAVentaAsync(e.Key - Key.NumPad0);
                 break;
 
+            // Teclas como en el diseño de Afin POS: F2 buscar, F3 cantidad, F4 descuento.
             case Key.F2:
-                e.Handled = true;
-                await VerVentasDelTurnoAsync();
-                break;
-
-            case Key.F3:
                 e.Handled = true;
                 await BuscarProductoAsync();
                 break;
 
-            case Key.F4:
+            case Key.F3:
                 e.Handled = true;
                 CambiarCantidad();
+                break;
+
+            case Key.F4:
+                e.Handled = true;
+                await DarDescuentoAsync();
                 break;
 
             case Key.F5:
@@ -246,6 +254,11 @@ public partial class MainWindow : Window
 
             case Key.F9:
                 e.Handled = true;
+                MovimientosDeCaja();
+                break;
+
+            case Key.U when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
                 await GestionarUsuariosAsync();
                 break;
 
@@ -268,7 +281,7 @@ public partial class MainWindow : Window
 
             case Key.F11:
                 e.Handled = true;
-                MovimientosDeCaja();
+                await VerVentasDelTurnoAsync();
                 break;
 
             case Key.D when Keyboard.Modifiers == ModifierKeys.Control:
@@ -950,8 +963,8 @@ public partial class MainWindow : Window
     private void MostrarTurno()
     {
         TextoTurno.Text = _turno is null
-            ? "Sin turno abierto"
-            : $"Turno #{_turno.Id} desde {_turno.AbiertoEl.ToLocalTime():h:mm tt}\nBase {_turno.BaseInicial:C0}";
+            ? $"· Caja {_configuracion.NumeroCaja} · Sin turno abierto"
+            : $"· Caja {_configuracion.NumeroCaja} · Turno #{_turno.Id} desde {_turno.AbiertoEl.ToLocalTime():h:mm tt} · Base {_turno.BaseInicial:C0}";
         TextoBotonTurno.Text = _turno is null ? "Abrir turno" : "Cierre de caja";
     }
 
@@ -985,6 +998,61 @@ public partial class MainWindow : Window
     private void Usuarios_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarUsuariosAsync);
     private void Configuracion_Click(object sender, RoutedEventArgs e) => Ejecutar(ConfigurarAsync);
     private void CambiarUsuario_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarUsuario);
+
+    private void TablaCarrito_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        ActualizarProductoDestacado();
+
+    /// <summary>
+    /// La tarjeta grande muestra el producto seleccionado en el recibo (normalmente, el último que se pasó),
+    /// con su precio y los botones − y + para la cantidad.
+    /// </summary>
+    private void ActualizarProductoDestacado()
+    {
+        var ultimo = _carrito.Lineas.LastOrDefault();
+        var linea = TablaCarrito.SelectedItem as LineaCarrito ?? ultimo;
+        if (linea is null)
+        {
+            PanelUltimoProducto.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        PanelUltimoProducto.Visibility = Visibility.Visible;
+        TextoUltimoTitulo.Text = linea == ultimo ? "ÚLTIMO PRODUCTO AGREGADO" : "PRODUCTO SELECCIONADO";
+        TextoUltimoNombre.Text = linea.Nombre;
+        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio unidad {linea.PrecioUnitario:C0}"
+                                  + (linea.Descuento is null ? "" : $" · Descuento {linea.TextoDescuento}");
+        TextoUltimoPrecio.Text = linea.Total.ToString("C0");
+        TextoUltimaCantidad.Text = linea.Cantidad.ToString("0.###");
+    }
+
+    private void Mas_Click(object sender, RoutedEventArgs e) => Ejecutar(() => SumarCantidad(1));
+    private void Menos_Click(object sender, RoutedEventArgs e) => Ejecutar(() => SumarCantidad(-1));
+
+    /// <summary>Botones − y +: una unidad más o menos del producto destacado (nunca baja de 1; para quitarlo, Quitar).</summary>
+    private void SumarCantidad(int unidades)
+    {
+        if ((TablaCarrito.SelectedItem as LineaCarrito ?? _carrito.Lineas.LastOrDefault()) is not { } linea)
+            return;
+
+        var nueva = linea.Cantidad + unidades;
+        if (nueva <= 0)
+        {
+            MostrarInfo("Para sacar el producto de la venta use Quitar (Supr).");
+            return;
+        }
+        if (nueva > RegistrarVentaDto.MaximaCantidad)
+        {
+            MostrarError($"La cantidad no puede pasar de {RegistrarVentaDto.MaximaCantidad:N0}.");
+            return;
+        }
+
+        if (_carrito.CambiarCantidad(linea, nueva))
+            MostrarError($"{linea.Nombre}: se quitó el descuento porque era mayor que lo que vale ahora.");
+        else
+            MostrarInfo($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}");
+        Seleccionar(linea);
+        ActualizarTotales();
+    }
 
     /// <summary>Al tocar un producto de la lista, el cursor vuelve al buscador (para seguir pasando productos).</summary>
     private void TablaCarrito_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) =>
@@ -1371,8 +1439,11 @@ public partial class MainWindow : Window
         PanelCliente.Visibility = _carrito.Cliente is null ? Visibility.Collapsed : Visibility.Visible;
         TextoSinCliente.Visibility = _carrito.Cliente is null ? Visibility.Visible : Visibility.Collapsed;
         TextoCliente.Text = _carrito.Cliente is { } cliente ? $"{cliente.Nombre}\n{cliente.Documento}" : "";
-        TextoBotonCliente.Text = _carrito.Cliente is null ? "Agregar" : "Cambiar";
+        TextoBotonCliente.Text = _carrito.Cliente is null ? "+ Agregar" : "Cambiar";
         PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;
+        TextoReciboVenta.Text = _actual.Nombre;
+        TextoReciboInfo.Text = $"Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · {DateTime.Now:dd/MM/yyyy}";
+        ActualizarProductoDestacado();
         TextoDescuentos.Text = "-" + descuentos.ToString("C0");
         ListaIva.ItemsSource = _carrito.DesgloseIva
             .Where(r => r.Porcentaje > 0)
@@ -1384,14 +1455,16 @@ public partial class MainWindow : Window
 
     private void MostrarInfo(string mensaje)
     {
-        TextoMensaje.Foreground = (Brush)FindResource("TextoSuave");
+        TextoMensaje.Foreground = (Brush)FindResource("AcentoTexto");
+        BordeMensaje.Background = (Brush)FindResource("AcentoMuySuave");
         TextoMensaje.Text = mensaje;
     }
 
     private void MostrarError(string mensaje)
     {
         SystemSounds.Beep.Play();
-        TextoMensaje.Foreground = Brushes.Firebrick;
+        TextoMensaje.Foreground = (Brush)FindResource("Rojo");
+        BordeMensaje.Background = (Brush)FindResource("RojoSuave");
         TextoMensaje.Text = mensaje;
     }
 
