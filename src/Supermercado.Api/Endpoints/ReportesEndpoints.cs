@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Datos;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Reportes;
 using Supermercado.Contratos.Ventas;
 
@@ -20,7 +21,7 @@ public static class ReportesEndpoints
     {
         var grupo = app.MapGroup(Rutas.Reportes)
             .WithTags("Reportes")
-            .RequireAuthorization(Politicas.Administrador);
+            .RequireAuthorization(Politicas.Con(Permiso.Reportes));
 
         grupo.MapGet("/ventas", Ventas);
         grupo.MapGet("/cierres", Cierres);

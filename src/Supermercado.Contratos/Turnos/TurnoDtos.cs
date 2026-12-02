@@ -110,4 +110,8 @@ public sealed record TotalPorMetodoPagoDto(MetodoPago MetodoPago, int CantidadVe
 /// Lo que la caja necesita saber al ingresar: si en esta caja ya hay un turno abierto
 /// (de este u otro cajero) y si el usuario tiene un turno abierto en otra caja.
 /// </summary>
-public sealed record TurnoActualDto(TurnoDto? TurnoDeEstaCaja, TurnoDto? TurnoDelUsuario);
+public sealed record TurnoActualDto(TurnoDto? TurnoDeEstaCaja, TurnoDto? TurnoDelUsuario, UltimoCierreDto? UltimoCierreDeEstaCaja = null);
+
+/// <summary>El último turno que se cerró en una caja: se muestra al abrir el siguiente (para usar la misma base).</summary>
+/// <param name="Diferencia">Contado − esperado: positivo si sobró dinero, negativo si faltó.</param>
+public sealed record UltimoCierreDto(string Cajero, DateTimeOffset CerradoEl, decimal BaseInicial, decimal? Diferencia);

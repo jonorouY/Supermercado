@@ -31,6 +31,7 @@ public partial class PaginaClientes : UserControl, IPagina
     private readonly ClienteApi _api;
     private readonly int _numeroCaja;
     private readonly bool _esAdministrador;
+    private readonly bool _puedeCambiarCupo;
     private readonly List<OpcionTipo> _tipos;
 
     private IReadOnlyList<ClienteDto> _clientes = [];
@@ -43,18 +44,19 @@ public partial class PaginaClientes : UserControl, IPagina
     private bool _sucio;
     private bool _cambiandoSeleccion;
 
-    public PaginaClientes(ClienteApi api, int numeroCaja, bool esAdministrador)
+    public PaginaClientes(ClienteApi api, int numeroCaja, bool esAdministrador, bool puedeCambiarCupo)
     {
         InitializeComponent();
         _api = api;
         _numeroCaja = numeroCaja;
         _esAdministrador = esAdministrador;
+        _puedeCambiarCupo = puedeCambiarCupo;
 
         _tipos = Enum.GetValues<TipoDocumento>().Select(t => new OpcionTipo(t, $"{t.Nombre()} ({t.Sigla()})")).ToList();
         ListaTipo.ItemsSource = _tipos;
-        CajaCupo.IsReadOnly = !esAdministrador;
+        CajaCupo.IsReadOnly = !puedeCambiarCupo;
         BotonEliminar.Visibility = esAdministrador ? Visibility.Visible : Visibility.Collapsed;
-        if (!esAdministrador)
+        if (!puedeCambiarCupo)
             CajaCupo.ToolTip = "Hasta cuánto se le fía sin clave de administrador. Solo un administrador lo cambia.";
 
         Loaded += async (_, _) =>
@@ -321,7 +323,7 @@ public partial class PaginaClientes : UserControl, IPagina
         ErrorGeneral.Text = "";
 
         decimal? cupo = null;
-        if (_esAdministrador)
+        if (_puedeCambiarCupo)
         {
             if (!Numeros.IntentarLeerDinero(CajaCupo.Text.Trim().Length == 0 ? "0" : CajaCupo.Text, out var valor))
             {

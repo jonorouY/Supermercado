@@ -34,7 +34,7 @@ public static class VentasEndpoints
         grupo.MapPost("/", Registrar);
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar);
-        grupo.MapPost("/{id:long}/anular", Anular).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/{id:long}/anular", Anular).RequireAuthorization(Politicas.Con(Permiso.AnularVentas));
     }
 
     /// <summary>
@@ -74,6 +74,20 @@ public static class VentasEndpoints
         await db.Entry(venta).Collection(v => v.Detalles).LoadAsync(ct);
         await db.Entry(venta).Collection(v => v.Pagos).LoadAsync(ct);
         await db.Entry(venta).Reference(v => v.Cliente).LoadAsync(ct);
+
+        // Si se fió y el cliente ya abonó, anularla lo dejaría con saldo a favor (un dinero que recibió la caja y que no
+        // queda registrado en ningún lado): no se deja. El bloqueo evita que entre tanto llegue otro abono.
+        var fiado = venta.Pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor);
+        if (fiado > 0 && venta.ClienteId is { } clienteId)
+        {
+            await ClientesEndpoints.BloquearAsync(db, clienteId, ct);
+            var saldo = await ClientesEndpoints.SaldoAsync(db, clienteId, ct);
+            if (saldo - fiado < 0)
+                return Results.Problem(title: "El cliente ya abonó a esta venta",
+                    detail: $"{venta.Cliente?.Nombre} ya pagó parte de lo que se le fió: si se anula esta venta quedaría con " +
+                            $"{(fiado - saldo).ToString("C0", Colombia)} a su favor. No se puede anular; si hay que devolver algo, hágalo con un retiro de caja.",
+                    statusCode: StatusCodes.Status409Conflict);
+        }
 
         var ahora = reloj.GetUtcNow();
         var usuarioId = yo.UsuarioId();
@@ -215,7 +229,7 @@ public static class VentasEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
 
         // Un cajero que pasó del tope necesita la sesión de un administrador que lo autorice.
-        if (pasaDelTope && !yo.EsAdministrador())
+        if (pasaDelTope && !yo.Puede(Permiso.Descuentos))
         {
             var adminId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
             if (adminId is null)
@@ -224,6 +238,11 @@ public static class VentasEndpoints
                             "Un administrador debe autorizarlos con su usuario y contraseña.",
                     statusCode: StatusCodes.Status409Conflict);
             venta.DescuentoAutorizadoPorId = adminId;
+        }
+        else if (pasaDelTope && !yo.EsAdministrador())
+        {
+            // Un cajero con el permiso de descuentos se autoriza a sí mismo: queda registrado que pasó del tope.
+            venta.DescuentoAutorizadoPorId = yo.UsuarioId();
         }
 
         venta.Subtotal = venta.Detalles.Sum(d => d.Base);
@@ -284,7 +303,7 @@ public static class VentasEndpoints
             {
                 await ClientesEndpoints.BloquearAsync(db, cliente.Id, ct);
                 var saldo = await ClientesEndpoints.SaldoAsync(db, cliente.Id, ct);
-                if (saldo + credito > cliente.CupoCredito && !yo.EsAdministrador())
+                if (saldo + credito > cliente.CupoCredito && !yo.Puede(Permiso.Fiar))
                 {
                     var adminId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
                     if (adminId is null)
@@ -297,6 +316,11 @@ public static class VentasEndpoints
                             statusCode: StatusCodes.Status409Conflict);
                     }
                     venta.CreditoAutorizadoPorId = adminId;
+                }
+                else if (saldo + credito > cliente.CupoCredito && !yo.EsAdministrador())
+                {
+                    // Un cajero con el permiso de fiar se autoriza a sí mismo: queda registrado que pasó del cupo.
+                    venta.CreditoAutorizadoPorId = yo.UsuarioId();
                 }
             }
 

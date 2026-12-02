@@ -18,6 +18,9 @@ public class Usuario
 
     public Rol Rol { get; set; }
 
+    /// <summary>Tareas de administrador que se le dieron a un cajero (a un administrador no le hacen falta).</summary>
+    public Permiso Permisos { get; set; }
+
     /// <summary>Los usuarios no se borran (quedan en las ventas y cierres): se desactivan.</summary>
     public bool Activo { get; set; } = true;
 

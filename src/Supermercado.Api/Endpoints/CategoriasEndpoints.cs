@@ -4,6 +4,7 @@ using Supermercado.Api.Datos;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Productos;
 
 namespace Supermercado.Api.Endpoints;
@@ -18,9 +19,9 @@ public static class CategoriasEndpoints
     {
         var grupo = app.MapGroup(Rutas.Categorias).WithTags("Categorías").RequireAuthorization();
         grupo.MapGet("/", Listar);
-        grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Administrador);
-        grupo.MapPut("/{id:int}", Renombrar).RequireAuthorization(Politicas.Administrador);
-        grupo.MapDelete("/{id:int}", Eliminar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapPut("/{id:int}", Renombrar).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapDelete("/{id:int}", Eliminar).RequireAuthorization(Politicas.Con(Permiso.Productos));
     }
 
     /// <summary>Todas las categorías en orden alfabético, con cuántos productos activos tiene cada una.</summary>

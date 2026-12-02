@@ -2,6 +2,7 @@ using System.Media;
 using System.Net;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
 using Supermercado.Contratos;
@@ -35,7 +36,8 @@ public partial class MainWindow : Window
 {
     private readonly ConfiguracionCliente _configuracion;
     private readonly ClienteApi _api;
-    private readonly UsuarioDto _usuario;
+    private UsuarioDto _usuario;
+    private readonly DispatcherTimer _relojPermisos = new() { Interval = TimeSpan.FromMinutes(1) };
 
     // Ventas abiertas en esta caja (pestañas de arriba). _carrito es siempre el de la venta en pantalla.
     private readonly List<VentaAbierta> _ventas = [];
@@ -47,6 +49,12 @@ public partial class MainWindow : Window
 
     // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
     private bool _cerrarSinPreguntar;
+
+    /// <summary>True si ya se preguntó al salir si cerrar el turno (y se escogió dejarlo abierto).</summary>
+    private bool _turnoPreguntado;
+
+    /// <summary>Si al salir se escogió hacer el cierre: a dónde ir después (cerrar el programa o volver al ingreso).</summary>
+    private ResultadoCaja? _salidaDespuesDelCierre;
 
     /// <summary>Turno abierto del cajero. Null si un administrador entró sin turno (no puede vender).</summary>
     private TurnoDto? _turno;
@@ -86,6 +94,11 @@ public partial class MainWindow : Window
         TablaCarrito.ItemsSource = _carrito.Lineas;
         MostrarTurno();
 
+        // Cada minuto se revisan los permisos (un administrador pudo cambiarlos en otra caja).
+        _relojPermisos.Tick += async (_, _) => await RefrescarPermisosAsync();
+        _relojPermisos.Start();
+        Closed += (_, _) => _relojPermisos.Stop();
+
         // El punto junto a "Conectado / Sin conexión" se pone verde o rojo solo.
         System.ComponentModel.DependencyPropertyDescriptor
             .FromProperty(System.Windows.Controls.TextBlock.TextProperty, typeof(System.Windows.Controls.TextBlock))
@@ -103,7 +116,27 @@ public partial class MainWindow : Window
     /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
     public ResultadoCaja Resultado { get; private set; } = ResultadoCaja.Salir;
 
+    /// <summary>
+    /// Vuelve a leer del servidor los permisos del usuario: si un administrador se los cambió mientras está en la caja,
+    /// la caja se entera sin tener que volver a ingresar. Sin conexión deja los que tenía (el servidor revisa igual).
+    /// </summary>
+    private async Task RefrescarPermisosAsync()
+    {
+        try
+        {
+            var alDia = await _api.UsuarioActualAsync();
+            if (alDia.Id == _usuario.Id)
+                _usuario = alDia;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+        }
+    }
+
     private bool EsAdministrador => _usuario.Rol == Rol.Administrador;
+
+    /// <summary>True si es administrador o es un cajero al que se le dio ese permiso (en Usuarios).</summary>
+    private bool Puede(Permiso permiso) => _usuario.Puede(permiso);
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -778,7 +811,7 @@ public partial class MainWindow : Window
         if (_pagina is PaginaProductos && pendiente is null && !soloStockBajo)
             return; // ya está en Productos
 
-        var admin = PedirAdministrador("Administrar productos (crear, cambiar precios, desactivar).");
+        var admin = PedirAdministrador("Administrar productos (crear, cambiar precios, desactivar).", Permiso.Productos);
         if (admin is null)
             return;
 
@@ -887,9 +920,10 @@ public partial class MainWindow : Window
     /// Si el usuario es administrador, usa su propia sesión. Si es cajero, pide que un administrador
     /// escriba su usuario y contraseña, y usa esa sesión solo para esta tarea.
     /// </summary>
-    private AutorizacionAdmin? PedirAdministrador(string motivo)
+    private AutorizacionAdmin? PedirAdministrador(string motivo, Permiso? permiso = null)
     {
-        if (EsAdministrador)
+        // Un cajero con el permiso de esta tarea no necesita la clave de un administrador.
+        if (EsAdministrador || (permiso is { } p && Puede(p)))
             return new AutorizacionAdmin(_api, _usuario.Id, Temporal: false);
 
         var temporal = new ClienteApi(_configuracion);
@@ -906,9 +940,9 @@ public partial class MainWindow : Window
     /// Ejecuta una acción con la sesión de un administrador (la propia, o la de uno que autorice).
     /// Devuelve false si nadie autorizó.
     /// </summary>
-    private async Task<bool> ConAdministradorAsync(string motivo, Func<ClienteApi, Task> accion)
+    private async Task<bool> ConAdministradorAsync(string motivo, Func<ClienteApi, Task> accion, Permiso? permiso = null)
     {
-        var admin = PedirAdministrador(motivo);
+        var admin = PedirAdministrador(motivo, permiso);
         if (admin is null)
             return false;
         try
@@ -935,7 +969,7 @@ public partial class MainWindow : Window
         if (_pagina is PaginaVentasTurno)
             return;
 
-        var pagina = new PaginaVentasTurno(_api, _turno, _impresion, ConAdministradorAsync);
+        var pagina = new PaginaVentasTurno(_api, _turno, _impresion, (motivo, accion) => ConAdministradorAsync(motivo, accion, Permiso.AnularVentas));
         // Si se anula la última venta, F5 debe reimprimirla con la marca de anulada.
         pagina.VentaAnulada += anulada =>
         {
@@ -953,7 +987,7 @@ public partial class MainWindow : Window
     {
         if (_pagina is PaginaClientes)
             return;
-        await MostrarPaginaAsync(new PaginaClientes(_api, _configuracion.NumeroCaja, EsAdministrador), MenuClientes, null);
+        await MostrarPaginaAsync(new PaginaClientes(_api, _configuracion.NumeroCaja, EsAdministrador, Puede(Permiso.Fiar)), MenuClientes, null);
     }
 
     /// <summary>Ctrl+P: proveedores (a quién se le pide y cuándo pasa el vendedor). Solo administrador.</summary>
@@ -961,7 +995,7 @@ public partial class MainWindow : Window
     {
         if (_pagina is PaginaProveedores)
             return;
-        var admin = PedirAdministrador("Administrar los proveedores.");
+        var admin = PedirAdministrador("Administrar los proveedores.", Permiso.Proveedores);
         if (admin is null)
             return;
         await MostrarPaginaAsync(new PaginaProveedores(admin.Api), MenuProveedores, admin);
@@ -972,7 +1006,7 @@ public partial class MainWindow : Window
     {
         if (_pagina is PaginaReportes)
             return;
-        var admin = PedirAdministrador("Ver los reportes de ventas.");
+        var admin = PedirAdministrador("Ver los reportes de ventas.", Permiso.Reportes);
         if (admin is null)
             return;
         await MostrarPaginaAsync(new PaginaReportes(admin.Api), MenuReportes, admin);
@@ -990,7 +1024,8 @@ public partial class MainWindow : Window
         }
         if (_pagina is PaginaMovimientos)
             return;
-        await MostrarPaginaAsync(new PaginaMovimientos(_api, _turno, _impresion, EsAdministrador, ConAdministradorAsync),
+        await MostrarPaginaAsync(new PaginaMovimientos(_api, _turno, _impresion, Puede(Permiso.DineroCaja),
+            (motivo, accion) => ConAdministradorAsync(motivo, accion, Permiso.DineroCaja)),
             MenuMovimientos, admin: null);
     }
 
@@ -1066,19 +1101,23 @@ public partial class MainWindow : Window
 
         // El cierre se hace en su propia página (contar el efectivo y luego ver el resultado).
         var cierre = new PaginaCierre(_api, _impresion, _turno);
-        cierre.Volver += () => Ejecutar(async () => { await SalirDePaginaAsync(); });
+        cierre.Volver += () => Ejecutar(async () =>
+        {
+            _salidaDespuesDelCierre = null; // no se cerró: si luego se cierra con F6, vuelve al ingreso como siempre
+            await SalirDePaginaAsync();
+        });
         cierre.Terminado += _ => Ejecutar(async () =>
         {
             await SalirDePaginaAsync();
             _turno = null;
-            Resultado = ResultadoCaja.CambiarUsuario;
+            Resultado = _salidaDespuesDelCierre ?? ResultadoCaja.CambiarUsuario;
             Close();
         });
         await MostrarPaginaAsync(cierre, MenuCierre, null);
     }
 
 
-    /// <summary>F7: vuelve a la ventana de ingreso. El turno sigue abierto (el mismo cajero puede seguir después).</summary>
+    /// <summary>F7: vuelve a la ventana de ingreso. Si hay turno abierto, OnClosing ofrece hacer el cierre (o dejarlo abierto).</summary>
     private async Task CambiarUsuarioAsync()
     {
         if (!await SalirDePaginaAsync())
@@ -1117,7 +1156,6 @@ public partial class MainWindow : Window
     private void Cantidad_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarCantidad);
     private void Descuento_Click(object sender, RoutedEventArgs e) => Ejecutar(DarDescuentoAsync);
     private void Quitar_Click(object sender, RoutedEventArgs e) => Ejecutar(QuitarSeleccionado);
-    private void Cliente_Click(object sender, RoutedEventArgs e) => Ejecutar(ElegirCliente);
     private void VentasTurno_Click(object sender, RoutedEventArgs e) => Ejecutar(VerVentasDelTurnoAsync);
     private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCajaAsync);
     private void Turno_Click(object sender, RoutedEventArgs e) => Ejecutar(AbrirOCerrarTurnoAsync);
@@ -1198,7 +1236,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        var ventana = new VentanaCantidad(linea.Nombre, linea.Cantidad) { Owner = this };
+        var numero = _carrito.Lineas.IndexOf(linea) + 1;
+        var otras = _carrito.Lineas.Where(l => !ReferenceEquals(l, linea) && l.ProductoId == linea.ProductoId).Sum(l => l.Cantidad);
+        var ventana = new VentanaCantidad(linea, $"{_actual.Nombre} · línea {numero}", otras) { Owner = this };
         if (ventana.ShowDialog() == true)
         {
             if (_carrito.CambiarCantidad(linea, ventana.Cantidad))
@@ -1224,7 +1264,7 @@ public partial class MainWindow : Window
 
         // El tope se lee cada vez del servidor, por si el administrador lo cambió.
         decimal? tope = null;
-        if (!EsAdministrador)
+        if (!Puede(Permiso.Descuentos))
         {
             try
             {
@@ -1237,7 +1277,7 @@ public partial class MainWindow : Window
             }
         }
 
-        var ventana = new VentanaDescuento(linea, tope) { Owner = this };
+        var ventana = new VentanaDescuento(linea, tope, $"{_actual.Nombre} · línea {_carrito.Lineas.IndexOf(linea) + 1}") { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
 
@@ -1277,7 +1317,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ElegirCliente()
     {
-        var ventana = new VentanaClientes(_api, _carrito.Cliente, _configuracion.NumeroCaja, EsAdministrador) { Owner = this };
+        var ventana = new VentanaClientes(_api, _carrito.Cliente, _configuracion.NumeroCaja, Puede(Permiso.Fiar)) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
 
@@ -1461,6 +1501,8 @@ public partial class MainWindow : Window
             TextoEstado.Text = "Conectado";
             await TerminarAutorizacionDescuentoAsync();
             _cobrando = false;
+            // El servidor no aceptó la autorización (o el permiso que se creía tener): se pide la clave de un administrador.
+            await RefrescarPermisosAsync();
             var admin = PedirAdministrador("Autorizar los descuentos de esta venta. " + ex.Message);
             if (admin is null)
             {
@@ -1474,6 +1516,7 @@ public partial class MainWindow : Window
         {
             // Mientras tanto otra caja le fió o cambió el cupo: al cobrar de nuevo se pide la clave.
             TextoEstado.Text = "Conectado";
+            await RefrescarPermisosAsync(); // por si le quitaron el permiso de fiar
             MostrarError(ex.Message + " Presione F12 para cobrar de nuevo.");
         }
         catch (ErrorApiException ex)
@@ -1507,7 +1550,7 @@ public partial class MainWindow : Window
     {
         var credito = pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor);
         // Un administrador (o uno que ya autorizó descuentos en esta venta) no necesita otra clave.
-        if (credito <= 0 || _carrito.Cliente is not { } cliente || EsAdministrador || _autorizacionDescuento is not null)
+        if (credito <= 0 || _carrito.Cliente is not { } cliente || Puede(Permiso.Fiar) || _autorizacionDescuento is not null)
             return null;
 
         try
@@ -1525,7 +1568,7 @@ public partial class MainWindow : Window
             return null;
 
         var admin = PedirAdministrador($"Fiar a {cliente.Nombre}: debe {cliente.Saldo:C0} y su cupo es {cliente.CupoCredito:C0}. " +
-                                       $"Con esta venta quedaría debiendo {quedaria:C0}.");
+                                       $"Con esta venta quedaría debiendo {quedaria:C0}.", Permiso.Fiar);
         if (admin is null)
         {
             MostrarError($"Sin la clave de un administrador no se puede fiar por encima del cupo de {cliente.Nombre}. " +
@@ -1539,7 +1582,8 @@ public partial class MainWindow : Window
     private Contratos.Clientes.ClienteDto? EscogerClienteParaFiar()
     {
         var encima = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this;
-        var ventana = new VentanaClientes(_api, null, _configuracion.NumeroCaja, EsAdministrador) { Owner = encima };
+        var ventana = new VentanaClientes(_api, null, _configuracion.NumeroCaja, Puede(Permiso.Fiar),
+            $"Para fiar · {_actual.Nombre} · $ {_carrito.Total.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-CO"))}", _carrito.Total) { Owner = encima };
         return ventana.ShowDialog() == true ? ventana.Escogido : null;
     }
 
@@ -1624,13 +1668,10 @@ public partial class MainWindow : Window
         TextoIva.Text = _carrito.TotalIva.ToString("C2");
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PanelCliente.Visibility = _carrito.Cliente is null ? Visibility.Collapsed : Visibility.Visible;
-        TextoSinCliente.Visibility = _carrito.Cliente is null ? Visibility.Visible : Visibility.Collapsed;
-        TextoCliente.Text = _carrito.Cliente is { } cliente ? $"{cliente.Nombre}\n{cliente.Documento}" : "";
-        TextoBotonCliente.Text = _carrito.Cliente is null ? "+ Agregar" : "Cambiar";
         PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;
         TextoReciboVenta.Text = _actual.Nombre;
-        TextoReciboInfo.Text = $"Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · {DateTime.Now:dd/MM/yyyy}";
+        TextoReciboInfo.Text = $"Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · {DateTime.Now:dd/MM/yyyy}"
+                               + (_carrito.Cliente is { } cliente ? $" · Cliente: {cliente.Nombre}" : "");
         ActualizarProductoDestacado();
         TextoDescuentos.Text = "-" + descuentos.ToString("C0");
         ListaIva.ItemsSource = _carrito.DesgloseIva
@@ -1663,6 +1704,34 @@ public partial class MainWindow : Window
     /// </summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        // Al salir (F7, cerrar sesión o cerrar la ventana) con el turno abierto, se ofrece hacer el cierre de caja.
+        if (_turno is { } turno && !_turnoPreguntado && !_cerrarSinPreguntar)
+        {
+            e.Cancel = true;
+            var salida = Resultado;
+            Resultado = ResultadoCaja.Salir; // por si se cancela
+            var respuesta = MessageBox.Show(this,
+                $"Su turno de la caja {turno.NumeroCaja} sigue abierto (desde las {turno.AbiertoEl.ToLocalTime():h:mm tt}).\n\n" +
+                "¿Hacer el cierre de caja ahora?\n\n" +
+                "Sí: cuenta el dinero y cierra el turno.\n" +
+                "No: sale y el turno queda abierto (para seguir después).\n" +
+                "Cancelar: sigue en la caja.",
+                "Cerrar turno", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+            if (respuesta == MessageBoxResult.Yes)
+            {
+                _salidaDespuesDelCierre = salida;
+                Dispatcher.InvokeAsync(() => Ejecutar(AbrirOCerrarTurnoAsync));
+            }
+            else if (respuesta == MessageBoxResult.No)
+            {
+                _turnoPreguntado = true;
+                Resultado = salida;
+                Dispatcher.InvokeAsync(Close);
+            }
+            base.OnClosing(e);
+            return;
+        }
+
         // Una página con cambios sin guardar (un producto a medio editar) pregunta antes.
         if (_pagina is { } pagina)
         {
@@ -1670,6 +1739,7 @@ public partial class MainWindow : Window
             {
                 e.Cancel = true;
                 Resultado = ResultadoCaja.Salir;
+                _turnoPreguntado = false; // se canceló la salida: la próxima vez se vuelve a preguntar
                 base.OnClosing(e);
                 return;
             }
@@ -1691,7 +1761,10 @@ public partial class MainWindow : Window
                     "Cerrar caja", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                 _ = GuardarYCerrarAsync(sinGuardar);
             else
+            {
                 Resultado = ResultadoCaja.Salir; // por si venía de F7 (cambiar usuario)
+                _turnoPreguntado = false;
+            }
             base.OnClosing(e);
             return;
         }
@@ -1712,6 +1785,7 @@ public partial class MainWindow : Window
                 "Cerrar caja", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             Resultado = ResultadoCaja.Salir;
+            _turnoPreguntado = false;
             return;
         }
 

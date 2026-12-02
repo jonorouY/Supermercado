@@ -17,6 +17,9 @@ public partial class VentanaCategorias : Window
 {
     private readonly ClienteApi _api;
     private IReadOnlyList<CategoriaDto> _todas = [];
+
+    // Productos que no tienen categoría (fila fija "Sin categoría", Id 0: no se renombra ni se elimina).
+    private int _sinCategoria;
     private bool _ocupado;
 
     // Editor de nombre: abierto o no, y si es para renombrar (la categoría) o para una nueva (null).
@@ -31,6 +34,10 @@ public partial class VentanaCategorias : Window
     {
         public string Nombre => Dato.Nombre;
         public string TextoProductos => Dato.CantidadProductos == 1 ? "1 producto" : $"{Dato.CantidadProductos} productos";
+
+        /// <summary>La fila fija "Sin categoría": donde quedan los productos a los que no se les asigna ninguna.</summary>
+        public bool EsSinCategoria => Dato.Id == 0;
+        public FontStyle Estilo => EsSinCategoria ? FontStyles.Italic : FontStyles.Normal;
     }
 
     /// <summary>Una opción de destino al eliminar: otra categoría o "sin categoría" (Id null).</summary>
@@ -45,7 +52,9 @@ public partial class VentanaCategorias : Window
     /// <summary>True si se creó, renombró o eliminó alguna (la lista de productos se actualiza).</summary>
     public bool HuboCambios { get; private set; }
 
-    private CategoriaDto? Seleccionada => (ListaCategorias.SelectedItem as FilaCategoria)?.Dato;
+    private CategoriaDto? Seleccionada => ListaCategorias.SelectedItem is FilaCategoria { EsSinCategoria: false } fila ? fila.Dato : null;
+
+    private bool SinCategoriaEscogida => ListaCategorias.SelectedItem is FilaCategoria { EsSinCategoria: true };
 
     private void Window_SourceInitialized(object? sender, EventArgs e) => Superpuesta.CubrirDueno(this);
 
@@ -62,6 +71,7 @@ public partial class VentanaCategorias : Window
         try
         {
             _todas = await _api.ListarCategoriasAsync();
+            _sinCategoria = (await _api.ListarProductosAsync(null, categoriaId: 0)).Count;
             Filtrar(seleccionarId);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
@@ -72,12 +82,14 @@ public partial class VentanaCategorias : Window
 
     private void Filtrar(int? seleccionarId = null)
     {
-        seleccionarId ??= Seleccionada?.Id;
+        seleccionarId ??= (ListaCategorias.SelectedItem as FilaCategoria)?.Dato.Id;
         var buscar = CajaBuscar.Text.Trim();
         var filas = _todas
             .Where(c => buscar.Length == 0 || c.Nombre.Contains(buscar, StringComparison.CurrentCultureIgnoreCase))
             .Select(c => new FilaCategoria(c))
             .ToList();
+        if (buscar.Length == 0 || "Sin categoría".Contains(buscar, StringComparison.CurrentCultureIgnoreCase))
+            filas.Add(new FilaCategoria(new CategoriaDto(0, "Sin categoría", _sinCategoria)));
         ListaCategorias.ItemsSource = filas;
         var fila = filas.FirstOrDefault(f => f.Dato.Id == seleccionarId) ?? filas.FirstOrDefault();
         ListaCategorias.SelectedItem = fila;
@@ -143,6 +155,9 @@ public partial class VentanaCategorias : Window
         {
             case Key.F2: AbrirEditor(null); break;
             case Key.Enter when Seleccionada is { } escogida: AbrirEditor(escogida); break;
+            case Key.Enter when SinCategoriaEscogida:
+                MostrarInfo("«Sin categoría» no se renombra: ahí quedan los productos a los que no se les asigna ninguna.");
+                break;
             case Key.Delete when CajaBuscar.Text.Length == 0 || !CajaBuscar.IsKeyboardFocusWithin: Lanzar(EliminarAsync); break;
             case Key.Escape: Close(); break;
             case Key.Up: Mover(ListaCategorias, -1); break;
@@ -220,6 +235,11 @@ public partial class VentanaCategorias : Window
 
     private async Task EliminarAsync()
     {
+        if (SinCategoriaEscogida)
+        {
+            MostrarInfo("«Sin categoría» no se elimina: ahí quedan los productos a los que no se les asigna ninguna.");
+            return;
+        }
         if (Seleccionada is not { } categoria)
             return;
 

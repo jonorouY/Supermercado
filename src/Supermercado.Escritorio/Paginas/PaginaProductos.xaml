@@ -335,25 +335,41 @@
                 <DockPanel>
                     <Grid DockPanel.Dock="Bottom" Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="BotonActivar" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Activar_Click" Padding="10,12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Button x:Name="BotonEliminar" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Eliminar_Click" Padding="10,11"
+                                Visibility="{Binding Visibility, ElementName=BotonActivar}"
+                                ToolTip="Borrar el producto para siempre (Supr). Solo si nunca se ha vendido.">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="TextoBotonActivar" Text="Desactivar" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="Eliminar" FontSize="16" FontWeight="SemiBold" />
                                 <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Supr" Style="{StaticResource TextoChip}" /></Border>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="BotonGuardar" Grid.Column="2" Style="{StaticResource BotonNaranja}" Focusable="False"
-                                Click="Guardar_Click" Padding="12,12">
+                        <Button x:Name="BotonActivar" Grid.Column="2" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Activar_Click" Padding="10,11"
+                                ToolTip="Desactivar: ya no se vende ni sale en las búsquedas, pero se conservan sus ventas (Mayús + Supr).">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="TextoBotonActivar" Text="Desactivar" FontSize="16" FontWeight="SemiBold" />
+                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Mayús+Supr" Style="{StaticResource TextoChip}" /></Border>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BotonGuardar" Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource BotonNaranja}" Focusable="False"
+                                Click="Guardar_Click" Padding="12,13">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBlock Text="Guardar" FontSize="16" />
+                                <TextBlock Text="Guardar" FontSize="17" />
                                 <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
                             </StackPanel>
                         </Button>
                     </Grid>
+
 
                     <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" />
 

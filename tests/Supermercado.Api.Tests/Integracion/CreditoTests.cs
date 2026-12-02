@@ -140,6 +140,31 @@ public sealed class CreditoTests(ServidorDePrueba servidor)
         Assert.True(Assert.Single(estado.Movimientos).Anulada);
     }
 
+    [FactConPostgres]
+    public async Task Una_venta_fiada_que_ya_se_abono_no_se_anula()
+    {
+        var (cajero, caja, _) = await CajeroConTurnoAsync();
+        var cliente = await CrearClienteAsync(cupo: 100_000m);
+        var producto = await CrearProductoAsync(10_000m);
+
+        var vendida = await VenderAsync(cajero, caja, producto, 5, cliente.Id, null, new PagoDto(MetodoPago.Credito, 50_000m));
+        var venta = (await vendida.Content.ReadFromJsonAsync<VentaDto>())!;
+        (await cajero.PostAsJsonAsync($"{Rutas.Clientes}/{cliente.Id}/abonos",
+            new RegistrarAbonoDto(50_000m, MetodoPago.Efectivo, caja))).EnsureSuccessStatusCode();
+
+        // Anularla dejaría al cliente con 50.000 a su favor.
+        var anular = await Admin.PostAsJsonAsync($"{Rutas.Ventas}/{venta.Id}/anular", new AnularVentaDto("Se equivocó de cliente"));
+        Assert.Equal(HttpStatusCode.Conflict, anular.StatusCode);
+        var estado = (await Admin.GetFromJsonAsync<EstadoCreditoDto>($"{Rutas.Clientes}/{cliente.Id}/credito"))!;
+        Assert.Equal(0m, estado.Saldo);
+
+        // Sin abonos sí se anula (la deuda desaparece).
+        var otra = (await (await VenderAsync(cajero, caja, producto, 1, cliente.Id, null, new PagoDto(MetodoPago.Credito, 10_000m)))
+            .Content.ReadFromJsonAsync<VentaDto>())!;
+        var anularOtra = await Admin.PostAsJsonAsync($"{Rutas.Ventas}/{otra.Id}/anular", new AnularVentaDto("Prueba"));
+        Assert.True(anularOtra.IsSuccessStatusCode, await anularOtra.Content.ReadAsStringAsync());
+    }
+
     // ───────────────────────────── Ayudantes ─────────────────────────────
 
     private static int _siguienteCaja = 70;

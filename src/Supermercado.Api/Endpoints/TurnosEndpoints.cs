@@ -6,6 +6,7 @@ using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Ventas;
@@ -30,9 +31,9 @@ public static class TurnosEndpoints
         grupo.MapPost("/{id:long}/observaciones", GuardarObservacion);
 
         grupo.MapGet("/{id:long}", ObtenerPorId);
-        grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Con(Permiso.Reportes));
         grupo.MapGet("/{id:long}/movimientos", Movimientos);
-        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Con(Permiso.DineroCaja));
     }
 
     /// <summary>Retiros, gastos e ingresos del turno, del más reciente al más antiguo.</summary>
@@ -41,7 +42,7 @@ public static class TurnosEndpoints
         var turno = await db.Turnos.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
         if (turno is null)
             return Results.NotFound();
-        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.Puede(Permiso.Reportes))
             return Results.Forbid();
 
         var movimientos = await db.MovimientosCaja.AsNoTracking()
@@ -105,9 +106,21 @@ public static class TurnosEndpoints
 
         var deLaCaja = abiertos.FirstOrDefault(t => t.NumeroCaja == numeroCaja);
         var delUsuario = abiertos.FirstOrDefault(t => t.UsuarioId == usuarioId);
+
+        // El último cierre de esta caja, para ofrecer la misma base al abrir el siguiente turno. Si sobró o faltó dinero
+        // solo lo ve quien puede ver los cierres (administrador o permiso de reportes) o el mismo cajero de ese turno.
+        var cierre = deLaCaja is not null ? null : await db.Turnos.AsNoTracking()
+            .Where(t => t.NumeroCaja == numeroCaja && t.CerradoEl != null)
+            .OrderByDescending(t => t.CerradoEl)
+            .Select(t => new { t.UsuarioId, Cajero = t.Usuario!.Nombre, CerradoEl = t.CerradoEl!.Value, t.BaseInicial, t.Diferencia })
+            .FirstOrDefaultAsync(ct);
+        var ultimo = cierre is null ? null : new UltimoCierreDto(cierre.Cajero, cierre.CerradoEl, cierre.BaseInicial,
+            cierre.UsuarioId == usuarioId || yo.Puede(Permiso.Reportes) ? cierre.Diferencia : null);
+
         return Results.Ok(new TurnoActualDto(
             deLaCaja is null ? null : ADto(deLaCaja, null, []),
-            delUsuario is null ? null : ADto(delUsuario, null, [])));
+            delUsuario is null ? null : ADto(delUsuario, null, []),
+            ultimo));
     }
 
     private static async Task<IResult> Abrir(AbrirTurnoDto datos, ClaimsPrincipal yo, PosDbContext db, TimeProvider reloj,
@@ -277,7 +290,7 @@ public static class TurnosEndpoints
             return Results.NotFound();
 
         // Un cajero solo ve sus propios turnos.
-        if (turno.UsuarioId != yo.UsuarioId() && !yo.EsAdministrador())
+        if (turno.UsuarioId != yo.UsuarioId() && !yo.Puede(Permiso.Reportes))
             return Results.Forbid();
 
         var porMetodo = turno.CerradoEl is null ? [] : await TotalesPorMetodoAsync(db, turno.Id, ct);

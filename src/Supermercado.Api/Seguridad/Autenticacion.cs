@@ -59,6 +59,7 @@ public sealed class ManejadorSesion(
             new(ClaimTypes.GivenName, usuario.Nombre),
             new(ClaimTypes.Role, usuario.Rol.ToString()),
             new(Reclamos.Sesion, sesion.Id.ToString()),
+            new(Reclamos.Permisos, ((int)usuario.Permisos).ToString()),
         };
         if (usuario.DebeCambiarClave)
             claims.Add(new Claim(Reclamos.DebeCambiarClave, "1"));
@@ -72,6 +73,7 @@ public static class Reclamos
 {
     public const string Sesion = "sesion";
     public const string DebeCambiarClave = "debe_cambiar_clave";
+    public const string Permisos = "permisos";
 }
 
 /// <summary>Reglas de quién puede hacer qué.</summary>
@@ -82,6 +84,9 @@ public static class Politicas
 
     /// <summary>Solo administradores.</summary>
     public const string Administrador = "Administrador";
+
+    /// <summary>Nombre de la política de un permiso (administradores, o cajeros con ese permiso).</summary>
+    public static string Con(Permiso permiso) => "Permiso." + permiso;
 
     public static IServiceCollection AddSeguridad(this IServiceCollection servicios)
     {
@@ -101,6 +106,13 @@ public static class Politicas
                 .RequireAssertion(c => !c.User.HasClaim(r => r.Type == Reclamos.DebeCambiarClave))
                 .RequireRole(nameof(Rol.Administrador)));
 
+        // Una política por permiso: administradores, o cajeros a los que se les dio ese permiso.
+        foreach (var (permiso, _, _) in Contratos.Usuarios.Permisos.Todos)
+            servicios.AddAuthorizationBuilder().AddPolicy(Politicas.Con(permiso), p => p
+                .AddAuthenticationSchemes(ManejadorSesion.Esquema)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(c => !c.User.HasClaim(r => r.Type == Reclamos.DebeCambiarClave) && c.User.Puede(permiso)));
+
         return servicios;
     }
 }
@@ -114,4 +126,9 @@ public static class UsuarioActualExtensions
         long.Parse(usuario.FindFirstValue(Reclamos.Sesion) ?? throw new InvalidOperationException("No hay sesión."));
 
     public static bool EsAdministrador(this ClaimsPrincipal usuario) => usuario.IsInRole(nameof(Rol.Administrador));
+
+    /// <summary>True si es administrador o es un cajero al que se le dio ese permiso.</summary>
+    public static bool Puede(this ClaimsPrincipal usuario, Permiso permiso) =>
+        usuario.EsAdministrador()
+        || (int.TryParse(usuario.FindFirstValue(Reclamos.Permisos), out var bits) && ((Permiso)bits & permiso) == permiso);
 }
