@@ -43,13 +43,13 @@
                 </Button>
 
                 <StackPanel>
-                    <Button Style="{StaticResource BotonMenu}" Tag="Activo" ToolTip="Pantalla de venta">
+                    <Button x:Name="MenuVender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
                         <StackPanel>
                             <TextBlock Text="&#xE7BF;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Vender" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="VentasTurno_Click" ToolTip="Reimprimir o anular ventas del turno (F11)">
+                    <Button x:Name="MenuVentasTurno" Style="{StaticResource BotonMenu}" Click="VentasTurno_Click" ToolTip="Reimprimir o anular ventas del turno (F11)">
                         <StackPanel>
                             <TextBlock Text="&#xE81C;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Ventas del turno" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
@@ -70,7 +70,7 @@
 
                     <Border Height="1" Background="{StaticResource OscuroHover}" Margin="10,14" />
 
-                    <Button Style="{StaticResource BotonMenu}" Click="Productos_Click" ToolTip="Productos, inventario, categorías y proveedores (F8)">
+                    <Button x:Name="MenuProductos" Style="{StaticResource BotonMenu}" Click="Productos_Click" ToolTip="Productos, inventario, categorías y proveedores (F8)">
                         <StackPanel>
                             <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Productos" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -82,7 +82,7 @@
                             <TextBlock Text="Reportes" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Usuarios_Click" ToolTip="Cajeros y administradores (Ctrl+U)">
+                    <Button x:Name="MenuUsuarios" Style="{StaticResource BotonMenu}" Click="Usuarios_Click" ToolTip="Cajeros y administradores (Ctrl+U)">
                         <StackPanel>
                             <TextBlock Text="&#xE716;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Usuarios" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -99,7 +99,7 @@
         </Border>
 
         <!-- ═══════════════════ Vender ═══════════════════ -->
-        <Grid Grid.Column="1" Margin="32,22,28,14">
+        <Grid x:Name="PaginaVender" Grid.Column="1" Margin="32,22,28,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="28" />
@@ -561,5 +561,67 @@
                 </Grid>
             </DockPanel>
         </Grid>
+
+        <!-- ═══════════════════ Otras páginas (Ventas del turno, Productos, Usuarios) ═══════════════════ -->
+        <DockPanel x:Name="PanelPagina" Grid.Column="1" Margin="32,22,28,14" Visibility="Collapsed">
+            <!-- Encabezado: nombre, caja/turno, volver a la venta y la venta en curso -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Focusable="False" Click="Vender_Click" Padding="16,8" ToolTip="Volver a la pantalla de venta (Esc)">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Fondo" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}"
+                                        BorderThickness="1" CornerRadius="19" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BordeFuerte}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72B;" FontFamily="{StaticResource Iconos}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Volver a la venta" FontSize="15" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
+                        </StackPanel>
+                    </Button>
+                    <Button Focusable="False" Click="Vender_Click" Margin="10,0,0,0" ToolTip="Volver a esta venta">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{StaticResource Oscuro}" CornerRadius="19" Padding="18,9">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock x:Name="TextoVentaEnCurso" Text="Venta 1 · $ 0" FontSize="15" FontWeight="SemiBold" Foreground="White" />
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Afin" FontSize="28" FontWeight="Bold" />
+                    <TextBlock Text=" POS" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Acento}" />
+                    <TextBlock Text="{Binding Text, ElementName=TextoTurno}" FontSize="15" Foreground="{StaticResource TextoSuave}"
+                               VerticalAlignment="Center" Margin="14,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Barra de estado (la misma de la venta) -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource TextoEtiqueta}"
+                           Text="F6 Turno/cierre · F7 Cambiar usuario · F11 Ventas del turno" />
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="9" Height="9" Fill="{Binding Fill, ElementName=PuntoConexion}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Text, ElementName=TextoEstado}" Foreground="{Binding Foreground, ElementName=TextoEstado}"
+                               FontSize="13" FontWeight="SemiBold" Margin="7,0,0,0" />
+                    <TextBlock Text=" · " Style="{StaticResource TextoEtiqueta}" />
+                    <TextBlock Text="{Binding Text, ElementName=TextoServidor}" Style="{StaticResource TextoEtiqueta}" />
+                    <TextBlock Text="{Binding Text, ElementName=TextoLicencia}" Style="{StaticResource TextoEtiqueta}" Margin="26,0,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <ContentControl x:Name="ContenedorPagina" Focusable="False" />
+        </DockPanel>
     </Grid>
 </Window>

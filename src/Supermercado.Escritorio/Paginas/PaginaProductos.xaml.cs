@@ -1,0 +1,880 @@
+using System.Globalization;
+using System.Media;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Supermercado.Contratos.Productos;
+using Supermercado.Escritorio.Caja;
+using Supermercado.Escritorio.Servicios;
+using Supermercado.Escritorio.Ventanas;
+
+namespace Supermercado.Escritorio.Paginas;
+
+/// <summary>
+/// Productos (F8): la lista con búsqueda y filtros a la izquierda y el formulario del escogido a la derecha.
+/// Se crean, modifican y desactivan (no se borran, para no perder el historial de ventas). La lista se
+/// actualiza sola cada pocos segundos para ver los cambios hechos desde otras cajas.
+/// </summary>
+public partial class PaginaProductos : UserControl, IPagina
+{
+    private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
+
+    /// <summary>Cada cuánto se vuelve a pedir la lista, para ver los cambios hechos desde otras cajas.</summary>
+    private static readonly TimeSpan IntervaloActualizacion = TimeSpan.FromSeconds(5);
+
+    private readonly ClienteApi _api;
+    private readonly DispatcherTimer _temporizador;
+    private string? _codigoNuevo;
+
+    private IReadOnlyList<ProductoDto> _productos = [];
+    private string? _ultimaBusqueda;
+    private bool _verDesactivados;
+    private bool _cargando;
+    private bool _ocupado;
+    private bool _sinConexion;
+
+    // Formulario
+    private ProductoDto? _enFormulario; // null = producto nuevo
+    private decimal? _stockMostrado;
+    private bool _llenando;
+    private bool _sucio;
+    private bool _cambiandoSeleccion;
+    private bool _modoNuevo; // el formulario es de un producto nuevo (la lista no tiene ninguno escogido)
+
+    /// <param name="codigoNuevo">
+    /// Un código que se pasó por la caja y no existía: se abre de una vez el formulario para crear ese producto.
+    /// </param>
+    /// <param name="soloStockBajo">Abrir mostrando solo los productos por pedir.</param>
+    public PaginaProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
+    {
+        InitializeComponent();
+        _api = api;
+        _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
+        if (soloStockBajo)
+            FiltroStockBajo.IsChecked = true;
+
+        _temporizador = new DispatcherTimer { Interval = IntervaloActualizacion };
+        _temporizador.Tick += async (_, _) => await ActualizarEnSilencioAsync();
+        Loaded += async (_, _) => await AlCargarAsync();
+    }
+
+    /// <summary>True si se creó, modificó o desactivó algún producto (la caja actualiza sus precios).</summary>
+    public bool HuboCambios { get; private set; }
+
+    /// <summary>Se creó el producto del código que venía de la caja: la caja lo agrega a la venta.</summary>
+    public event Action<ProductoDto>? CreadoDesdeCaja;
+
+    private async Task AlCargarAsync()
+    {
+        await CargarCategoriasAsync();
+        await BuscarAsync();
+        _temporizador.Start();
+
+        if (_codigoNuevo is not null)
+            NuevoProducto(_codigoNuevo);
+        else
+            CajaBusqueda.Focus();
+    }
+
+    // ───────────────────────────── IPagina ─────────────────────────────
+
+    public bool ManejarTecla(KeyEventArgs e)
+    {
+        if (_ocupado)
+            return true;
+
+        var enBusqueda = CajaBusqueda.IsKeyboardFocusWithin;
+        var enFormulario = Formulario.IsKeyboardFocusWithin;
+        switch (e.Key)
+        {
+            // Enter en la búsqueda: busca; si el texto no cambió, pasa al formulario del escogido.
+            case Key.Enter when enBusqueda && CajaBusqueda.Text != _ultimaBusqueda:
+                Lanzar(() => BuscarAsync());
+                return true;
+
+            // El lector de código presiona Enter al final: en el código, Enter pasa al nombre.
+            case Key.Enter when CajaCodigo.IsKeyboardFocusWithin:
+                CajaNombre.Focus();
+                CajaNombre.SelectAll();
+                return true;
+
+            case Key.Enter when enFormulario:
+                Lanzar(GuardarAsync);
+                return true;
+
+            case Key.Enter:
+                CajaNombre.Focus();
+                CajaNombre.SelectAll();
+                return true;
+
+            case Key.Escape when _sucio:
+                Deshacer();
+                return true;
+
+            case Key.F2:
+                if (ConfirmarDescartar())
+                    NuevoProducto(null);
+                return true;
+
+            case Key.F3:
+                Lanzar(AbrirInventarioAsync);
+                return true;
+
+            case Key.F5:
+                Lanzar(CambiarVerDesactivadosAsync);
+                return true;
+
+            case Key.F6:
+                if (FiltroStockBajo.IsChecked == true)
+                    FiltroTodos.IsChecked = true;
+                else
+                    FiltroStockBajo.IsChecked = true;
+                return true;
+
+            case Key.F7:
+                Lanzar(ImportarAsync);
+                return true;
+
+            case Key.F8:
+                Lanzar(AbrirCategoriasAsync);
+                return true;
+
+            case Key.F9:
+                AbrirProveedores();
+                return true;
+
+            // Supr dentro de una casilla con texto borra letras; fuera de ellas desactiva o activa.
+            case Key.Delete when !(Keyboard.FocusedElement is TextBox caja && caja.Text.Length > 0) && !enFormulario:
+                Lanzar(CambiarActivoAsync);
+                return true;
+
+            case Key.Up or Key.Down when !enFormulario && ListaProductos.Items.Count > 0:
+                var nuevo = Math.Clamp(ListaProductos.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, ListaProductos.Items.Count - 1);
+                ListaProductos.SelectedIndex = nuevo;
+                ListaProductos.ScrollIntoView(ListaProductos.SelectedItem);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Hace la tarea larga de una tecla después de marcarla como usada (los errores llegan al aviso general).</summary>
+    private static async void Lanzar(Func<Task> tarea) => await tarea();
+
+    public bool PuedeSalir() => !_ocupado && ConfirmarDescartar();
+
+    public void AlSalir() => _temporizador.Stop();
+
+    public void Enfocar()
+    {
+        CajaBusqueda.Focus();
+        CajaBusqueda.SelectAll();
+    }
+
+    // ───────────────────────────── Botones ─────────────────────────────
+
+    private void Nuevo_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado && ConfirmarDescartar())
+            NuevoProducto(null);
+    }
+
+    private async void Guardar_Click(object sender, RoutedEventArgs e) => await GuardarAsync();
+
+    private async void Activar_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado)
+            await CambiarActivoAsync();
+    }
+
+    private async void Inventario_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado)
+            await AbrirInventarioAsync();
+    }
+
+    private async void VerDesactivados_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado)
+            await CambiarVerDesactivadosAsync();
+    }
+
+    private void Mas_Click(object sender, RoutedEventArgs e)
+    {
+        BotonMas.ContextMenu.PlacementTarget = BotonMas;
+        BotonMas.ContextMenu.Placement = PlacementMode.Bottom;
+        BotonMas.ContextMenu.IsOpen = true;
+    }
+
+    private async void Importar_Click(object sender, RoutedEventArgs e) => await ImportarAsync();
+
+    private async void Categorias_Click(object sender, RoutedEventArgs e) => await AbrirCategoriasAsync();
+
+    private void Proveedores_Click(object sender, RoutedEventArgs e) => AbrirProveedores();
+
+    private async void Filtro_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+        // "Stock bajo" lo filtra el servidor; los de IVA se filtran aquí sobre la lista ya traída.
+        if (sender == FiltroStockBajo || _ultimoFiltroServidor != (FiltroStockBajo.IsChecked == true))
+            await BuscarAsync();
+        else
+            MostrarProductos(_enFormulario?.Id);
+    }
+
+    private bool _ultimoFiltroServidor;
+
+    private async Task CambiarVerDesactivadosAsync()
+    {
+        _verDesactivados = !_verDesactivados;
+        TextoVerDesactivados.Text = _verDesactivados ? "Ocultar desactivados" : "Ver desactivados";
+        await BuscarAsync();
+    }
+
+    // ───────────────────────────── Categorías ─────────────────────────────
+
+    /// <summary>Una opción del filtro: Id null = todas; 0 = sin categoría.</summary>
+    private sealed record OpcionCategoria(int? Id, string Texto);
+
+    private bool _cargandoCategorias;
+
+    private int? CategoriaFiltrada => (ListaFiltroCategoria.SelectedItem as OpcionCategoria)?.Id;
+
+    /// <summary>Llena el filtro y la lista del formulario, conservando lo que estaba escogido.</summary>
+    private async Task CargarCategoriasAsync()
+    {
+        IReadOnlyList<CategoriaDto> categorias;
+        try
+        {
+            categorias = await _api.ListarCategoriasAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            categorias = [];
+        }
+
+        var anterior = CategoriaFiltrada;
+        var opciones = new List<OpcionCategoria> { new(null, "Todas las categorías"), new(0, "Sin categoría") };
+        opciones.AddRange(categorias.Select(c => new OpcionCategoria(c.Id, $"{c.Nombre} ({c.CantidadProductos})")));
+
+        _cargandoCategorias = true;
+        var llenando = _llenando;
+        _llenando = true; // cambiar la lista del formulario no es un cambio del producto
+        try
+        {
+            ListaFiltroCategoria.ItemsSource = opciones;
+            ListaFiltroCategoria.SelectedItem = opciones.FirstOrDefault(o => o.Id == anterior) ?? opciones[0];
+
+            var escrita = ListaCategorias.Text;
+            ListaCategorias.ItemsSource = categorias.Select(c => c.Nombre).ToList();
+            ListaCategorias.Text = escrita;
+        }
+        finally
+        {
+            _cargandoCategorias = false;
+            _llenando = llenando;
+        }
+    }
+
+    private async void FiltroCategoria_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cargandoCategorias || !IsLoaded)
+            return;
+        await BuscarAsync();
+    }
+
+    private async Task AbrirCategoriasAsync()
+    {
+        var ventana = new VentanaCategorias(_api) { Owner = Window.GetWindow(this) };
+        ventana.ShowDialog();
+        if (ventana.HuboCambios)
+        {
+            await CargarCategoriasAsync();
+            await BuscarAsync();
+        }
+    }
+
+    private void AbrirProveedores() => new VentanaProveedores(_api) { Owner = Window.GetWindow(this) }.ShowDialog();
+
+    // ───────────────────────────── Lista ─────────────────────────────
+
+    private async Task BuscarAsync(int? seleccionarId = null)
+    {
+        _ultimaBusqueda = CajaBusqueda.Text;
+        seleccionarId ??= _enFormulario?.Id;
+        _cargando = true;
+        try
+        {
+            _ultimoFiltroServidor = FiltroStockBajo.IsChecked == true;
+            _productos = await _api.ListarProductosAsync(CajaBusqueda.Text, _verDesactivados, _ultimoFiltroServidor, CategoriaFiltrada);
+            _sinConexion = false;
+            MostrarProductos(seleccionarId);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo cargar la lista: " + ex.Message);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    /// <summary>
+    /// Vuelve a pedir la lista con la última búsqueda, para ver lo que cambiaron otras cajas. No suena ni
+    /// cambia el mensaje (salvo si se pierde o vuelve la conexión) y conserva el producto escogido.
+    /// </summary>
+    private async Task ActualizarEnSilencioAsync()
+    {
+        if (_cargando || _ocupado || !IsLoaded || !IsVisible)
+            return;
+
+        _cargando = true;
+        try
+        {
+            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, _verDesactivados, _ultimoFiltroServidor, CategoriaFiltrada);
+            if (!_productos.SequenceEqual(productos))
+            {
+                _productos = productos;
+                MostrarProductos(_enFormulario?.Id);
+            }
+            if (_sinConexion)
+            {
+                _sinConexion = false;
+                MostrarInfo("Se recuperó la conexión con el servidor.");
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            if (!_sinConexion)
+            {
+                _sinConexion = true;
+                MostrarError("Se perdió la conexión con el servidor. La lista puede no estar al día; se reintentará sola.");
+            }
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    /// <summary>Pone en la lista los productos que pasan el filtro de IVA y deja escogido el indicado.</summary>
+    private void MostrarProductos(int? seleccionarId)
+    {
+        Func<ProductoDto, bool> pasa = FiltroExentos.IsChecked == true ? p => p.PorcentajeIva == 0
+            : Filtro5.IsChecked == true ? p => p.PorcentajeIva == 5
+            : Filtro19.IsChecked == true ? p => p.PorcentajeIva == 19
+            : _ => true;
+        var filas = _productos.Where(pasa).Select(p => new FilaProducto(p)).ToList();
+
+        // Mientras se crea un producto nuevo, la lista no escoge ninguno. Si no, queda escogido el indicado
+        // (o el primero, si no hay cambios sin guardar).
+        FilaProducto? fila = null;
+        if (!_modoNuevo)
+        {
+            fila = filas.FirstOrDefault(f => f.Producto.Id == seleccionarId);
+            if (fila is null && !_sucio)
+                fila = filas.FirstOrDefault();
+        }
+
+        _cambiandoSeleccion = true;
+        try
+        {
+            ListaProductos.ItemsSource = filas;
+            ListaProductos.SelectedItem = fila;
+            if (fila is not null)
+                ListaProductos.ScrollIntoView(fila);
+        }
+        finally
+        {
+            _cambiandoSeleccion = false;
+        }
+
+        // El formulario sigue al escogido (con los datos al día), salvo que tenga cambios sin guardar.
+        if (!_sucio && !_modoNuevo)
+        {
+            if (fila is not null && fila.Producto != _enFormulario)
+                Llenar(fila.Producto);
+            else if (fila is null && _enFormulario is not null)
+            {
+                Llenar(null);
+                _modoNuevo = false; // la lista está vacía: cuando vuelva a tener productos, escoge uno
+            }
+        }
+
+        // Subtítulo y mensaje de lista vacía.
+        var activos = _productos.Count(p => p.Activo);
+        var desactivados = _productos.Count - activos;
+        var maximo = _productos.Count >= ClienteApi.MaximoProductosPorBusqueda ? " (los primeros; escriba para buscar otros)" : "";
+        TextoSubtitulo.Text = (activos == 1 ? "1 producto activo" : $"{activos} productos activos") +
+                              (_verDesactivados ? $" · {desactivados} desactivados" : "") + maximo;
+        TextoListaVacia.Text = FiltroStockBajo.IsChecked == true
+            ? "Ningún producto está en stock bajo.\n(Solo salen los que tienen un mínimo y llegaron a él.)"
+            : "No se encontraron productos.\nPresione F2 para crear uno nuevo.";
+        TextoListaVacia.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private ProductoDto? _seleccionAnterior;
+
+    private void ListaProductos_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var fila = ListaProductos.SelectedItem as FilaProducto;
+        if (_cambiandoSeleccion)
+        {
+            _seleccionAnterior = fila?.Producto;
+            return;
+        }
+        if (fila is null || fila.Producto.Id == _enFormulario?.Id)
+            return;
+
+        if (!ConfirmarDescartar())
+        {
+            _cambiandoSeleccion = true;
+            ListaProductos.SelectedItem = ListaProductos.Items.OfType<FilaProducto>().FirstOrDefault(f => f.Producto.Id == _seleccionAnterior?.Id);
+            _cambiandoSeleccion = false;
+            return;
+        }
+        _seleccionAnterior = fila.Producto;
+        Llenar(fila.Producto);
+    }
+
+    // ───────────────────────────── Formulario ─────────────────────────────
+
+    private void Campo_Cambio(object sender, RoutedEventArgs e)
+    {
+        if (_llenando)
+            return;
+        _sucio = true;
+        ActualizarMargen();
+    }
+
+    private void NuevoProducto(string? codigo)
+    {
+        _cambiandoSeleccion = true;
+        ListaProductos.SelectedItem = null;
+        _cambiandoSeleccion = false;
+        Llenar(null);
+        CajaCodigo.Text = codigo ?? "";
+        _sucio = codigo is not null;
+        var primero = CajaCodigo.Text.Length > 0 ? CajaNombre : CajaCodigo;
+        primero.Focus();
+        primero.SelectAll();
+    }
+
+    private void Deshacer()
+    {
+        _sucio = false;
+        _codigoNuevo = null;
+        if (_enFormulario is null && ListaProductos.Items.OfType<FilaProducto>().FirstOrDefault() is { } primera)
+        {
+            _cambiandoSeleccion = true;
+            ListaProductos.SelectedItem = primera;
+            _cambiandoSeleccion = false;
+            Llenar(primera.Producto);
+        }
+        else
+        {
+            Llenar(_enFormulario);
+        }
+        MostrarInfo("Se deshicieron los cambios.");
+        CajaBusqueda.Focus();
+    }
+
+    /// <summary>Pone el producto en el formulario (o lo deja en blanco para uno nuevo).</summary>
+    private void Llenar(ProductoDto? producto)
+    {
+        _llenando = true;
+        try
+        {
+            _enFormulario = producto;
+            _modoNuevo = producto is null;
+            LimpiarErrores();
+            TextoTituloFormulario.Text = producto is null ? "NUEVO PRODUCTO" : "EDITAR PRODUCTO";
+
+            IvaOtro.Visibility = Visibility.Collapsed;
+            var iva = producto?.PorcentajeIva ?? 19m;
+            var opcion = iva switch { 0m => Iva0, 5m => Iva5, 19m => Iva19, _ => null };
+            if (opcion is null)
+            {
+                IvaOtro.Content = $"{iva:0.##} %";
+                IvaOtro.Tag = iva;
+                IvaOtro.Visibility = Visibility.Visible;
+                opcion = IvaOtro;
+            }
+            opcion.IsChecked = true;
+
+            if (producto is null)
+            {
+                CajaCodigo.Text = CajaNombre.Text = CajaPrecio.Text = CajaCosto.Text = CajaCodigoBalanza.Text = "";
+                CajaStock.Text = "0";
+                CajaStockMinimo.Text = "0";
+                ListaCategorias.Text = "";
+                _stockMostrado = null;
+                BotonActivar.Visibility = Visibility.Hidden;
+            }
+            else
+            {
+                CajaCodigo.Text = producto.CodigoBarras;
+                CajaNombre.Text = producto.Nombre;
+                CajaPrecio.Text = Numeros.MostrarPrecio(producto.PrecioVenta);
+                CajaCosto.Text = Numeros.MostrarPrecio(producto.Costo);
+                CajaStock.Text = Numeros.MostrarCantidad(producto.Stock);
+                CajaStockMinimo.Text = Numeros.MostrarCantidad(producto.StockMinimo);
+                CajaCodigoBalanza.Text = producto.CodigoBalanza ?? "";
+                ListaCategorias.Text = producto.Categoria ?? "";
+                // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
+                _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : producto.Stock;
+                BotonActivar.Visibility = Visibility.Visible;
+                TextoBotonActivar.Text = producto.Activo ? "Desactivar" : "Activar";
+                BotonActivar.Foreground = (Brush)FindResource(producto.Activo ? "Rojo" : "Exito");
+            }
+            _sucio = false;
+            ActualizarMargen();
+        }
+        finally
+        {
+            _llenando = false;
+        }
+    }
+
+    private decimal IvaEscogido =>
+        Iva0.IsChecked == true ? 0m : Iva5.IsChecked == true ? 5m : IvaOtro.IsChecked == true && IvaOtro.Tag is decimal otro ? otro : 19m;
+
+    /// <summary>Margen = precio − costo, y la base sin IVA del precio.</summary>
+    private void ActualizarMargen()
+    {
+        if (!Numeros.IntentarLeerPrecio(CajaPrecio.Text, out var precio) || precio <= 0)
+        {
+            TextoMargen.Text = "Escriba el precio para ver el margen.";
+            return;
+        }
+        var costo = Numeros.IntentarLeerPrecio(CajaCosto.Text, out var c) ? c : 0m;
+        var baseSinIva = Math.Round(precio / (1 + IvaEscogido / 100m), 0);
+        var margen = precio - costo;
+        TextoMargen.Inlines.Clear();
+        TextoMargen.Inlines.Add(new System.Windows.Documents.Run("Margen: "));
+        TextoMargen.Inlines.Add(new System.Windows.Documents.Run($"{Pesos(margen)} ({margen / precio:0 %})")
+        {
+            FontWeight = FontWeights.Bold,
+            Foreground = (Brush)FindResource(margen < 0 ? "Rojo" : "Texto"),
+        });
+        TextoMargen.Inlines.Add(new System.Windows.Documents.Run($" · Base sin IVA {Pesos(baseSinIva)}"));
+    }
+
+    /// <summary>Si hay cambios sin guardar, pregunta si se pueden perder.</summary>
+    private bool ConfirmarDescartar()
+    {
+        if (!_sucio)
+            return true;
+        var cual = _enFormulario is null ? "el producto nuevo" : $"«{_enFormulario.Nombre}»";
+        var descartar = MessageBox.Show(Window.GetWindow(this)!, $"Hay cambios sin guardar en {cual}. ¿Descartarlos?",
+            "Cambios sin guardar", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        if (descartar)
+        {
+            _sucio = false;
+            _codigoNuevo = null;
+        }
+        return descartar;
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_ocupado)
+            return;
+
+        LimpiarErrores();
+        if (!LeerFormulario(out var datos))
+            return;
+
+        if (datos.Costo > datos.PrecioVenta &&
+            MessageBox.Show(Window.GetWindow(this)!,
+                $"El costo ({Pesos(datos.Costo)}) es mayor que el precio de venta ({Pesos(datos.PrecioVenta)}): se vendería con pérdida.\n\n¿Guardar de todas formas?",
+                "Revisar precio", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        var existente = _enFormulario;
+        ProductoDto? paraLaCaja = null;
+        _ocupado = true;
+        BotonGuardar.IsEnabled = false;
+        try
+        {
+            var guardado = existente is null
+                ? await _api.CrearProductoAsync(datos)
+                : await _api.ActualizarProductoAsync(existente.Id, datos);
+            HuboCambios = true;
+            _sucio = false;
+
+            // Creado con el código que venía de la caja: vuelve a la venta y lo agrega.
+            if (existente is null && _codigoNuevo is not null && guardado.CodigoBarras == _codigoNuevo)
+            {
+                _codigoNuevo = null;
+                paraLaCaja = guardado; // se avisa al final, cuando la página ya no está ocupada
+                return;
+            }
+            _codigoNuevo = null;
+
+            // Un producto nuevo se busca por su código, para que aparezca en la lista.
+            if (existente is null)
+                CajaBusqueda.Text = guardado.CodigoBarras;
+            if (CategoriaFiltrada is { } filtro && filtro != (guardado.CategoriaId ?? 0))
+            {
+                _cargandoCategorias = true;
+                ListaFiltroCategoria.SelectedIndex = 0; // Todas
+                _cargandoCategorias = false;
+            }
+            await CargarCategoriasAsync(); // pudo crearse una categoría nueva
+            _enFormulario = guardado;
+            _modoNuevo = false;
+            await BuscarAsync(guardado.Id);
+            Llenar(guardado);
+            MostrarInfo(existente is null ? $"Se creó «{guardado.Nombre}»." : $"Se guardaron los cambios de «{guardado.Nombre}».");
+        }
+        catch (ErrorApiException ex)
+        {
+            if (ex.Errores.Count > 0)
+                MostrarErrores(ex.Errores);
+            else
+                ErrorGeneral.Text = ex.Message;
+            SystemSounds.Beep.Play();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            ErrorGeneral.Text = "No se pudo conectar con el servidor. Revise la red e intente de nuevo.\n" +
+                                "(Si sale que el código ya existe, es porque alcanzó a guardarse: búsquelo).";
+            SystemSounds.Beep.Play();
+        }
+        finally
+        {
+            _ocupado = false;
+            BotonGuardar.IsEnabled = true;
+            if (paraLaCaja is not null)
+                CreadoDesdeCaja?.Invoke(paraLaCaja);
+        }
+    }
+
+    /// <summary>Lee y revisa lo que se escribió. Si algo está mal, lo marca y devuelve false.</summary>
+    private bool LeerFormulario(out GuardarProductoDto datos)
+    {
+        var errores = new Dictionary<string, string[]>();
+
+        if (!Numeros.IntentarLeerPrecio(CajaPrecio.Text, out var precio))
+            errores[nameof(GuardarProductoDto.PrecioVenta)] = [string.IsNullOrWhiteSpace(CajaPrecio.Text)
+                ? "Escriba el precio de venta."
+                : "Precio no válido. Escríbalo sin letras, por ejemplo 2800 o 2.800 (use coma para centavos)."];
+
+        var costo = 0m;
+        if (!string.IsNullOrWhiteSpace(CajaCosto.Text) && !Numeros.IntentarLeerPrecio(CajaCosto.Text, out costo))
+            errores[nameof(GuardarProductoDto.Costo)] = ["Costo no válido. Escríbalo sin letras, por ejemplo 2100 o 2.100."];
+
+        var stock = 0m;
+        if (!string.IsNullOrWhiteSpace(CajaStock.Text) && !Numeros.IntentarLeerStock(CajaStock.Text, out stock))
+            errores[nameof(GuardarProductoDto.Stock)] = ["Inventario no válido. Ejemplo: 24, o 12,5 para productos por peso (máximo 3 decimales)."];
+
+        var minimo = 0m;
+        if (!string.IsNullOrWhiteSpace(CajaStockMinimo.Text)
+            && (!Numeros.IntentarLeerStock(CajaStockMinimo.Text, out minimo) || minimo < 0))
+            errores[nameof(GuardarProductoDto.StockMinimo)] = ["Mínimo no válido. Ejemplo: 5, o 2,5 para productos por peso (0 = no avisar)."];
+
+        // Al modificar se envía también el inventario que mostraba el formulario: el servidor aplica solo
+        // la diferencia (no se pierden las ventas hechas mientras tanto). Y la versión, para avisar si otra
+        // persona guardó cambios en este producto al mismo tiempo.
+        datos = new GuardarProductoDto(
+            CajaCodigo.Text.Trim(),
+            CajaNombre.Text.Trim(),
+            precio,
+            costo,
+            IvaEscogido,
+            stock,
+            _enFormulario?.Activo ?? true,
+            StockAnterior: _stockMostrado,
+            Version: _enFormulario?.Version,
+            StockMinimo: minimo,
+            CodigoBalanza: CajaCodigoBalanza.Text.Trim(), // vacío = el producto no se pesa
+            Categoria: ListaCategorias.Text.Trim());      // vacío = sin categoría; si es nueva, se crea
+
+        foreach (var (campo, mensajes) in datos.Validar(precioAnterior: _enFormulario?.PrecioVenta))
+            errores.TryAdd(campo, mensajes);
+
+        if (errores.Count == 0)
+            return true;
+
+        MostrarErrores(errores);
+        SystemSounds.Beep.Play();
+        return false;
+    }
+
+    /// <summary>Pone cada mensaje debajo de su campo y lleva el cursor al primero con error.</summary>
+    private void MostrarErrores(IReadOnlyDictionary<string, string[]> errores)
+    {
+        var otros = new List<string>();
+        foreach (var (campo, mensajes) in errores)
+        {
+            var texto = string.Join(" ", mensajes);
+            switch (campo.ToLowerInvariant())
+            {
+                case "codigobarras": ErrorCodigo.Text = texto; break;
+                case "nombre": ErrorNombre.Text = texto; break;
+                case "precioventa" or "costo": ErrorPrecio.Text = (ErrorPrecio.Text + " " + texto).Trim(); break;
+                case "stock" or "stockminimo": ErrorStock.Text = (ErrorStock.Text + " " + texto).Trim(); break;
+                default: otros.Add(texto); break;
+            }
+        }
+        if (otros.Count > 0)
+            ErrorGeneral.Text = string.Join("\n", otros);
+
+        TextBox? primero = ErrorCodigo.Text.Length > 0 ? CajaCodigo
+            : ErrorNombre.Text.Length > 0 ? CajaNombre
+            : ErrorPrecio.Text.Length > 0 ? (errores.Keys.Any(k => k.Equals("costo", StringComparison.OrdinalIgnoreCase))
+                                             && !errores.Keys.Any(k => k.Equals("precioventa", StringComparison.OrdinalIgnoreCase)) ? CajaCosto : CajaPrecio)
+            : ErrorStock.Text.Length > 0 ? CajaStock : null;
+        if (primero is not null)
+        {
+            primero.Focus();
+            primero.SelectAll();
+        }
+    }
+
+    private void LimpiarErrores()
+    {
+        foreach (var etiqueta in new[] { ErrorCodigo, ErrorNombre, ErrorPrecio, ErrorStock, ErrorGeneral })
+            etiqueta.Text = "";
+    }
+
+    // ───────────────────────────── Acciones ─────────────────────────────
+
+    /// <summary>Inventario del producto escogido: llegada de mercancía, conteo, pérdidas e historial.</summary>
+    private async Task AbrirInventarioAsync()
+    {
+        if (_enFormulario is not { } producto)
+        {
+            MostrarError("Escoja un producto de la lista para ver su inventario.");
+            return;
+        }
+        if (!ConfirmarDescartar())
+            return;
+
+        var ventana = new VentanaInventario(_api, producto) { Owner = Window.GetWindow(this) };
+        ventana.ShowDialog();
+        if (ventana.HuboCambios)
+        {
+            HuboCambios = true;
+            await BuscarAsync(producto.Id);
+            if (_productos.FirstOrDefault(p => p.Id == producto.Id) is { } actual)
+                Llenar(actual);
+            MostrarInfo($"Se actualizó el inventario de «{producto.Nombre}».");
+        }
+    }
+
+    /// <summary>Importar productos desde Excel (crea los nuevos y actualiza los que existen).</summary>
+    private async Task ImportarAsync()
+    {
+        if (!ConfirmarDescartar())
+            return;
+        var ventana = new VentanaImportarProductos(_api) { Owner = Window.GetWindow(this) };
+        ventana.ShowDialog();
+        if (ventana.HuboCambios)
+        {
+            HuboCambios = true;
+            await CargarCategoriasAsync();
+            await BuscarAsync();
+            MostrarInfo("Productos importados. La lista está al día.");
+        }
+    }
+
+    /// <summary>Desactiva el producto escogido, o lo vuelve a activar si estaba desactivado.</summary>
+    private async Task CambiarActivoAsync()
+    {
+        if (_enFormulario is not { } producto)
+        {
+            MostrarError("Escoja un producto de la lista.");
+            return;
+        }
+        if (!ConfirmarDescartar())
+            return;
+
+        var pregunta = producto.Activo
+            ? $"¿Desactivar «{producto.Nombre}»?\n\nYa no se podrá vender ni aparecerá en las búsquedas. " +
+              "No se borra: sus ventas anteriores se conservan y se puede volver a activar (F5 para verlo)."
+            : $"¿Volver a activar «{producto.Nombre}»?\n\nSe podrá vender otra vez.";
+        if (MessageBox.Show(Window.GetWindow(this)!, pregunta, producto.Activo ? "Desactivar producto" : "Activar producto",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        _ocupado = true;
+        try
+        {
+            if (producto.Activo)
+            {
+                await _api.DesactivarProductoAsync(producto.Id);
+            }
+            else
+            {
+                // Se activa con los datos que tiene ahora el servidor (no con los de la lista, que pueden ser viejos).
+                var actual = await _api.ObtenerProductoAsync(producto.Id) ?? producto;
+                await _api.ActualizarProductoAsync(producto.Id, new GuardarProductoDto(
+                    actual.CodigoBarras, actual.Nombre, actual.PrecioVenta, actual.Costo,
+                    actual.PorcentajeIva, actual.Stock, Activo: true, Version: actual.Version));
+            }
+
+            HuboCambios = true;
+            var mensaje = producto.Activo ? $"Se desactivó «{producto.Nombre}»." : $"Se activó «{producto.Nombre}».";
+            // Un desactivado solo se ve con "Ver desactivados": se activa esa vista para no perderlo de vista.
+            if (producto.Activo && !_verDesactivados)
+            {
+                _verDesactivados = true;
+                TextoVerDesactivados.Text = "Ocultar desactivados";
+            }
+            _enFormulario = null;
+            await BuscarAsync(producto.Id);
+            if (_productos.FirstOrDefault(p => p.Id == producto.Id) is { } nuevo)
+                Llenar(nuevo);
+            MostrarInfo(mensaje);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo cambiar el producto: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    // ───────────────────────────── Pantalla ─────────────────────────────
+
+    private static string Pesos(decimal valor) => valor.ToString("C0", Colombia);
+
+    private void MostrarInfo(string mensaje)
+    {
+        BordeMensaje.Background = (Brush)FindResource("AcentoMuySuave");
+        TextoMensaje.Foreground = (Brush)FindResource("AcentoTexto");
+        TextoMensaje.Text = mensaje;
+    }
+
+    private void MostrarError(string mensaje)
+    {
+        SystemSounds.Beep.Play();
+        BordeMensaje.Background = (Brush)FindResource("RojoSuave");
+        TextoMensaje.Foreground = (Brush)FindResource("Rojo");
+        TextoMensaje.Text = mensaje;
+    }
+
+    /// <summary>Una fila de la lista.</summary>
+    public sealed record FilaProducto(ProductoDto Producto)
+    {
+        public string Codigo => Producto.CodigoBarras;
+        public string Nombre => Producto.Nombre;
+        public string Precio => Producto.PrecioVenta.ToString("C0", Colombia);
+        public string Iva => $"{Producto.PorcentajeIva:0.##} %";
+        public string Stock => Producto.Stock.ToString("0.###", Colombia);
+        public bool StockEnRojo => Producto.Stock <= 0 || (Producto.Activo && Producto.StockBajo);
+        public bool Activo => Producto.Activo;
+        public string Estado => !Producto.Activo ? "Desactivado" : Producto.StockBajo ? "Pedir" : "Activo";
+    }
+}

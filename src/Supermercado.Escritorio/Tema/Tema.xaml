@@ -276,6 +276,218 @@
         </Setter>
     </Style>
 
+    <!-- ─────────── Páginas (Ventas del turno, Productos, Usuarios) ─────────── -->
+    <SolidColorBrush x:Key="ExitoSuave" Color="#E3F5EA" />
+
+    <Style x:Key="TituloPagina" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="40" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+    </Style>
+
+    <Style x:Key="SubtituloPagina" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+
+    <!-- "EDITAR PRODUCTO", "QUÉ PUEDE HACER CADA ROL": naranja, pequeño y en mayúsculas. -->
+    <Style x:Key="EtiquetaSeccion" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource AcentoTexto}" />
+    </Style>
+
+    <!-- Encabezado de columna de las listas ("VENTA", "HORA"...). -->
+    <Style x:Key="EncabezadoColumna" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Nombre de un campo del formulario ("Nombre", "Costo"...). -->
+    <Style x:Key="EtiquetaCampo" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,14,0,6" />
+    </Style>
+
+    <Style x:Key="TextoErrorCampo" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{StaticResource Rojo}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="2,4,0,0" />
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Pastillas de estado ("Pagada", "Activo", "Anulada", "Cajero"...). -->
+    <Style x:Key="Pastilla" TargetType="Border">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="9,3" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource Chip}" />
+    </Style>
+    <Style x:Key="TextoPastilla" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+    </Style>
+
+    <!-- Selector de opciones en bloque (IVA 0/5/19 %, Rol, Estado): la escogida queda blanca. -->
+    <Style x:Key="Segmento" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Fondo" Background="Transparent" CornerRadius="8" Padding="10,9" Margin="3">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Texto}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource Superficie}" />
+                            <Setter TargetName="Fondo" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.10" Direction="270" />
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Foreground" Value="{StaticResource Texto}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Fondo" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="FondoSegmentos" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Chip}" />
+        <Setter Property="CornerRadius" Value="10" />
+    </Style>
+
+    <!-- Filtro tipo píldora ("Todos", "IVA 19 %"...): el escogido queda negro. -->
+    <Style x:Key="FiltroPildora" TargetType="RadioButton">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Margin" Value="12,0,0,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Fondo" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}"
+                            BorderThickness="1" CornerRadius="28" Padding="18,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BordeFuerte}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource Oscuro}" />
+                            <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource Oscuro}" />
+                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Fila de una lista (ventas, productos): línea abajo; la escogida en durazno con raya naranja a la izquierda. -->
+    <Style x:Key="FilaLista" TargetType="ListBoxItem">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Fondo" Background="Transparent" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1">
+                        <Border x:Name="Raya" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="15,0,15,0">
+                            <ContentPresenter />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource SuperficieHover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource AcentoMuySuave}" />
+                            <Setter TargetName="Raya" Property="BorderBrush" Value="{StaticResource Acento}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Lista sin bordes ni fondo propio (las filas ponen su estilo). -->
+    <Style x:Key="ListaLimpia" TargetType="ListBox">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+    </Style>
+
+    <!-- Barra negra de atajos de teclado al pie de cada página. -->
+    <Style x:Key="BarraAtajos" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Oscuro}" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="18,10" />
+    </Style>
+    <Style x:Key="TextoAtajos" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#E6E0DA" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Botón principal pequeño (Nuevo producto, Guardar): naranja, radio 10. -->
+    <Style x:Key="BotonNaranja" TargetType="Button" BasedOn="{StaticResource BotonPrincipal}">
+        <Setter Property="Padding" Value="18,10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Fondo" Background="{TemplateBinding Background}" CornerRadius="10"
+                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource AcentoOscuro}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Fondo" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Chip de tecla sobre fondo naranja ("Enter", "F2" dentro del botón naranja). -->
+    <Style x:Key="ChipTeclaOscuro" TargetType="Border">
+        <Setter Property="Background" Value="#26000000" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="6,1" />
+        <Setter Property="Margin" Value="10,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- ─────────── Tablas ─────────── -->
     <Style TargetType="DataGrid">
         <Setter Property="Background" Value="{StaticResource Superficie}" />

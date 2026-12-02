@@ -11,6 +11,7 @@ using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 using Supermercado.Escritorio.Impresion;
+using Supermercado.Escritorio.Paginas;
 using Supermercado.Escritorio.Servicios;
 using Supermercado.Escritorio.Ventanas;
 
@@ -186,6 +187,41 @@ public partial class MainWindow : Window
             return;
         }
 
+        // En otra página (Productos, Usuarios...), ella recibe primero la tecla. De las teclas de la caja solo
+        // siguen funcionando las que llevan a otra parte; Esc vuelve a la venta. Lo demás (letras, números,
+        // flechas en las casillas) llega normal a la página.
+        if (_pagina is { } pagina)
+        {
+            if (pagina.ManejarTecla(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            var navega = e.Key is Key.Escape or Key.F6 or Key.F7 or Key.F8 or Key.F9 or Key.F10 or Key.F11
+                         || (e.Key == Key.System && e.SystemKey == Key.F10)
+                         || (ctrl && e.Key is Key.U or Key.R);
+            if (!navega)
+                return;
+
+            e.Handled = true;
+            switch (e.Key)
+            {
+                case Key.Escape: await SalirDePaginaAsync(); break;
+                case Key.F6: await AbrirOCerrarTurnoAsync(); break;
+                case Key.F7: await CambiarUsuarioAsync(); break;
+                case Key.F8: await GestionarProductosAsync(); break;
+                case Key.F9: MovimientosDeCaja(); break;
+                case Key.F10 or Key.System: await ConfigurarAsync(); break;
+                case Key.F11: await VerVentasDelTurnoAsync(); break;
+                case Key.U: await GestionarUsuariosAsync(); break;
+                case Key.R: await VerReportesAsync(); break;
+            }
+            EnfocarPantalla();
+            return;
+        }
+
         switch (e.Key)
         {
             case Key.Enter when CajaCodigo.IsKeyboardFocusWithin:
@@ -244,7 +280,7 @@ public partial class MainWindow : Window
 
             case Key.F7:
                 e.Handled = true;
-                CambiarUsuario();
+                await CambiarUsuarioAsync();
                 break;
 
             case Key.F8:
@@ -313,7 +349,7 @@ public partial class MainWindow : Window
                 return;
         }
 
-        CajaCodigo.Focus();
+        EnfocarPantalla();
     }
 
     // ───────────────────────────── Agregar productos ─────────────────────────────
@@ -727,52 +763,111 @@ public partial class MainWindow : Window
     {
         var pendiente = _noEncontrado;
         _noEncontrado = null;
+        if (_pagina is PaginaProductos && pendiente is null && !soloStockBajo)
+            return; // ya está en Productos
 
         var admin = PedirAdministrador("Administrar productos (crear, cambiar precios, desactivar).");
         if (admin is null)
             return;
 
-        try
+        var pagina = new PaginaProductos(admin.Api, pendiente?.Codigo, soloStockBajo);
+        if (pendiente is { } p)
         {
-            var ventana = new VentanaGestionProductos(admin.Api, pendiente?.Codigo, soloStockBajo) { Owner = this };
-            ventana.ShowDialog();
-
-            if (ventana.CreadoDesdeCaja is { } creado && pendiente is { } p)
+            // Se creó el producto que no existía: vuelve a la venta y lo agrega.
+            pagina.CreadoDesdeCaja += async creado =>
             {
-                Agregar(creado, p.Cantidad);
-                return;
-            }
-
-            // Si se cambió algún precio, la venta en curso se actualiza de una vez.
-            if (ventana.HuboCambios && !_carrito.EstaVacio)
-            {
-                await ActualizarPreciosAsync();
-                MostrarInfo("Productos actualizados. Los precios de la venta en curso están al día.");
-            }
+                if (await SalirDePaginaAsync())
+                    Agregar(creado, p.Cantidad);
+            };
         }
-        finally
-        {
-            await admin.TerminarAsync();
-        }
+        await MostrarPaginaAsync(pagina, MenuProductos, admin);
     }
+
+    // ───────────────────────────── Páginas ─────────────────────────────
+
+    // La página que se está viendo en lugar de la venta (null = la venta) y, si un administrador autorizó
+    // a un cajero para entrar, la sesión de ese administrador (se cierra al salir de la página).
+    private IPagina? _pagina;
+    private AutorizacionAdmin? _adminPagina;
+
+    /// <summary>Muestra una página (Productos, Usuarios...) en lugar de la venta. La venta queda intacta.</summary>
+    private async Task MostrarPaginaAsync(IPagina pagina, System.Windows.Controls.Button menu, AutorizacionAdmin? admin)
+    {
+        if (!await SalirDePaginaAsync())
+        {
+            if (admin is not null)
+                await admin.TerminarAsync();
+            return;
+        }
+
+        _pagina = pagina;
+        _adminPagina = admin;
+        ContenedorPagina.Content = pagina;
+        PaginaVender.Visibility = Visibility.Collapsed;
+        PanelPagina.Visibility = Visibility.Visible;
+        MarcarMenu(menu);
+        await Dispatcher.InvokeAsync(pagina.Enfocar, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Vuelve a la pantalla de venta. Devuelve false si la página tiene cambios y la persona se queda.</summary>
+    private async Task<bool> SalirDePaginaAsync()
+    {
+        if (_pagina is not { } pagina)
+            return true;
+        if (!pagina.PuedeSalir())
+            return false;
+
+        pagina.AlSalir();
+        _pagina = null;
+        ContenedorPagina.Content = null;
+        PanelPagina.Visibility = Visibility.Collapsed;
+        PaginaVender.Visibility = Visibility.Visible;
+        MarcarMenu(MenuVender);
+
+        var admin = _adminPagina;
+        _adminPagina = null;
+        if (admin is not null)
+            await admin.TerminarAsync();
+
+        // Si se cambió algún precio, la venta en curso se actualiza de una vez.
+        if (pagina is PaginaProductos { HuboCambios: true } && !_carrito.EstaVacio)
+        {
+            await ActualizarPreciosAsync();
+            MostrarInfo("Productos actualizados. Los precios de la venta en curso están al día.");
+        }
+        CajaCodigo.Focus();
+        return true;
+    }
+
+    /// <summary>Pone en naranja el botón del menú lateral de la sección que se está viendo.</summary>
+    private void MarcarMenu(System.Windows.Controls.Button activo)
+    {
+        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuProductos, MenuUsuarios })
+            boton.Tag = boton == activo ? "Activo" : null;
+    }
+
+    /// <summary>Lleva el cursor a donde se trabaja: la página abierta o el buscador de la venta.</summary>
+    private void EnfocarPantalla()
+    {
+        if (_pagina is { } pagina)
+            pagina.Enfocar();
+        else
+            CajaCodigo.Focus();
+    }
+
+    private void Vender_Click(object sender, RoutedEventArgs e) => Ejecutar(async () => { await SalirDePaginaAsync(); });
 
     // ───────────────────────────── Usuarios y turno ─────────────────────────────
 
-    /// <summary>Administrar usuarios (F9). Un cajero necesita la autorización de un administrador.</summary>
+    /// <summary>Usuarios (Ctrl+U). Un cajero necesita la autorización de un administrador.</summary>
     private async Task GestionarUsuariosAsync()
     {
+        if (_pagina is PaginaUsuarios)
+            return;
         var admin = PedirAdministrador("Administrar usuarios.");
         if (admin is null)
             return;
-
-        try
-        {
-            new VentanaUsuarios(admin.Api, admin.UsuarioId) { Owner = this }.ShowDialog();
-        }
-        finally
-        {
-            await admin.TerminarAsync();
-        }
+        await MostrarPaginaAsync(new PaginaUsuarios(admin.Api, admin.UsuarioId), MenuUsuarios, admin);
     }
 
     /// <summary>
@@ -814,25 +909,27 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>F2: ventas del turno, para reimprimir o anular.</summary>
+    /// <summary>F11: ventas del turno, para reimprimir o anular.</summary>
     private async Task VerVentasDelTurnoAsync()
     {
         if (_turno is null)
         {
+            if (_pagina is not null)
+                await SalirDePaginaAsync(); // el aviso sale en la pantalla de venta
             MostrarError("No hay turno abierto: no hay ventas para mostrar.");
             return;
         }
+        if (_pagina is PaginaVentasTurno)
+            return;
 
-        var ventana = new VentanaVentasTurno(_api, _turno, _impresion, _turno.Cajero, ConAdministradorAsync) { Owner = this };
-        ventana.ShowDialog();
-
-        // Si se anuló la última venta, F5 debe reimprimirla con la marca de anulada.
-        if (_ultimaVenta is { } ultima && ventana.Anuladas.FirstOrDefault(v => v.Id == ultima.Id) is { } anulada)
-            _ultimaVenta = anulada;
-        if (ventana.Anuladas.Count > 0)
-            MostrarInfo(ventana.Anuladas.Count == 1
-                ? $"Se anuló la venta #{ventana.Anuladas[0].Id}."
-                : $"Se anularon {ventana.Anuladas.Count} ventas.");
+        var pagina = new PaginaVentasTurno(_api, _turno, _impresion, ConAdministradorAsync);
+        // Si se anula la última venta, F5 debe reimprimirla con la marca de anulada.
+        pagina.VentaAnulada += anulada =>
+        {
+            if (_ultimaVenta?.Id == anulada.Id)
+                _ultimaVenta = anulada;
+        };
+        await MostrarPaginaAsync(pagina, MenuVentasTurno, admin: null);
     }
 
     /// <summary>Ctrl+R: reportes de ventas, ganancia, IVA y cierres. Solo administrador.</summary>
@@ -900,6 +997,10 @@ public partial class MainWindow : Window
     /// <summary>F6: si no hay turno, lo abre; si hay, hace el cierre de caja (y luego vuelve a la ventana de ingreso).</summary>
     private async Task AbrirOCerrarTurnoAsync()
     {
+        // El turno se maneja desde la pantalla de venta (ahí se ven las ventas sin cobrar).
+        if (!await SalirDePaginaAsync())
+            return;
+
         if (_turno is null)
         {
             var abrir = new VentanaAbrirTurno(_api, _configuracion.NumeroCaja, _usuario) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
@@ -953,8 +1054,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>F7: vuelve a la ventana de ingreso. El turno sigue abierto (el mismo cajero puede seguir después).</summary>
-    private void CambiarUsuario()
+    private async Task CambiarUsuarioAsync()
     {
+        if (!await SalirDePaginaAsync())
+            return;
         // Si hay ventas sin cobrar, OnClosing pregunta y las guarda antes de cerrar (o vuelve a Salir si se cancela).
         Resultado = ResultadoCaja.CambiarUsuario;
         Close();
@@ -977,7 +1080,7 @@ public partial class MainWindow : Window
         if (_cobrando)
             return;
         await accion();
-        CajaCodigo.Focus();
+        EnfocarPantalla();
     }
 
     private void Ejecutar(Action accion) => Ejecutar(() => { accion(); return Task.CompletedTask; });
@@ -997,7 +1100,7 @@ public partial class MainWindow : Window
     private void Reportes_Click(object sender, RoutedEventArgs e) => Ejecutar(VerReportesAsync);
     private void Usuarios_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarUsuariosAsync);
     private void Configuracion_Click(object sender, RoutedEventArgs e) => Ejecutar(ConfigurarAsync);
-    private void CambiarUsuario_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarUsuario);
+    private void CambiarUsuario_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarUsuarioAsync);
 
     private void TablaCarrito_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
         ActualizarProductoDestacado();
@@ -1451,6 +1554,7 @@ public partial class MainWindow : Window
             .ToList();
 
         ActualizarPestanas();
+        TextoVentaEnCurso.Text = $"{_actual.Nombre} · {_carrito.Total:C0}";
     }
 
     private void MostrarInfo(string mensaje)
@@ -1474,6 +1578,24 @@ public partial class MainWindow : Window
     /// </summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        // Una página con cambios sin guardar (un producto a medio editar) pregunta antes.
+        if (_pagina is { } pagina)
+        {
+            if (!pagina.PuedeSalir())
+            {
+                e.Cancel = true;
+                Resultado = ResultadoCaja.Salir;
+                base.OnClosing(e);
+                return;
+            }
+            pagina.AlSalir();
+            _pagina = null;
+            var admin = _adminPagina;
+            _adminPagina = null;
+            if (admin is not null)
+                _ = admin.TerminarAsync();
+        }
+
         var sinGuardar = _ventas.Where(v => !v.Carrito.EstaVacio && v.RespaldoId is null).ToList();
         if (!_cerrarSinPreguntar && sinGuardar.Count > 0)
         {
