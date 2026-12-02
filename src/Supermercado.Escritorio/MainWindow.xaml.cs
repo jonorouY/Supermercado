@@ -212,7 +212,7 @@ public partial class MainWindow : Window
                 case Key.F6: await AbrirOCerrarTurnoAsync(); break;
                 case Key.F7: await CambiarUsuarioAsync(); break;
                 case Key.F8: await GestionarProductosAsync(); break;
-                case Key.F9: MovimientosDeCaja(); break;
+                case Key.F9: await MovimientosDeCajaAsync(); break;
                 case Key.F10 or Key.System: await ConfigurarAsync(); break;
                 case Key.F11: await VerVentasDelTurnoAsync(); break;
                 case Key.U: await GestionarUsuariosAsync(); break;
@@ -290,7 +290,7 @@ public partial class MainWindow : Window
 
             case Key.F9:
                 e.Handled = true;
-                MovimientosDeCaja();
+                await MovimientosDeCajaAsync();
                 break;
 
             case Key.U when Keyboard.Modifiers == ModifierKeys.Control:
@@ -842,7 +842,7 @@ public partial class MainWindow : Window
     /// <summary>Pone en naranja el botón del menú lateral de la sección que se está viendo.</summary>
     private void MarcarMenu(System.Windows.Controls.Button activo)
     {
-        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuProductos, MenuUsuarios })
+        foreach (var boton in new[] { MenuVender, MenuVentasTurno, MenuMovimientos, MenuProductos, MenuReportes, MenuUsuarios })
             boton.Tag = boton == activo ? "Activo" : null;
     }
 
@@ -935,28 +935,28 @@ public partial class MainWindow : Window
     /// <summary>Ctrl+R: reportes de ventas, ganancia, IVA y cierres. Solo administrador.</summary>
     private async Task VerReportesAsync()
     {
+        if (_pagina is PaginaReportes)
+            return;
         var admin = PedirAdministrador("Ver los reportes de ventas.");
         if (admin is null)
             return;
-        try
-        {
-            new VentanaReportes(admin.Api) { Owner = this }.ShowDialog();
-        }
-        finally
-        {
-            await admin.TerminarAsync();
-        }
+        await MostrarPaginaAsync(new PaginaReportes(admin.Api), MenuReportes, admin);
     }
 
-    /// <summary>F11: retiros, gastos e ingresos de dinero en el turno.</summary>
-    private void MovimientosDeCaja()
+    /// <summary>F9: retiros, gastos e ingresos de dinero en el turno.</summary>
+    private async Task MovimientosDeCajaAsync()
     {
         if (_turno is null)
         {
+            if (_pagina is not null)
+                await SalirDePaginaAsync(); // el aviso sale en la pantalla de venta
             MostrarError("No hay turno abierto. Presione F6 para abrir uno.");
             return;
         }
-        new VentanaMovimientosCaja(_api, _turno, _impresion, ConAdministradorAsync) { Owner = this }.ShowDialog();
+        if (_pagina is PaginaMovimientos)
+            return;
+        await MostrarPaginaAsync(new PaginaMovimientos(_api, _turno, _impresion, EsAdministrador, ConAdministradorAsync),
+            MenuMovimientos, admin: null);
     }
 
     /// <summary>Sesión de administrador para una tarea. Si es temporal, se cierra al terminar.</summary>
@@ -1094,7 +1094,7 @@ public partial class MainWindow : Window
     private void Quitar_Click(object sender, RoutedEventArgs e) => Ejecutar(QuitarSeleccionado);
     private void Cliente_Click(object sender, RoutedEventArgs e) => Ejecutar(ElegirCliente);
     private void VentasTurno_Click(object sender, RoutedEventArgs e) => Ejecutar(VerVentasDelTurnoAsync);
-    private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCaja);
+    private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCajaAsync);
     private void Turno_Click(object sender, RoutedEventArgs e) => Ejecutar(AbrirOCerrarTurnoAsync);
     private void Productos_Click(object sender, RoutedEventArgs e) => Ejecutar(() => GestionarProductosAsync());
     private void Reportes_Click(object sender, RoutedEventArgs e) => Ejecutar(VerReportesAsync);

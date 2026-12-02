@@ -53,6 +53,29 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         Assert.Equal(r.TotalVentas - r.CostoTotal, r.Ganancia);
         Assert.Equal(r.Ganancia, r.PorDia.Sum(d => d.Ganancia));
         Assert.Contains(r.PorCajero, c => c.Cajero == "Administrador de pruebas");
+
+        // Datos nuevos de la pantalla de reportes: por hora, medios por cajero y productos sin ventas.
+        Assert.NotNull(r.PorHora);
+        Assert.Equal(r.TotalVentas, r.PorHora!.Sum(h => h.Total));
+        Assert.Equal(r.CantidadVentas, r.PorHora.Sum(h => h.CantidadVentas));
+        Assert.All(r.PorHora, h => Assert.InRange(h.Hora, 0, 23));
+        Assert.Equal(r.TotalVentas, r.PorCajero.Sum(c => c.PorMetodoPago!.Sum(m => m.Total)));
+        Assert.All(r.PorCajero, c => Assert.NotNull(c.NumeroCaja));
+    }
+
+    [FactConPostgres]
+    public async Task Un_producto_activo_sin_ventas_sale_en_el_reporte()
+    {
+        var vendido = await CrearProductoAsync(precio: 1800m, costo: 900m, iva: 19m);
+        var quieto = await CrearProductoAsync(precio: 2200m, costo: 1000m, iva: 19m);
+        await VenderAsync(vendido, 1m);
+
+        var r = await ReporteAsync(Hoy, Hoy);
+
+        Assert.True(r.ProductosSinVentas >= 1);
+        Assert.NotNull(r.EjemplosSinVentas);
+        Assert.True(r.EjemplosSinVentas!.Count <= r.ProductosSinVentas);
+        Assert.DoesNotContain(r.Productos, p => p.ProductoId == quieto.Id);
     }
 
     [FactConPostgres]

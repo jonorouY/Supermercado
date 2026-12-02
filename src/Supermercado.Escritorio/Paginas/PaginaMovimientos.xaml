@@ -1,0 +1,234 @@
+<UserControl x:Class="Supermercado.Escritorio.Paginas.PaginaMovimientos"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontSize="15" Focusable="True" FocusVisualStyle="{x:Null}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ─────────── Título ─────────── -->
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Focusable="False" Click="Reimprimir_Click" Padding="16,10" VerticalAlignment="Bottom"
+                    ToolTip="Volver a imprimir el comprobante del movimiento escogido (F5)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE749;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="Reimprimir comprobante" FontWeight="SemiBold" />
+                    <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F5" Style="{StaticResource TextoChip}" /></Border>
+                </StackPanel>
+            </Button>
+            <StackPanel>
+                <TextBlock Text="Retiros, gastos e ingresos" Style="{StaticResource TituloPagina}" />
+                <TextBlock x:Name="TextoSubtitulo" Style="{StaticResource SubtituloPagina}" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" />
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="9*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ─────────── Nuevo movimiento ─────────── -->
+            <Border Style="{StaticResource Tarjeta}" Padding="28,24">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Button x:Name="BotonGuardar" Style="{StaticResource BotonPrincipal}" Focusable="False" Click="Guardar_Click" Height="66">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBlock x:Name="TextoBotonGuardar" Text="Guardar retiro" FontSize="21" />
+                                <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="TextoAutorizacion" Style="{StaticResource TextoEtiqueta}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+                    </StackPanel>
+
+                    <StackPanel>
+                        <TextBlock Text="NUEVO MOVIMIENTO" Style="{StaticResource EtiquetaSeccion}" />
+                        <Border Style="{StaticResource FondoSegmentos}" Margin="0,16,0,0">
+                            <UniformGrid Rows="1">
+                                <RadioButton x:Name="OpcionRetiro" GroupName="Tipo" Style="{StaticResource Segmento}" IsChecked="True" Checked="Tipo_Checked">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Retiro" FontSize="16" />
+                                        <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F2" Style="{StaticResource TextoChip}" /></Border>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="OpcionGasto" GroupName="Tipo" Style="{StaticResource Segmento}" Checked="Tipo_Checked">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Gasto" FontSize="16" />
+                                        <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F3" Style="{StaticResource TextoChip}" /></Border>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="OpcionIngreso" GroupName="Tipo" Style="{StaticResource Segmento}" Checked="Tipo_Checked">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Ingreso" FontSize="16" />
+                                        <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F4" Style="{StaticResource TextoChip}" /></Border>
+                                    </StackPanel>
+                                </RadioButton>
+                            </UniformGrid>
+                        </Border>
+
+                        <TextBlock Text="Valor" Style="{StaticResource EtiquetaCampo}" Margin="0,22,0,6" />
+                        <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Oscuro}" BorderThickness="2" CornerRadius="12"
+                                Height="76" Padding="18,0">
+                            <DockPanel>
+                                <TextBlock Text="$" FontSize="36" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBox x:Name="CajaValor" FontSize="36" FontWeight="Bold" Padding="0" BorderThickness="0" Background="Transparent"
+                                         ToolTip="Por ejemplo 100000 o 100.000" />
+                            </DockPanel>
+                        </Border>
+
+                        <TextBlock Text="Concepto" Style="{StaticResource EtiquetaCampo}" Margin="0,18,0,6" />
+                        <TextBox x:Name="CajaConcepto" FontSize="17" Padding="14,11" MaxLength="200"
+                                 ToolTip="Para qué se sacó o metió el dinero. Ejemplo: Pago a Postobón factura 123." />
+
+                        <!-- Qué es este tipo de movimiento -->
+                        <Border Background="{StaticResource AcentoMuySuave}" BorderBrush="{StaticResource Acento}" BorderThickness="3,0,0,0"
+                                CornerRadius="10" Padding="20,16" Margin="0,20,0,0">
+                            <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23">
+                                <Run x:Name="AyudaTipo" FontWeight="Bold" /><Run x:Name="AyudaTexto" />
+                                <LineBreak />
+                                <Run x:Name="AyudaEfecto" FontWeight="Bold" Foreground="{StaticResource AcentoTexto}" />
+                            </TextBlock>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ─────────── Movimientos del turno ─────────── -->
+            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="0,22,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="MOVIMIENTOS DEL TURNO" Style="{StaticResource EtiquetaSeccion}" Margin="20,0,0,14" />
+
+                    <!-- Efecto en la caja -->
+                    <Border DockPanel.Dock="Bottom" Background="{StaticResource SuperficieHover}" BorderBrush="{StaticResource Borde}"
+                            BorderThickness="0,1,0,0" CornerRadius="0,0,14,14" Padding="20,14">
+                        <DockPanel>
+                            <TextBlock x:Name="TextoNeto" DockPanel.Dock="Right" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="TextoResumen" Style="{StaticResource TextoEtiqueta}" FontSize="14" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+
+                    <Grid DockPanel.Dock="Top" Height="36" Margin="18,0,15,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="0.5*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="1.3*" />
+                            <ColumnDefinition Width="26" />
+                            <ColumnDefinition Width="2.8*" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="#" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="1" Text="HORA" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="2" Text="TIPO" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="3" Text="VALOR" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Text="CONCEPTO" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="6" Text="AUTORIZÓ" Style="{StaticResource EncabezadoColumna}" />
+                    </Grid>
+                    <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource Borde}" />
+
+                    <Grid>
+                        <ListBox x:Name="ListaMovimientos" Style="{StaticResource ListaLimpia}" ItemContainerStyle="{StaticResource FilaLista}" Focusable="False">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Height="52">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="0.5*" />
+                                            <ColumnDefinition Width="1.1*" />
+                                            <ColumnDefinition Width="1.1*" />
+                                            <ColumnDefinition Width="1.3*" />
+                                            <ColumnDefinition Width="26" />
+                                            <ColumnDefinition Width="2.8*" />
+                                            <ColumnDefinition Width="1*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Numero}" Foreground="{StaticResource TextoSuave}" FontSize="16" VerticalAlignment="Center"
+                                                   ToolTip="{Binding Comprobante}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Hora}" FontSize="16" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Pastilla}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Tipo}" Value="Retiro">
+                                                            <Setter Property="Background" Value="{StaticResource AcentoSuave}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Tipo}" Value="Ingreso">
+                                                            <Setter Property="Background" Value="{StaticResource ExitoSuave}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding Tipo}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextoPastilla}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Tipo}" Value="Retiro">
+                                                                <Setter Property="Foreground" Value="{StaticResource AcentoTexto}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Tipo}" Value="Ingreso">
+                                                                <Setter Property="Foreground" Value="{StaticResource Exito}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <TextBlock Grid.Column="3" Text="{Binding Valor}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                                                   HorizontalAlignment="Right">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Tipo}" Value="Ingreso">
+                                                            <Setter Property="Foreground" Value="{StaticResource Exito}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="5" Text="{Binding Concepto}" FontSize="16" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Concepto}" />
+                                        <TextBlock Grid.Column="6" Text="{Binding Autorizo}" FontSize="16" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="TextoListaVacia" Text="Todavía no hay retiros, gastos ni ingresos en este turno." Visibility="Collapsed"
+                                   Style="{StaticResource TextoEtiqueta}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ─────────── Mensaje ─────────── -->
+        <Border Grid.Row="2" x:Name="BordeMensaje" CornerRadius="10" Padding="18,10" Margin="0,14,0,0" Background="{StaticResource AcentoMuySuave}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Text.Length, ElementName=TextoMensaje}" Value="0">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock x:Name="TextoMensaje" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- ─────────── Atajos ─────────── -->
+        <Border Grid.Row="3" Style="{StaticResource BarraAtajos}" Margin="0,14,0,0">
+            <TextBlock Style="{StaticResource TextoAtajos}">
+                <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" retiro      " />
+                <Run Text="F3" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" gasto      " />
+                <Run Text="F4" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" ingreso      " />
+                <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" guardar (administrador)      " />
+                <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger movimiento      " />
+                <Run Text="F5" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" reimprimir comprobante      " />
+                <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" volver a la caja" />
+            </TextBlock>
+        </Border>
+    </Grid>
+</UserControl>

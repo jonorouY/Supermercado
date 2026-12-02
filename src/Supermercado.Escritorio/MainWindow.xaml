@@ -55,7 +55,7 @@
                             <TextBlock Text="Ventas del turno" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Movimientos_Click" ToolTip="Retiros, gastos e ingresos de dinero (F9)">
+                    <Button x:Name="MenuMovimientos" Style="{StaticResource BotonMenu}" Click="Movimientos_Click" ToolTip="Retiros, gastos e ingresos de dinero (F9)">
                         <StackPanel>
                             <TextBlock Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Retiros y gastos" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
@@ -76,7 +76,7 @@
                             <TextBlock Text="Productos" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
+                    <Button x:Name="MenuReportes" Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
                         <StackPanel>
                             <TextBlock Text="&#xE9D2;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Reportes" HorizontalAlignment="Center" Margin="0,5,0,0" />

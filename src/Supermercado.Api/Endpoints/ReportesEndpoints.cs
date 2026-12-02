@@ -14,6 +14,7 @@ namespace Supermercado.Api.Endpoints;
 public static class ReportesEndpoints
 {
     private const int MaximoProductos = 500;
+    private const int MaximoEjemplosSinVentas = 30;
 
     public static void MapReportes(this IEndpointRouteBuilder app)
     {
@@ -48,6 +49,7 @@ public static class ReportesEndpoints
                 v.Subtotal,
                 v.TotalIva,
                 v.UsuarioId,
+                v.NumeroCaja,
                 Descuento = v.Detalles.Sum(d => d.Descuento),
                 Costo = v.Detalles.Sum(d => d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo)),
             })
@@ -64,12 +66,36 @@ public static class ReportesEndpoints
             .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Total - v.Costo))))
             .ToList();
 
+        var porHora = ventas
+            .GroupBy(v => TimeZoneInfo.ConvertTime(v.FechaHora, zona).Hour)
+            .OrderBy(g => g.Key)
+            .Select(g => new VentasPorHoraDto(g.Key, g.Count(), g.Sum(v => v.Total)))
+            .ToList();
+
+        // Por cajero: lo vendido, las anuladas y cuánto recibió por cada medio de pago.
+        var anuladasPorUsuario = await enRango.Where(v => v.AnuladaEl != null)
+            .GroupBy(v => v.UsuarioId)
+            .Select(g => new { UsuarioId = g.Key, Cantidad = g.Count() })
+            .ToDictionaryAsync(a => a.UsuarioId ?? 0, a => a.Cantidad, ct);
+        var pagosPorUsuario = (await vigentes
+                .SelectMany(v => v.Pagos.Select(p => new { v.UsuarioId, p.MetodoPago, p.VentaId, p.Valor }))
+                .ToListAsync(ct))
+            .GroupBy(p => p.UsuarioId ?? 0)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<VentasPorMetodoDto>)g
+                .GroupBy(p => p.MetodoPago)
+                .Select(m => new VentasPorMetodoDto(m.Key, m.Select(p => p.VentaId).Distinct().Count(), m.Sum(p => p.Valor)))
+                .OrderByDescending(m => m.Total)
+                .ToList());
+
         var nombres = await db.Usuarios.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Nombre, ct);
         var porCajero = ventas
-            .GroupBy(v => v.UsuarioId)
+            .GroupBy(v => v.UsuarioId ?? 0)
             .Select(g => new VentasPorCajeroDto(
-                g.Key is { } id && nombres.TryGetValue(id, out var nombre) ? nombre : "(sin cajero)",
-                g.Count(), g.Sum(v => v.Total)))
+                nombres.TryGetValue(g.Key, out var nombre) ? nombre : "(sin cajero)",
+                g.Count(), g.Sum(v => v.Total),
+                anuladasPorUsuario.GetValueOrDefault(g.Key),
+                pagosPorUsuario.GetValueOrDefault(g.Key) ?? [],
+                g.GroupBy(v => v.NumeroCaja).OrderByDescending(c => c.Count()).First().Key))
             .OrderByDescending(c => c.Total)
             .ToList();
 
@@ -114,6 +140,12 @@ public static class ReportesEndpoints
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => new { p.CodigoBarras, p.Nombre }, ct);
 
+        // Productos activos que no se vendieron ni una vez en el periodo (algunos nombres, para mostrar).
+        var vendidos = vigentes.SelectMany(v => v.Detalles).Select(d => d.ProductoId);
+        var sinVentas = db.Productos.AsNoTracking().Where(p => p.Activo && !vendidos.Contains(p.Id));
+        var cantidadSinVentas = await sinVentas.CountAsync(ct);
+        var ejemplosSinVentas = await sinVentas.OrderBy(p => p.Nombre).Select(p => p.Nombre).Take(MaximoEjemplosSinVentas).ToListAsync(ct);
+
         var totalVentas = ventas.Sum(v => v.Total);
         var costoTotal = Redondear(ventas.Sum(v => v.Costo));
 
@@ -141,7 +173,10 @@ public static class ReportesEndpoints
                     Redondear(p.Total - p.Costo)))
                 .ToList(),
             ventas.Sum(v => v.Descuento),
-            ventas.Count(v => v.Descuento > 0)));
+            ventas.Count(v => v.Descuento > 0),
+            porHora,
+            cantidadSinVentas,
+            ejemplosSinVentas));
     }
 
     /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>
