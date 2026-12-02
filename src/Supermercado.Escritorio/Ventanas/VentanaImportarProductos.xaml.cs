@@ -28,6 +28,10 @@ public partial class VentanaImportarProductos : Window
                     "edítelo en Excel y vuelva a escogerlo. Para productos nuevos: \"Plantilla vacía\".");
     }
 
+    private void Window_SourceInitialized(object? sender, EventArgs e) => Superpuesta.CubrirDueno(this);
+
+    private void Volver_Click(object sender, RoutedEventArgs e) { if (!_ocupado) Close(); }
+
     /// <summary>True si se crearon o actualizaron productos.</summary>
     public bool HuboCambios { get; private set; }
 
@@ -122,8 +126,10 @@ public partial class VentanaImportarProductos : Window
         _ocupado = true;
         BotonImportar.IsEnabled = false;
         TablaFilas.ItemsSource = null;
-        TextoResumen.Text = "";
-        TextoArchivo.Text = "Archivo: " + dialogo.FileName;
+        PanelVacio.Visibility = Visibility.Visible;
+        TextoNuevos.Text = TextoActualizan.Text = TextoSinCambios.Text = TextoErrores.Text = "—";
+        TextoArchivo.Text = Path.GetFileName(dialogo.FileName);
+        TextoRuta.Text = dialogo.FileName;
         MostrarInfo("Leyendo el archivo...");
         try
         {
@@ -153,7 +159,7 @@ public partial class VentanaImportarProductos : Window
 
             var aplicables = _revision.Crear + _revision.Actualizar;
             BotonImportar.IsEnabled = aplicables > 0;
-            BotonImportar.Content = $"Importar ({aplicables:N0}) (Enter)";
+            TextoBotonImportar.Text = aplicables > 0 ? $"Importar {aplicables:N0}" : "Importar";
             if (aplicables > 0)
                 MostrarInfo("Revise la lista. Si todo está bien, presione Importar (Enter)." +
                             (_revision.Errores > 0 ? " Las filas en rojo NO se importan: corríjalas en el Excel si las necesita." : ""));
@@ -232,7 +238,21 @@ public partial class VentanaImportarProductos : Window
             .Select(f => new
             {
                 f.NumeroFila,
-                f.Accion,
+                Fondo = Recurso(f.Accion switch
+                {
+                    AccionImportacion.Crear => "ExitoSuave",
+                    AccionImportacion.Actualizar => "AcentoMuySuave",
+                    AccionImportacion.SinCambios => "Chip",
+                    _ => "RojoSuave",
+                }),
+                Color = Recurso(f.Accion switch
+                {
+                    AccionImportacion.Crear => "Exito",
+                    AccionImportacion.Actualizar => "AcentoTexto",
+                    AccionImportacion.SinCambios => "TextoSuave",
+                    _ => "Rojo",
+                }),
+                ColorDetalle = Recurso(f.Accion == AccionImportacion.Error ? "Rojo" : "TextoSuave"),
                 Que = f.Accion switch
                 {
                     AccionImportacion.Crear => r.Guardado ? "Creado" : "Crear",
@@ -246,20 +266,25 @@ public partial class VentanaImportarProductos : Window
             })
             .ToList();
 
-        TextoResumen.Text = $"Nuevos: {r.Crear:N0}   ·   Se actualizan: {r.Actualizar:N0}   ·   Sin cambios: {r.SinCambios:N0}   ·   Con error: {r.Errores:N0}";
-        TextoResumen.Foreground = r.Errores > 0 ? Brushes.Firebrick : Brushes.Black;
+        PanelVacio.Visibility = r.Filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TextoNuevos.Text = r.Crear.ToString("N0");
+        TextoActualizan.Text = r.Actualizar.ToString("N0");
+        TextoSinCambios.Text = r.SinCambios.ToString("N0");
+        TextoErrores.Text = r.Errores.ToString("N0");
     }
 
     private void MostrarInfo(string mensaje)
     {
-        TextoEstado.Foreground = Brushes.Black;
+        TextoEstado.Foreground = Recurso("Texto");
         TextoEstado.Text = mensaje;
     }
 
     private void MostrarError(string mensaje)
     {
         SystemSounds.Beep.Play();
-        TextoEstado.Foreground = Brushes.Firebrick;
+        TextoEstado.Foreground = Recurso("Rojo");
         TextoEstado.Text = mensaje;
     }
+
+    private static Brush Recurso(string nombre) => (Brush)Application.Current.FindResource(nombre);
 }

@@ -2,41 +2,58 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 
 namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
-/// Descuento a un producto de la venta (Ctrl+D en la caja): en porcentaje o en pesos. Muestra en vivo cuánto
-/// se descuenta y en cuánto queda, y avisa si pasa del tope que el cajero puede dar sin autorización.
+/// Descuento a un producto de la venta (Ctrl+D en la caja): en porcentaje o en pesos, escrito o con un descuento rápido.
+/// Muestra en vivo cuánto se descuenta y en cuánto queda, si sigue por encima del costo y si pasa del tope del cajero.
 /// </summary>
 public partial class VentanaDescuento : Window
 {
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly decimal[] Rapidos = [5m, 10m, 15m, 20m];
 
     private readonly decimal _valorSinDescuento;
+    private readonly decimal _costo;
     private readonly decimal? _tope;
 
     /// <param name="linea">El producto del carrito.</param>
-    /// <param name="tope">% máximo que el cajero da solo; null si quien vende es administrador (no tiene tope).</param>
-    public VentanaDescuento(LineaCarrito linea, decimal? tope)
+    /// <param name="tope">% máximo que el cajero da solo; null si no tiene tope (administrador o con permiso).</param>
+    /// <param name="subtitulo">Por ejemplo "Venta 1 · línea 5".</param>
+    public VentanaDescuento(LineaCarrito linea, decimal? tope, string? subtitulo = null)
     {
         InitializeComponent();
         _valorSinDescuento = linea.ValorSinDescuento;
+        _costo = Math.Round(linea.Producto.Costo * linea.Cantidad, 0);
         _tope = tope;
 
+        TextoSubtitulo.Text = subtitulo ?? "";
         TextoProducto.Text = linea.Nombre;
-        TextoValor.Text = linea.Cantidad == 1
-            ? $"Vale {Pesos(_valorSinDescuento)}"
-            : $"{linea.Cantidad:0.###} × {Pesos(linea.PrecioUnitario)} = {Pesos(_valorSinDescuento)}";
+        TextoDetalle.Text = linea.Cantidad == 1
+            ? $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio unidad {Pesos(linea.PrecioUnitario)}"
+            : $"Código {linea.CodigoBarras} · {linea.Cantidad.ToString("0.###", Colombia)} × {Pesos(linea.PrecioUnitario)}";
+        TextoVale.Text = Pesos(_valorSinDescuento);
+
+        foreach (var porcentaje in Rapidos)
+        {
+            var boton = new Button { Style = (Style)FindResource("BotonRapido"), Content = $"{porcentaje:0} %", Tag = porcentaje };
+            boton.Click += (_, _) => PonerPorcentaje(porcentaje);
+            PanelRapidos.Children.Add(boton);
+        }
 
         if (linea.Descuento is { } actual)
         {
             OpcionValor.IsChecked = actual.Tipo == TipoDescuento.Valor;
             CajaValor.Text = actual.Tipo == TipoDescuento.Valor ? Numeros.MostrarPrecio(actual.Valor) : actual.Valor.ToString("0.##", Colombia);
             BotonQuitar.Visibility = Visibility.Visible;
+            AtajoQuitar.Text = "F3";
+            AtajoQuitarTexto.Text = " quitar descuento      ";
         }
+        MostrarTipo();
         Recalcular();
     }
 
@@ -48,6 +65,8 @@ public partial class VentanaDescuento : Window
 
     private TipoDescuento Tipo => OpcionValor.IsChecked == true ? TipoDescuento.Valor : TipoDescuento.Porcentaje;
 
+    private void Window_SourceInitialized(object? sender, EventArgs e) => Superpuesta.CubrirDueno(this);
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         CajaValor.Focus();
@@ -58,17 +77,12 @@ public partial class VentanaDescuento : Window
     {
         switch (e.Key)
         {
-            case Key.F1:
-                OpcionPorcentaje.IsChecked = true;
-                break;
-            case Key.F2:
-                OpcionValor.IsChecked = true;
-                break;
-            case Key.F3 when BotonQuitar.Visibility == Visibility.Visible:
-                Quitar_Click(sender, e);
-                break;
-            default:
-                return;
+            case Key.F1: OpcionPorcentaje.IsChecked = true; break;
+            case Key.F2: OpcionValor.IsChecked = true; break;
+            case Key.F3 when BotonQuitar.Visibility == Visibility.Visible: Quitar_Click(sender, e); break;
+            case Key.Enter: Aplicar(); break;
+            case Key.Escape: DialogResult = false; break;
+            default: return;
         }
         e.Handled = true;
     }
@@ -77,10 +91,26 @@ public partial class VentanaDescuento : Window
     {
         if (!IsInitialized)
             return;
-        TextoEtiqueta.Text = Tipo == TipoDescuento.Porcentaje ? "Porcentaje de descuento:" : "Descuento en pesos:";
+        MostrarTipo();
         Recalcular();
         CajaValor.Focus();
         CajaValor.SelectAll();
+    }
+
+    private void MostrarTipo()
+    {
+        var porcentaje = Tipo == TipoDescuento.Porcentaje;
+        TextoEtiqueta.Text = porcentaje ? "Porcentaje de descuento" : "Descuento en pesos";
+        TextoSufijo.Visibility = porcentaje ? Visibility.Visible : Visibility.Collapsed;
+        TextoPrefijo.Visibility = porcentaje ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void PonerPorcentaje(decimal porcentaje)
+    {
+        OpcionPorcentaje.IsChecked = true;
+        CajaValor.Text = porcentaje.ToString("0.##", Colombia);
+        CajaValor.Focus();
+        CajaValor.CaretIndex = CajaValor.Text.Length;
     }
 
     private void CajaValor_TextChanged(object sender, TextChangedEventArgs e) => Recalcular();
@@ -119,32 +149,57 @@ public partial class VentanaDescuento : Window
         return error is null ? descuento : null;
     }
 
-    /// <summary>Muestra en vivo cuánto se descuenta y si pasa del tope del cajero.</summary>
+    /// <summary>Muestra en vivo cuánto se descuenta, si sigue por encima del costo y si pasa del tope del cajero.</summary>
     private void Recalcular()
     {
         var descuento = Leer(out var error);
         var pesos = CalculadoraVenta.CalcularDescuento(_valorSinDescuento, descuento);
+        var queda = _valorSinDescuento - pesos;
         TextoDescuento.Text = "-" + Pesos(pesos);
-        TextoQueda.Text = Pesos(_valorSinDescuento - pesos);
+        TextoQueda.Text = Pesos(queda);
         TextoError.Text = CajaValor.Text.Trim().Length == 0 ? "" : error ?? "";
 
+        // Por encima o por debajo del costo.
+        var bajoCosto = _costo > 0 && queda < _costo;
+        BordeCosto.Background = (Brush)FindResource(bajoCosto ? "RojoSuave" : "ExitoSuave");
+        TextoCosto.Foreground = (Brush)FindResource(bajoCosto ? "Rojo" : "Exito");
+        TextoCosto.Text = _costo <= 0 ? "✓ El producto no tiene costo registrado."
+            : bajoCosto ? $"⚠ Queda por debajo del costo ({Pesos(_costo)}): se pierde {Pesos(_costo - queda)} en esta venta."
+            : $"✓ Sigue por encima del costo ({Pesos(_costo)}).";
+
+        // Tope del cajero.
+        var porcentaje = CalculadoraVenta.PorcentajeDescontado(_valorSinDescuento, pesos);
         if (_tope is not { } tope)
         {
             TextoTope.Text = "";
-            return;
+            TextoTope.Visibility = Visibility.Collapsed;
         }
-        var porcentaje = CalculadoraVenta.PorcentajeDescontado(_valorSinDescuento, pesos);
-        TextoTope.Text = porcentaje > tope
-            ? $"Es un descuento del {porcentaje:0.#} %: pasa de su tope ({tope:0.##} %). Un administrador debe autorizarlo."
-            : $"Puede dar hasta {tope:0.##} % sin autorización.";
-        TextoTope.Foreground = porcentaje > tope ? System.Windows.Media.Brushes.DarkOrange : System.Windows.Media.Brushes.DimGray;
+        else
+        {
+            TextoTope.Visibility = Visibility.Visible;
+            TextoTope.Text = porcentaje > tope
+                ? $"Es un descuento del {porcentaje:0.#} %: pasa de su tope ({tope:0.##} %). Un administrador debe autorizarlo."
+                : $"Puede dar hasta {tope:0.##} % sin autorización.";
+            TextoTope.Foreground = (Brush)FindResource(porcentaje > tope ? "Rojo" : "TextoSuave");
+        }
+
+        // El descuento rápido que coincide se pone negro.
+        foreach (var boton in PanelRapidos.Children.OfType<Button>())
+        {
+            var escogido = descuento is { Tipo: TipoDescuento.Porcentaje } d && d.Valor == (decimal)boton.Tag;
+            boton.Background = (Brush)FindResource(escogido ? "Oscuro" : "Chip");
+            boton.Foreground = escogido ? Brushes.White : (Brush)FindResource("Texto");
+        }
     }
 
-    private void Aplicar_Click(object sender, RoutedEventArgs e)
+    private void Aplicar_Click(object sender, RoutedEventArgs e) => Aplicar();
+
+    private void Aplicar()
     {
         var descuento = Leer(out var error);
         if (descuento is null)
         {
+            System.Media.SystemSounds.Beep.Play();
             TextoError.Text = error;
             CajaValor.Focus();
             CajaValor.SelectAll();
@@ -161,5 +216,7 @@ public partial class VentanaDescuento : Window
         DialogResult = true;
     }
 
-    private static string Pesos(decimal valor) => valor.ToString("C0", Colombia);
+    private void Cancelar_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private static string Pesos(decimal valor) => "$ " + valor.ToString("N0", Colombia);
 }

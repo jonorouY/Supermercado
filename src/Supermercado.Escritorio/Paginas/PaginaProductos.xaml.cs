@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Supermercado.Contratos;
 using Supermercado.Contratos.Productos;
 using Supermercado.Escritorio.Caja;
 using Supermercado.Escritorio.Servicios;
@@ -151,9 +152,14 @@ public partial class PaginaProductos : UserControl, IPagina
                 AbrirProveedores();
                 return true;
 
-            // Supr dentro de una casilla con texto borra letras; fuera de ellas desactiva o activa.
-            case Key.Delete when !(Keyboard.FocusedElement is TextBox caja && caja.Text.Length > 0) && !enFormulario:
+            // Mayús + Supr: desactivar o activar.
+            case Key.Delete when Keyboard.Modifiers == ModifierKeys.Shift && !enFormulario:
                 Lanzar(CambiarActivoAsync);
+                return true;
+
+            // Supr dentro de una casilla con texto borra letras; fuera de ellas elimina el producto (si nunca se vendió).
+            case Key.Delete when !(Keyboard.FocusedElement is TextBox caja && caja.Text.Length > 0) && !enFormulario:
+                Lanzar(EliminarAsync);
                 return true;
 
             case Key.Up or Key.Down when !enFormulario && ListaProductos.Items.Count > 0:
@@ -189,6 +195,22 @@ public partial class PaginaProductos : UserControl, IPagina
     }
 
     private async void Guardar_Click(object sender, RoutedEventArgs e) => await GuardarAsync();
+
+    /// <summary>Opción de la lista de categorías para dejar el producto sin categoría.</summary>
+    private const string SinCategoria = "Sin categoría";
+
+    /// <summary>La categoría escrita o escogida; vacío si es "Sin categoría".</summary>
+    private string CategoriaEscrita()
+    {
+        var texto = ListaCategorias.Text.Trim();
+        return string.Equals(texto, SinCategoria, StringComparison.CurrentCultureIgnoreCase) ? "" : texto;
+    }
+
+    private async void Eliminar_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado)
+            await EliminarAsync();
+    }
 
     private async void Activar_Click(object sender, RoutedEventArgs e)
     {
@@ -303,7 +325,7 @@ public partial class PaginaProductos : UserControl, IPagina
         try
         {
             var escrita = ListaCategorias.Text;
-            ListaCategorias.ItemsSource = categorias.Select(c => c.Nombre).ToList();
+            ListaCategorias.ItemsSource = new[] { SinCategoria }.Concat(categorias.Select(c => c.Nombre)).ToList();
             ListaCategorias.Text = escrita;
         }
         finally
@@ -563,7 +585,7 @@ public partial class PaginaProductos : UserControl, IPagina
                 CajaCodigo.Text = CajaNombre.Text = CajaPrecio.Text = CajaCosto.Text = CajaCodigoBalanza.Text = "";
                 CajaStock.Text = "0";
                 CajaStockMinimo.Text = "0";
-                ListaCategorias.Text = "";
+                ListaCategorias.Text = SinCategoria;
                 _stockMostrado = null;
                 BotonActivar.Visibility = Visibility.Hidden;
             }
@@ -576,7 +598,7 @@ public partial class PaginaProductos : UserControl, IPagina
                 CajaStock.Text = Numeros.MostrarCantidad(producto.Stock);
                 CajaStockMinimo.Text = Numeros.MostrarCantidad(producto.StockMinimo);
                 CajaCodigoBalanza.Text = producto.CodigoBalanza ?? "";
-                ListaCategorias.Text = producto.Categoria ?? "";
+                ListaCategorias.Text = string.IsNullOrWhiteSpace(producto.Categoria) ? SinCategoria : producto.Categoria;
                 // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
                 _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : producto.Stock;
                 BotonActivar.Visibility = Visibility.Visible;
@@ -741,7 +763,7 @@ public partial class PaginaProductos : UserControl, IPagina
             Version: _enFormulario?.Version,
             StockMinimo: minimo,
             CodigoBalanza: CajaCodigoBalanza.Text.Trim(), // vacío = el producto no se pesa
-            Categoria: ListaCategorias.Text.Trim());      // vacío = sin categoría; si es nueva, se crea
+            Categoria: CategoriaEscrita());      // vacío = sin categoría; si es nueva, se crea
 
         foreach (var (campo, mensajes) in datos.Validar(precioAnterior: _enFormulario?.PrecioVenta))
             errores.TryAdd(campo, mensajes);
@@ -884,6 +906,67 @@ public partial class PaginaProductos : UserControl, IPagina
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
             MostrarError("No se pudo cambiar el producto: " + ex.Message);
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    /// <summary>
+    /// Borra el producto para siempre (uno creado por error). El servidor no deja si ya se vendió: entonces se
+    /// ofrece desactivarlo.
+    /// </summary>
+    private async Task EliminarAsync()
+    {
+        if (_enFormulario is not { } producto)
+        {
+            MostrarError("Escoja un producto de la lista.");
+            return;
+        }
+        if (!ConfirmarDescartar())
+            return;
+        var dueno = Window.GetWindow(this)!;
+        if (MessageBox.Show(dueno, $"¿Eliminar «{producto.Nombre}» para siempre?\n\nSe borra el producto y su historial de inventario. " +
+                "No se puede deshacer. Solo se puede si nunca se ha vendido.",
+                "Eliminar producto", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        _ocupado = true;
+        try
+        {
+            await _api.EliminarProductoAsync(producto.Id);
+            HuboCambios = true;
+            _enFormulario = null;
+            Llenar(null);
+            await BuscarAsync();
+            await CargarCategoriasAsync();
+            MostrarInfo($"Se eliminó «{producto.Nombre}».");
+        }
+        catch (ErrorApiException ex) when (ex.Titulo == Problemas.ProductoConVentas)
+        {
+            _ocupado = false;
+            if (producto.Activo && MessageBox.Show(dueno, ex.Message + "\n\n¿Desactivarlo ahora?", "No se puede eliminar",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    await _api.DesactivarProductoAsync(producto.Id);
+                HuboCambios = true;
+                await BuscarAsync(producto.Id);
+                MostrarInfo($"Se desactivó «{producto.Nombre}».");
+                }
+                catch (Exception otro) when (otro is HttpRequestException or TaskCanceledException or ErrorApiException)
+                {
+                    MostrarError("No se pudo desactivar: " + otro.Message);
+                }
+            }
+            else
+                MostrarError(ex.Message);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo eliminar: " + ex.Message);
         }
         finally
         {

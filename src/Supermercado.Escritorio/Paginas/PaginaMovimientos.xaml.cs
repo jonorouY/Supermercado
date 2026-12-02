@@ -37,7 +37,7 @@ public partial class PaginaMovimientos : UserControl, IPagina
         _conAdministrador = conAdministrador;
         TextoSubtitulo.Text = $"Turno #{turno.Id} · Caja {turno.NumeroCaja} · {turno.Cajero} · movimientos de efectivo que no son ventas";
         TextoAutorizacion.Text = esAdministrador
-            ? "🔓 Queda registrado con su usuario de administrador."
+            ? "🔓 Queda registrado con su usuario."
             : "🔒 Para guardar se necesita autorización de un administrador.";
         ActualizarTipo();
         Loaded += async (_, _) => await CargarAsync();

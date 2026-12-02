@@ -88,6 +88,15 @@ public sealed class ClienteApi : IDisposable
         PonerToken(null);
     }
 
+    /// <summary>El usuario de la sesión, al día (por ejemplo, si un administrador le cambió los permisos).</summary>
+    public async Task<UsuarioDto> UsuarioActualAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Sesion), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<UsuarioDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
+    }
+
     public async Task<UsuarioDto> CambiarClaveAsync(CambiarClaveDto datos, CancellationToken ct = default)
     {
         using var respuesta = await _http.PostAsJsonAsync(Relativa(Rutas.Sesion) + "/cambiar-clave", datos, ct);
@@ -113,6 +122,15 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<UsuarioDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el usuario.");
+    }
+
+    /// <summary>Elimina un usuario sin historial. Si ya trabajó, el servidor responde 409 (<see cref="Problemas.UsuarioConHistorial"/>).</summary>
+    public async Task EliminarUsuarioAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Usuarios)}/{id}", ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return; // ya no estaba
+        await AsegurarExitoAsync(respuesta, ct);
     }
 
     // ───────────────────────────── Turnos de caja ─────────────────────────────
@@ -343,6 +361,13 @@ public sealed class ClienteApi : IDisposable
     public async Task DesactivarProductoAsync(int id, CancellationToken ct = default)
     {
         using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Productos)}/{id}", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+    }
+
+    /// <summary>Borra el producto (solo si nunca se ha vendido; si no, 409 <see cref="Problemas.ProductoConVentas"/>).</summary>
+    public async Task EliminarProductoAsync(int id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.DeleteAsync($"{Relativa(Rutas.Productos)}/{id}/definitivo", ct);
         await AsegurarExitoAsync(respuesta, ct);
     }
 

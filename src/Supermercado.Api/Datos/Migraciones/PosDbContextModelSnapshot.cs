@@ -581,6 +581,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int>("Permisos")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Rol")
                         .IsRequired()
                         .HasMaxLength(30)

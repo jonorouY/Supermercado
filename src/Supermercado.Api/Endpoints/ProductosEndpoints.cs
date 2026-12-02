@@ -6,6 +6,7 @@ using Supermercado.Api.Dominio;
 using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Productos;
 
@@ -30,12 +31,13 @@ public static class ProductosEndpoints
         grupo.MapGet("/{id:int}", ObtenerPorId);
         grupo.MapGet("/codigo/{codigoBarras}", ObtenerPorCodigo);
         grupo.MapGet("/balanza/{codigo}", ObtenerPorCodigoBalanza);
-        grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Administrador);
-        grupo.MapPut("/{id:int}", Actualizar).RequireAuthorization(Politicas.Administrador);
-        grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Administrador);
-        grupo.MapPost("/{id:int}/ajustes-stock", AjustarStock).RequireAuthorization(Politicas.Administrador);
-        grupo.MapGet("/{id:int}/movimientos", Movimientos).RequireAuthorization(Politicas.Administrador);
-        grupo.MapPost("/importar", Importar).RequireAuthorization(Politicas.Administrador);
+        grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapPut("/{id:int}", Actualizar).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapDelete("/{id:int}/definitivo", Eliminar).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapPost("/{id:int}/ajustes-stock", AjustarStock).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapGet("/{id:int}/movimientos", Movimientos).RequireAuthorization(Politicas.Con(Permiso.Productos));
+        grupo.MapPost("/importar", Importar).RequireAuthorization(Politicas.Con(Permiso.Productos));
     }
 
     /// <summary>
@@ -347,6 +349,29 @@ public static class ProductosEndpoints
         return Results.Ok(await LeerAsync(db, id, ct));
     }
 
+    /// <summary>
+    /// Borra el producto de verdad (uno creado por error). Solo si nunca se ha vendido: con ventas, el historial
+    /// las necesita y se desactiva. Se borran también sus movimientos de inventario (llegadas, conteos...).
+    /// </summary>
+    private static async Task<IResult> Eliminar(int id, PosDbContext db, CancellationToken ct)
+    {
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+        var producto = await db.Productos.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (producto is null)
+            return Results.NotFound();
+
+        if (await db.Ventas.AnyAsync(v => v.Detalles.Any(d => d.ProductoId == id), ct))
+            return Results.Problem(title: Problemas.ProductoConVentas,
+                detail: $"«{producto.Nombre}» ya se ha vendido. Para no perder esas ventas no se elimina: desactívelo " +
+                        "(no se podrá vender ni saldrá en las búsquedas).",
+                statusCode: StatusCodes.Status409Conflict);
+
+        await db.MovimientosInventario.Where(m => m.ProductoId == id).ExecuteDeleteAsync(ct);
+        await db.Productos.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
+        await transaccion.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
     /// <summary>No borra el producto: lo marca como inactivo para conservar el historial.</summary>
     private static async Task<IResult> Desactivar(int id, PosDbContext db, TimeProvider reloj, CancellationToken ct)
     {
@@ -385,6 +410,12 @@ public static class ProductosEndpoints
         if (await Inventario.SumarStockAsync(db, id, datos.Cantidad, ahora, ct) == 0)
             return Results.NotFound();
 
+        // Llegó mercancía con otro costo: se actualiza el costo del producto (y su versión, para que un
+        // formulario abierto con el costo viejo no lo pise).
+        if (datos.CostoUnitario is { } costo)
+            await db.Productos.Where(p => p.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Costo, costo).SetProperty(p => p.Version, p => p.Version + 1), ct);
+
         var nota = string.IsNullOrWhiteSpace(datos.Nota) ? null : datos.Nota.Trim();
         db.MovimientosInventario.Add(NuevoMovimiento(id, datos.Tipo, datos.Cantidad, nota, yo.UsuarioId(), ahora));
         await db.SaveChangesAsync(ct);
@@ -404,7 +435,7 @@ public static class ProductosEndpoints
             .OrderByDescending(m => m.FechaHora).ThenByDescending(m => m.Id)
             .Take(Math.Clamp(limite, 1, MaximoMovimientos))
             .Select(m => new MovimientoInventarioDto(m.Id, m.ProductoId, m.Tipo, m.Cantidad, m.Nota, m.VentaId,
-                m.UsuarioId, m.FechaHora))
+                m.UsuarioId, m.FechaHora, db.Usuarios.Where(u => u.Id == m.UsuarioId).Select(u => u.NombreUsuario).FirstOrDefault()))
             .ToListAsync(ct);
 
         return Results.Ok(movimientos);

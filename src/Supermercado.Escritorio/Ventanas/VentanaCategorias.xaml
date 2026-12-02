@@ -150,7 +150,7 @@
                                             </Border>
                                             <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center"
                                                        Foreground="{StaticResource TextoSuave}" Margin="0,0,14,0" />
-                                            <TextBlock Text="{Binding Nombre}" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Nombre}" FontStyle="{Binding Estilo}" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

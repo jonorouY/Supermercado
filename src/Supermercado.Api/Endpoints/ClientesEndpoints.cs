@@ -6,6 +6,7 @@ using Supermercado.Api.Datos;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Ventas;
 
@@ -188,7 +189,7 @@ public static class ClientesEndpoints
 
     /// <summary>El cupo de crédito solo lo cambia un administrador (un cajero puede crear y corregir los demás datos).</summary>
     private static IResult? RevisarCupo(GuardarClienteDto datos, decimal cupoActual, ClaimsPrincipal yo) =>
-        datos.CupoCredito is { } cupo && cupo != cupoActual && !yo.EsAdministrador()
+        datos.CupoCredito is { } cupo && cupo != cupoActual && !yo.Puede(Permiso.Fiar)
             ? Results.Problem(title: "Solo un administrador cambia el cupo",
                 detail: "El cupo de crédito (hasta cuánto se le fía) solo lo puede cambiar un administrador.",
                 statusCode: StatusCodes.Status403Forbidden)

@@ -5,14 +5,16 @@ namespace Supermercado.Contratos.Usuarios;
 /// Al crear: obligatoria. Al modificar: déjela vacía para no cambiarla, o escriba una nueva
 /// (por ejemplo, si el cajero la olvidó).
 /// </param>
-/// <param name="DebeCambiarClave">Si es true, el usuario tendrá que cambiar la contraseña la próxima vez que ingrese.</param>
+/// <param name="DebeCambiarClave">Ya no se usa: el usuario se queda con la contraseña que le pone el administrador.</param>
+/// <param name="Permisos">Tareas de administrador para un cajero (a un administrador no le hacen falta).</param>
 public sealed record GuardarUsuarioDto(
     string Nombre,
     string NombreUsuario,
     Rol Rol,
     bool Activo = true,
     string? Clave = null,
-    bool DebeCambiarClave = true)
+    bool DebeCambiarClave = false,
+    Permiso Permisos = Permiso.Ninguno)
 {
     public const int MaximoNombre = 100;
     public const int MaximoNombreUsuario = 30;

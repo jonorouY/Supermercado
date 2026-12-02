@@ -92,6 +92,43 @@ public sealed class InventarioTests(ServidorDePrueba servidor)
     }
 
     [FactConPostgres]
+    public async Task Llegada_con_costo_actualiza_el_costo_y_el_historial_dice_quien_fue()
+    {
+        var producto = await CrearProductoAsync(stock: 2m);
+
+        var respuesta = await Api.PostAsJsonAsync($"{Rutas.Productos}/{producto.Id}/ajustes-stock",
+            new AjusteStockDto(10m, TipoMovimiento.Compra, "Postobón · Factura 9", CostoUnitario: 750m));
+        respuesta.EnsureSuccessStatusCode();
+        var ajustado = (await respuesta.Content.ReadFromJsonAsync<ProductoDto>())!;
+
+        Assert.Equal((12m, 750m), (ajustado.Stock, ajustado.Costo));
+        Assert.Equal(producto.Version + 1, ajustado.Version);
+        var ultimo = (await MovimientosAsync(producto.Id)).First();
+        Assert.False(string.IsNullOrEmpty(ultimo.Usuario));
+
+        // En un ajuste (daño, conteo) no se puede cambiar el costo.
+        var ajusteConCosto = await Api.PostAsJsonAsync($"{Rutas.Productos}/{producto.Id}/ajustes-stock",
+            new AjusteStockDto(-1m, TipoMovimiento.Ajuste, CostoUnitario: 500m));
+        Assert.Equal(HttpStatusCode.BadRequest, ajusteConCosto.StatusCode);
+    }
+
+    [FactConPostgres]
+    public async Task Un_producto_sin_ventas_se_elimina_y_uno_vendido_no()
+    {
+        var sinVentas = await CrearProductoAsync(stock: 5m);
+        var vendido = await CrearProductoAsync(stock: 5m);
+        await VenderAsync(vendido, 1m);
+
+        var borrado = await Api.DeleteAsync($"{Rutas.Productos}/{sinVentas.Id}/definitivo");
+        var conVentas = await Api.DeleteAsync($"{Rutas.Productos}/{vendido.Id}/definitivo");
+
+        Assert.Equal(HttpStatusCode.NoContent, borrado.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Api.GetAsync($"{Rutas.Productos}/{sinVentas.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, conVentas.StatusCode);
+        Assert.Contains(Problemas.ProductoConVentas, await conVentas.Content.ReadAsStringAsync());
+    }
+
+    [FactConPostgres]
     public async Task Ajuste_de_tipo_venta_o_de_producto_inexistente_se_rechaza()
     {
         var producto = await CrearProductoAsync(stock: 0m);
