@@ -78,11 +78,18 @@ public partial class MainWindow : Window
         _impresion = new ServicioImpresion(api);
         Title =$"Supermercado POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
         TextoCaja.Text = $"Caja {_configuracion.NumeroCaja}";
-        TextoUsuario.Text = $"{usuario.Nombre} ({usuario.Rol})";
+        TextoUsuario.Text = $"{usuario.Nombre} · {(usuario.Rol == Rol.Administrador ? "Administrador" : "Cajero")}";
         _actual = AbrirVenta(new Carrito());
         _carrito = _actual.Carrito;
         TablaCarrito.ItemsSource = _carrito.Lineas;
         MostrarTurno();
+
+        // El punto junto a "Conectado / Sin conexión" se pone verde o rojo solo.
+        System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(System.Windows.Controls.TextBlock.TextProperty, typeof(System.Windows.Controls.TextBlock))
+            .AddValueChanged(TextoEstado, (_, _) => PuntoConexion.Fill = TextoEstado.Text == "Conectado"
+                ? (Brush)FindResource("Verde")
+                : TextoEstado.Text == "Sin conexión" ? (Brush)FindResource("Rojo") : (Brush)FindResource("TextoSuave"));
     }
 
     /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
@@ -940,10 +947,48 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private void MostrarTurno() =>
+    private void MostrarTurno()
+    {
         TextoTurno.Text = _turno is null
-            ? "Sin turno (F6 para abrir)"
-            : $"Turno #{_turno.Id} desde {_turno.AbiertoEl.ToLocalTime():h:mm tt}  ·  Base {_turno.BaseInicial:C0}";
+            ? "Sin turno abierto"
+            : $"Turno #{_turno.Id} desde {_turno.AbiertoEl.ToLocalTime():h:mm tt}\nBase {_turno.BaseInicial:C0}";
+        TextoBotonTurno.Text = _turno is null ? "Abrir turno" : "Cierre de caja";
+    }
+
+    // ───────────────────────────── Botones de la pantalla ─────────────────────────────
+    // Cada botón hace lo mismo que su tecla (que sigue funcionando). Después, el cursor vuelve al buscador
+    // para que el lector de código pueda seguir pasando productos.
+
+    private async void Ejecutar(Func<Task> accion)
+    {
+        if (_cobrando)
+            return;
+        await accion();
+        CajaCodigo.Focus();
+    }
+
+    private void Ejecutar(Action accion) => Ejecutar(() => { accion(); return Task.CompletedTask; });
+
+    private void Cobrar_Click(object sender, RoutedEventArgs e) => Ejecutar(CobrarAsync);
+    private void Cancelar_Click(object sender, RoutedEventArgs e) => Ejecutar(CancelarVentaAsync);
+    private void Reimprimir_Click(object sender, RoutedEventArgs e) => Ejecutar(ReimprimirAsync);
+    private void Buscar_Click(object sender, RoutedEventArgs e) => Ejecutar(BuscarProductoAsync);
+    private void Cantidad_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarCantidad);
+    private void Descuento_Click(object sender, RoutedEventArgs e) => Ejecutar(DarDescuentoAsync);
+    private void Quitar_Click(object sender, RoutedEventArgs e) => Ejecutar(QuitarSeleccionado);
+    private void Cliente_Click(object sender, RoutedEventArgs e) => Ejecutar(ElegirCliente);
+    private void VentasTurno_Click(object sender, RoutedEventArgs e) => Ejecutar(VerVentasDelTurnoAsync);
+    private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCaja);
+    private void Turno_Click(object sender, RoutedEventArgs e) => Ejecutar(AbrirOCerrarTurnoAsync);
+    private void Productos_Click(object sender, RoutedEventArgs e) => Ejecutar(() => GestionarProductosAsync());
+    private void Reportes_Click(object sender, RoutedEventArgs e) => Ejecutar(VerReportesAsync);
+    private void Usuarios_Click(object sender, RoutedEventArgs e) => Ejecutar(GestionarUsuariosAsync);
+    private void Configuracion_Click(object sender, RoutedEventArgs e) => Ejecutar(ConfigurarAsync);
+    private void CambiarUsuario_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarUsuario);
+
+    /// <summary>Al tocar un producto de la lista, el cursor vuelve al buscador (para seguir pasando productos).</summary>
+    private void TablaCarrito_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) =>
+        Dispatcher.BeginInvoke(() => CajaCodigo.Focus());
 
     // ───────────────────────────── Modificar carrito ─────────────────────────────
 
@@ -1324,7 +1369,10 @@ public partial class MainWindow : Window
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelCliente.Visibility = _carrito.Cliente is null ? Visibility.Collapsed : Visibility.Visible;
+        TextoSinCliente.Visibility = _carrito.Cliente is null ? Visibility.Visible : Visibility.Collapsed;
         TextoCliente.Text = _carrito.Cliente is { } cliente ? $"{cliente.Nombre}\n{cliente.Documento}" : "";
+        TextoBotonCliente.Text = _carrito.Cliente is null ? "Agregar" : "Cambiar";
+        PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;
         TextoDescuentos.Text = "-" + descuentos.ToString("C0");
         ListaIva.ItemsSource = _carrito.DesgloseIva
             .Where(r => r.Porcentaje > 0)
@@ -1336,7 +1384,7 @@ public partial class MainWindow : Window
 
     private void MostrarInfo(string mensaje)
     {
-        TextoMensaje.Foreground = Brushes.Black;
+        TextoMensaje.Foreground = (Brush)FindResource("TextoSuave");
         TextoMensaje.Text = mensaje;
     }
 
