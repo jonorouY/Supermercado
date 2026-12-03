@@ -10,15 +10,18 @@ El inventario, los reportes, etc. se irán agregando encima de esto.
 ## Instalar en el supermercado (instalador)
 
 Para un negocio no hace falta nada de lo que sigue (pasos 1 a 5, que son para programar): se usa el
-instalador `AfinPOS-Instalador-<versión>.exe`. Trae todo adentro (.NET y PostgreSQL); no pide contraseñas.
+instalador `AfinPOS-Instalador-<versión>.exe`. Trae todo adentro (.NET y PostgreSQL); la base de datos no pide
+contraseña (el instalador genera una al azar).
 
 1. En el **PC principal** (el que tiene los datos): ejecútelo y escoja **PC principal**. Instala la base de
    datos, el servidor y la caja. La base de datos y el servidor quedan como **servicios de Windows**: arrancan
    solos al prender el PC, aunque nadie haya iniciado sesión. Abre el puerto 5080 en el firewall solo para
-   la red local.
+   la red local. La primera vez pide el **administrador** (nombre, usuario y contraseña del dueño o encargado)
+   y lo deja creado; en una actualización no lo pide. La contraseña no queda guardada en ningún archivo ni registro.
 2. En cada **caja adicional**: ejecútelo, escoja **Caja adicional**, escriba el número de la caja y la IP del PC
    principal (en el PC principal: `cmd` → `ipconfig` → *Dirección IPv4*; conviene dejarla fija en el router).
-3. Abra *Afin POS* (queda en el escritorio) y cree el administrador.
+3. Abra *Afin POS* (queda en el escritorio) e ingrese con el administrador. Si el instalador no alcanzó a
+   crearlo, la caja del PC principal lo pide al abrir.
 
 Dónde queda cada cosa en el PC principal:
 
