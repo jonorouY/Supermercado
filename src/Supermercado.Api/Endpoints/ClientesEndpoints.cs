@@ -81,9 +81,9 @@ public static class ClientesEndpoints
         var consulta = db.Clientes.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(buscar))
         {
-            var texto = $"%{buscar.Trim()}%";
+            var texto = Busqueda.Patron(buscar);
             var documento = $"%{GuardarClienteDto.LimpiarDocumento(buscar)}%";
-            consulta = consulta.Where(c => EF.Functions.ILike(c.Nombre, texto) || EF.Functions.ILike(c.NumeroDocumento, documento));
+            consulta = consulta.Where(c => EF.Functions.Like(PosDbContext.SinTildes(c.Nombre), texto) || EF.Functions.ILike(c.NumeroDocumento, documento));
         }
 
         var conSaldo = ConSaldo(db, consulta);

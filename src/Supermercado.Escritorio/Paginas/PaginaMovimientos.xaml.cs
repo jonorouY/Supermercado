@@ -138,10 +138,11 @@ public partial class PaginaMovimientos : UserControl, IPagina
             TextoListaVacia.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             var neto = movimientos.Sum(m => m.Tipo.Signo() * m.Valor);
-            int Cuantos(TipoMovimientoCaja t) => movimientos.Count(m => m.Tipo == t);
+            string Contar(TipoMovimientoCaja t, string uno, string varios) =>
+                movimientos.Count(m => m.Tipo == t) is var n && n == 1 ? $"1 {uno}" : $"{n} {varios}";
             TextoResumen.Text = movimientos.Count == 0 ? "Sin movimientos"
-                : $"{Cuantos(TipoMovimientoCaja.Retiro)} retiros · {Cuantos(TipoMovimientoCaja.Gasto)} gastos · " +
-                  $"{Cuantos(TipoMovimientoCaja.Ingreso)} ingresos · efecto en el efectivo de la caja:";
+                : $"{Contar(TipoMovimientoCaja.Retiro, "retiro", "retiros")} · {Contar(TipoMovimientoCaja.Gasto, "gasto", "gastos")} · " +
+                  $"{Contar(TipoMovimientoCaja.Ingreso, "ingreso", "ingresos")} · efecto en el efectivo de la caja:";
             TextoNeto.Text = movimientos.Count == 0 ? "" : (neto >= 0 ? "+" : "-") + Pesos(Math.Abs(neto));
             TextoNeto.Foreground = (Brush)FindResource(neto >= 0 ? "Exito" : "Texto");
         }

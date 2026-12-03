@@ -26,10 +26,10 @@ public static class ProveedoresEndpoints
         var consulta = db.Proveedores.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(buscar))
         {
-            var texto = $"%{buscar.Trim()}%";
-            consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, texto)
+            var texto = Busqueda.Patron(buscar);
+            consulta = consulta.Where(p => EF.Functions.Like(PosDbContext.SinTildes(p.Nombre), texto)
                                            || (p.Nit != null && EF.Functions.ILike(p.Nit, texto))
-                                           || (p.Contacto != null && EF.Functions.ILike(p.Contacto, texto)));
+                                           || (p.Contacto != null && EF.Functions.Like(PosDbContext.SinTildes(p.Contacto), texto)));
         }
         var proveedores = await consulta.OrderBy(p => p.Nombre).ToListAsync(ct);
         return Results.Ok(proveedores.Select(ADto).ToList());

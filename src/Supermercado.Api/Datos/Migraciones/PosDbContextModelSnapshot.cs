@@ -165,6 +165,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("CobraIva")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("DescuentoMaximoCajero")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");

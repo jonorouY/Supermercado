@@ -483,7 +483,10 @@ public partial class PaginaProductos : UserControl, IPagina
         var activos = _productos.Count(p => p.Activo);
         var desactivados = _productos.Count - activos;
         var maximo = _productos.Count >= ClienteApi.MaximoProductosPorBusqueda ? " (los primeros; escriba para buscar otros)" : "";
-        TextoSubtitulo.Text = (activos == 1 ? "1 producto activo" : $"{activos} productos activos") +
+        var buscando = !string.IsNullOrWhiteSpace(_ultimaBusqueda);
+        TextoSubtitulo.Text = (buscando
+                                  ? (activos == 1 ? "1 producto encontrado" : $"{activos} productos encontrados")
+                                  : (activos == 1 ? "1 producto activo" : $"{activos} productos activos")) +
                               (_verDesactivados ? $" · {desactivados} desactivados" : "") + maximo;
         TextoListaVacia.Text = FiltroStockBajo.IsChecked == true
             ? "Ningún producto está en stock bajo.\n(Solo salen los que tienen un mínimo y llegaron a él.)"

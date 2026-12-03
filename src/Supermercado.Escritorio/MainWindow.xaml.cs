@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private readonly ClienteApi _api;
     private UsuarioDto _usuario;
     private readonly DispatcherTimer _relojPermisos = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _relojConexion = new() { Interval = TimeSpan.FromSeconds(15) };
 
     // Ventas abiertas en esta caja (pestañas de arriba). _carrito es siempre el de la venta en pantalla.
     private readonly List<VentaAbierta> _ventas = [];
@@ -46,6 +47,9 @@ public partial class MainWindow : Window
 
     // Cómo arma la balanza sus etiquetas (F10). Se lee del servidor al abrir la caja y al guardar la configuración.
     private FormatoBalanza _formatoBalanza = FormatoBalanza.PorDefecto;
+
+    // False si el negocio no cobra IVA (Ajustes): los productos entran a la venta sin IVA y el recibo no lo muestra.
+    private bool _cobraIva = true;
 
     // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
     private bool _cerrarSinPreguntar;
@@ -99,6 +103,12 @@ public partial class MainWindow : Window
         _relojPermisos.Start();
         Closed += (_, _) => _relojPermisos.Stop();
 
+        // Cada 15 segundos se revisa si el servidor responde, para que "Conectado / Sin conexión" diga la verdad
+        // aunque no se esté cobrando (antes solo cambiaba al abrir la caja o al cobrar).
+        _relojConexion.Tick += async (_, _) => await RevisarConexionAsync();
+        _relojConexion.Start();
+        Closed += (_, _) => _relojConexion.Stop();
+
         // El punto junto a "Conectado / Sin conexión" se pone verde o rojo solo.
         System.ComponentModel.DependencyPropertyDescriptor
             .FromProperty(System.Windows.Controls.TextBlock.TextProperty, typeof(System.Windows.Controls.TextBlock))
@@ -111,6 +121,26 @@ public partial class MainWindow : Window
                 PuntoAvatar.Fill = color;
                 TextoEstado.Foreground = color;
             });
+    }
+
+    private bool _revisandoConexion;
+
+    private async Task RevisarConexionAsync()
+    {
+        // Mientras se guarda una venta (u otro aviso) no se toca: lo maneja el cobro.
+        if (_revisandoConexion || TextoEstado.Text is not ("Conectado" or "Sin conexión"))
+            return;
+        _revisandoConexion = true;
+        try
+        {
+            var disponible = await _api.ServidorDisponibleAsync();
+            if (TextoEstado.Text is "Conectado" or "Sin conexión")
+                TextoEstado.Text = disponible ? "Conectado" : "Sin conexión";
+        }
+        finally
+        {
+            _revisandoConexion = false;
+        }
     }
 
     /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
@@ -231,7 +261,7 @@ public partial class MainWindow : Window
         CajaCodigo.Focus();
 
         if (_turno is null)
-            MostrarError("Entró sin turno: puede administrar productos (F8) y usuarios (F9), pero no vender. F6: abrir turno.");
+            MostrarError("Entró sin turno: puede administrar productos (F8) y usuarios (Ctrl+U), pero no vender. F6: abrir turno.");
 
         if (!await _api.ServidorDisponibleAsync())
         {
@@ -251,17 +281,20 @@ public partial class MainWindow : Window
             TextoLicencia.Text = "Licencia: ?";
         }
 
-        await LeerFormatoBalanzaAsync();
+        await LeerNegocioAsync();
         await RestaurarVentasAsync();
         await AvisarStockBajoAsync();
     }
 
-    /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas.</summary>
-    private async Task LeerFormatoBalanzaAsync()
+    /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas y si se cobra IVA.</summary>
+    private async Task LeerNegocioAsync()
     {
         try
         {
-            _formatoBalanza = (await _api.ObtenerNegocioAsync()).FormatoBalanza;
+            var negocio = await _api.ObtenerNegocioAsync();
+            _formatoBalanza = negocio.FormatoBalanza;
+            _cobraIva = negocio.CobraIva;
+            ActualizarTotales();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
@@ -566,7 +599,7 @@ public partial class MainWindow : Window
             {
                 _noEncontrado = (codigo, cantidad);
                 MostrarError($"No existe ningún producto con el código '{codigo}'. " +
-                             "F8: crearlo ahora   ·   F3: buscarlo por nombre.");
+                             "F8: crearlo ahora   ·   F2: buscarlo por nombre.");
                 return;
             }
 
@@ -784,7 +817,7 @@ public partial class MainWindow : Window
                     omitidos.Add(linea.Nombre);
                     continue;
                 }
-                var enCarrito = carrito.Agregar(producto, linea.Cantidad);
+                var enCarrito = carrito.Agregar(ParaVender(producto), linea.Cantidad);
                 if (linea.Descuento is not null)
                     carrito.PonerDescuento(enCarrito, linea.Descuento);
             }
@@ -854,7 +887,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var linea = _carrito.Agregar(producto, cantidad);
+        var linea = _carrito.Agregar(ParaVender(producto), cantidad);
         if (linea.Cantidad > RegistrarVentaDto.MaximaCantidad)
         {
             _carrito.CambiarCantidad(linea, linea.Cantidad - cantidad);
@@ -1141,7 +1174,7 @@ public partial class MainWindow : Window
         {
             if (!await SalirDePaginaAsync())
                 return;
-            await LeerFormatoBalanzaAsync(); // por si cambió el formato de la balanza
+            await LeerNegocioAsync(); // por si cambió el formato de la balanza o el IVA
             MostrarInfo(_impresion.Configuracion.HayImpresora
                 ? $"Ajustes guardados. Impresora: {_impresion.Configuracion.NombreImpresora}."
                 : "Ajustes guardados. Esta caja no tiene impresora.");
@@ -1273,7 +1306,7 @@ public partial class MainWindow : Window
         PanelUltimoProducto.Visibility = Visibility.Visible;
         TextoUltimoTitulo.Text = linea == ultimo ? "ÚLTIMO PRODUCTO AGREGADO" : "PRODUCTO SELECCIONADO";
         TextoUltimoNombre.Text = linea.Nombre;
-        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio unidad {linea.PrecioUnitario:C0}"
+        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras}" + (_cobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio unidad {linea.PrecioUnitario:C0}"
                                   + (linea.Descuento is null ? "" : $" · Descuento {linea.TextoDescuento}");
         TextoUltimoPrecio.Text = linea.Total.ToString("C0");
         TextoUltimaCantidad.Text = linea.Cantidad.ToString("0.###");
@@ -1757,6 +1790,9 @@ public partial class MainWindow : Window
         ActualizarTotales();
     }
 
+    /// <summary>El producto como se vende: si el negocio no cobra IVA, con IVA 0 % (el precio no cambia).</summary>
+    private ProductoDto ParaVender(ProductoDto producto) => _cobraIva ? producto : producto with { PorcentajeIva = 0 };
+
     // ───────────────────────────── Pantalla ─────────────────────────────
 
     private void ActualizarTotales()
@@ -1765,6 +1801,9 @@ public partial class MainWindow : Window
         TextoArticulos.Text = _carrito.CantidadArticulos.ToString("0.###");
         TextoSubtotal.Text = _carrito.Subtotal.ToString("C2");
         TextoIva.Text = _carrito.TotalIva.ToString("C2");
+        // Sin IVA (el negocio no lo cobra) no se muestran el subtotal sin IVA ni el total de IVA.
+        var verIva = _cobraIva || _carrito.TotalIva > 0;
+        EtiquetaSubtotal.Visibility = TextoSubtotal.Visibility = FilaTotalIva.Visibility = verIva ? Visibility.Visible : Visibility.Collapsed;
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;

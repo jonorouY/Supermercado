@@ -445,7 +445,7 @@
                                     </Grid.RowDefinitions>
                                     <TextBlock Text="Artículos" FontSize="13" Foreground="{StaticResource TextoSuave}" />
                                     <TextBlock x:Name="TextoArticulos" Grid.Column="1" FontSize="13" Text="0" />
-                                    <TextBlock Grid.Row="1" Text="Subtotal (sin IVA)" FontSize="13" Foreground="{StaticResource TextoSuave}" Margin="0,5,0,0" />
+                                    <TextBlock x:Name="EtiquetaSubtotal" Grid.Row="1" Text="Subtotal (sin IVA)" FontSize="13" Foreground="{StaticResource TextoSuave}" Margin="0,5,0,0" />
                                     <TextBlock x:Name="TextoSubtotal" Grid.Row="1" Grid.Column="1" FontSize="13" Text="$ 0" Margin="0,5,0,0" />
                                 </Grid>
                                 <ItemsControl x:Name="ListaIva">
@@ -462,7 +462,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Grid Margin="0,5,0,0">
+                                <Grid x:Name="FilaTotalIva" Margin="0,5,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />

@@ -35,5 +35,8 @@ public class DatosNegocio
     public int BalanzaDigitosPeso { get; set; } = 5;
     public int BalanzaDecimalesPeso { get; set; } = 3;
 
+    /// <summary>False si el negocio no es responsable de IVA: las ventas se guardan sin IVA (ver DatosNegocioDto.CobraIva).</summary>
+    public bool CobraIva { get; set; } = true;
+
     public DateTimeOffset ActualizadoEl { get; set; }
 }
