@@ -8,8 +8,8 @@ public class ReportesTests
     private static ReporteVentasDto Reporte() => new(
         new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 2),
         CantidadVentas: 3, TotalVentas: 30_000m, Subtotal: 25_210.08m, TotalIva: 4_789.92m,
-        CostoTotal: 18_000m, Ganancia: 12_000m, CantidadAnuladas: 1, TotalAnulado: 5_000m,
-        PorDia: [new VentasPorDiaDto(new DateOnly(2026, 12, 1), 3, 30_000m, 12_000m)],
+        CostoTotal: 18_000m, Ganancia: 7_210.08m, CantidadAnuladas: 1, TotalAnulado: 5_000m,
+        PorDia: [new VentasPorDiaDto(new DateOnly(2026, 12, 1), 3, 30_000m, 7_210.08m)],
         PorMetodoPago: [new VentasPorMetodoDto(MetodoPago.Nequi, 3, 30_000m)],
         PorCajero: [new VentasPorCajeroDto("Ana; la de la mañana", 3, 30_000m)],
         PorIva: [new ResumenIvaDto(19m, 25_210.08m, 4_789.92m, 30_000m)],
@@ -19,9 +19,9 @@ public class ReportesTests
     public void El_margen_y_el_ticket_promedio_se_calculan()
     {
         var r = Reporte();
-        Assert.Equal(40m, r.MargenPorcentaje);
+        Assert.Equal(28.6m, r.MargenPorcentaje); // sobre lo vendido sin IVA
         Assert.Equal(10_000m, r.TicketPromedio);
-        Assert.Equal(0m, (r with { TotalVentas = 0, CantidadVentas = 0 }).MargenPorcentaje);
+        Assert.Equal(0m, (r with { TotalVentas = 0, Subtotal = 0, CantidadVentas = 0 }).MargenPorcentaje);
     }
 
     [Theory]

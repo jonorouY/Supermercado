@@ -72,5 +72,6 @@ public sealed record DetalleVentaDto(
 public sealed record ResumenIvaDto(decimal Porcentaje, decimal Base, decimal Iva, decimal Total);
 
 /// <summary>Resumen corto de una venta para listados.</summary>
+/// <param name="Pagos">Cuánto se pagó con cada medio (una venta mixta trae varios). Lo usan los totales de "Ventas del turno".</param>
 public sealed record VentaResumenDto(long Id, DateTimeOffset FechaHora, int NumeroCaja, decimal Total, MetodoPago MetodoPago,
-    int CantidadLineas, bool Anulada = false);
+    int CantidadLineas, bool Anulada = false, IReadOnlyList<PagoDto>? Pagos = null);

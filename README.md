@@ -281,7 +281,8 @@ presione **Enter**. Si quien está en la caja es cajero, un administrador debe a
 | **IVA** | Base e IVA por tarifa (19 %, 5 %, 0 %), de apoyo para la declaración. |
 | **Cierres de caja** | Cada cierre con lo esperado, lo contado y si sobró o faltó. |
 
-- **Ganancia = lo vendido − costo.** Cada venta guarda el costo que tenía el producto en ese momento, así
+- **Ganancia = lo vendido sin IVA − costo.** El IVA que se cobra no es del negocio (se le paga a la DIAN), así
+  que no cuenta como ganancia; el margen también se calcula sobre lo vendido sin IVA. Cada venta guarda el costo que tenía el producto en ese momento, así
   que cambiar el costo después no altera la ganancia de las ventas viejas. (En ventas hechas antes de esta
   versión se usa el costo actual del producto.) Mantenga el costo de los productos al día (F8).
 - Las ventas **anuladas no suman**; se muestran aparte.
@@ -312,6 +313,10 @@ Presione **F10** (administrador). Tiene dos pestañas:
 **Datos del negocio** (iguales para todas las cajas, se guardan en el servidor): nombre, razón social,
 NIT, dirección, ciudad, teléfono, renglones extra arriba (régimen, horario, WhatsApp...) y el mensaje
 del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada tiquete.
+
+**IVA:** la casilla *El negocio cobra IVA* viene marcada. Si el negocio **no es responsable de IVA**, desmárquela:
+las ventas nuevas se guardan sin IVA (los precios no cambian), el tiquete y la caja dejan de mostrarlo y la
+ganancia cuenta toda la venta. Se puede volver a marcar cuando quiera; las ventas viejas conservan su IVA.
 
 **Impresora de esta caja** (cada PC tiene la suya; se guarda en `C:\ProgramData\SupermercadoPOS\impresora.json`):
 

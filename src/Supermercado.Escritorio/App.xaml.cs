@@ -274,7 +274,7 @@ public partial class App : Application
             if (actual.TurnoDeEstaCaja is { } ajeno)
             {
                 var mensaje = $"La caja {NumeroCaja} tiene un turno abierto de {ajeno.Cajero} " +
-                              $"desde el {ajeno.AbiertoEl.ToLocalTime():dd/MM/yyyy h:mm tt}.";
+                              $"desde el {ajeno.AbiertoEl.ToLocalTime():dd/MM/yyyy h:mm tt}".TrimEnd('.') + ".";
                 if (!PreguntarCierre(ajeno,
                         esAdmin
                             ? mensaje + "\n\n¿Hacer el cierre de ese turno ahora? (cuente el dinero de la caja)"

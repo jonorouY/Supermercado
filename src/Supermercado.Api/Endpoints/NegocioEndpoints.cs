@@ -48,6 +48,7 @@ public static class NegocioEndpoints
         fila.Encabezado = limpio.Encabezado;
         fila.MensajePie = limpio.MensajePie;
         fila.DescuentoMaximoCajero = limpio.DescuentoMaximoCajero;
+        fila.CobraIva = limpio.CobraIva;
         if (limpio.Balanza is { } balanza) // null = dejar el formato que tenía
         {
             fila.BalanzaPrefijo = balanza.Prefijo;
@@ -64,5 +65,6 @@ public static class NegocioEndpoints
     private static DatosNegocioDto ADto(DatosNegocio d) =>
         new(d.Nombre, d.RazonSocial, d.Nit, d.Direccion, d.Ciudad, d.Telefono, d.Encabezado, d.MensajePie,
             d.DescuentoMaximoCajero,
-            new FormatoBalanza(d.BalanzaPrefijo, d.BalanzaDigitosCodigo, d.BalanzaDigitosPeso, d.BalanzaDecimalesPeso));
+            new FormatoBalanza(d.BalanzaPrefijo, d.BalanzaDigitosCodigo, d.BalanzaDigitosPeso, d.BalanzaDecimalesPeso),
+            d.CobraIva);
 }

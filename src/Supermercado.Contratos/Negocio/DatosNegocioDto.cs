@@ -13,6 +13,10 @@ namespace Supermercado.Contratos.Negocio;
 /// Máximo descuento (en % de cada producto) que un cajero puede dar solo. Si da más, un administrador
 /// debe autorizarlo con su clave. 0 = todo descuento necesita autorización.
 /// </param>
+/// <param name="CobraIva">
+/// True (lo normal): el negocio es responsable de IVA; el tiquete lo discrimina y la ganancia se calcula sin él.
+/// False: el negocio no cobra IVA (no responsable); las ventas se guardan sin IVA y el tiquete no lo muestra.
+/// </param>
 public sealed record DatosNegocioDto(
     string Nombre,
     string? RazonSocial = null,
@@ -23,7 +27,8 @@ public sealed record DatosNegocioDto(
     string? Encabezado = null,
     string? MensajePie = null,
     decimal DescuentoMaximoCajero = DatosNegocioDto.DescuentoMaximoPorDefecto,
-    Productos.FormatoBalanza? Balanza = null)
+    Productos.FormatoBalanza? Balanza = null,
+    bool CobraIva = true)
 {
     /// <summary>Formato de las etiquetas de la balanza (el común si no se ha configurado).</summary>
     public Productos.FormatoBalanza FormatoBalanza => Balanza ?? Productos.FormatoBalanza.PorDefecto;
@@ -76,7 +81,8 @@ public sealed record DatosNegocioDto(
         RecortarLineas(Encabezado),
         RecortarLineas(MensajePie),
         DescuentoMaximoCajero,
-        Balanza is null ? null : Balanza with { Prefijo = Balanza.Prefijo?.Trim() ?? "" });
+        Balanza is null ? null : Balanza with { Prefijo = Balanza.Prefijo?.Trim() ?? "" },
+        CobraIva);
 
     private static void Revisar(Dictionary<string, string[]> errores, string campo, string? valor, int maximo)
     {

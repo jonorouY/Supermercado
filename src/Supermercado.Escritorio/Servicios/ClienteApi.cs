@@ -27,7 +27,7 @@ public sealed class ClienteApi : IDisposable
 
     public ClienteApi(ConfiguracionCliente configuracion)
     {
-        _http = new HttpClient
+        _http = new HttpClient(new MensajeConexionClaro { InnerHandler = new HttpClientHandler() })
         {
             BaseAddress = new Uri(configuracion.ServidorUrl.TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(10),
@@ -679,4 +679,26 @@ public sealed class ErrorApiException(HttpStatusCode estado, string mensaje,
 
     /// <summary>Errores por campo (por ejemplo "CodigoBarras" → "Ya existe un producto con ese código").</summary>
     public IReadOnlyDictionary<string, string[]> Errores { get; } = errores ?? new Dictionary<string, string[]>();
+}
+
+/// <summary>
+/// Cuando el servidor no responde, Windows da un mensaje técnico ("No se puede establecer una conexión ya que el
+/// equipo de destino denegó expresamente dicha conexión. (localhost:5080)"). Este paso lo cambia por uno que el
+/// cajero entienda. Sigue siendo un HttpRequestException, así que todo lo demás lo maneja igual.
+/// </summary>
+internal sealed class MensajeConexionClaro : DelegatingHandler
+{
+    public const string Mensaje = "No hay conexión con el servidor. Revise que el PC principal esté encendido y conectado a la red.";
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is null)
+        {
+            throw new HttpRequestException(Mensaje, ex);
+        }
+    }
 }

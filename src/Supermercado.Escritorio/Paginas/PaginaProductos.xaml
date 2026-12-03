@@ -493,7 +493,8 @@
                 <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger producto     " />
                 <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" nuevo     " />
                 <Run Text="F3" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" inventario     " />
-                <Run Text="Supr" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" desactivar / activar     " />
+                <Run Text="Supr" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" eliminar     " />
+                <Run Text="Mayús+Supr" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" desactivar / activar     " />
                 <Run Text="F5" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" ver desactivados     " />
                 <Run Text="F6" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" stock bajo     " />
                 <Run Text="F7" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" Excel     " />

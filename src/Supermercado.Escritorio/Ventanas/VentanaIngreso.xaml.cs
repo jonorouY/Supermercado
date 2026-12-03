@@ -270,7 +270,8 @@ public partial class VentanaIngreso : Window
         }
         catch (ErrorApiException ex)
         {
-            MostrarError(ex.Message);
+            // Al autorizar no se está "ingresando": el título del servidor se cambia por uno que tenga sentido.
+            MostrarError(_soloAdministrador && ex.Titulo is { Length: > 0 } titulo ? ex.Message.Replace(titulo, "No se pudo autorizar") : ex.Message);
             LimpiarClave();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

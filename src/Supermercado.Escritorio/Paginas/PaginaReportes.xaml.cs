@@ -220,7 +220,7 @@ public partial class PaginaReportes : UserControl, IPagina
             cambio: Cambio(r.CantidadVentas, a?.CantidadVentas, null)));
         FilaDatos1.Children.Add(Dato("Ticket promedio", Pesos(r.TicketPromedio),
             cambio: Cambio(r.TicketPromedio, a?.TicketPromedio, null)));
-        FilaDatos1.Children.Add(Dato("Ganancia", Pesos(r.Ganancia), cambio: Cambio(r.Ganancia, a?.Ganancia, null)));
+        FilaDatos1.Children.Add(Dato("Ganancia sin IVA", Pesos(r.Ganancia), cambio: Cambio(r.Ganancia, a?.Ganancia, null)));
         FilaDatos1.Children.Add(Dato("Margen", r.MargenPorcentaje.ToString("0.#", Colombia) + " %",
             cambio: a is null || a.TotalVentas == 0 ? null
                 : (r.MargenPorcentaje - a.MargenPorcentaje, $"{Math.Abs(r.MargenPorcentaje - a.MargenPorcentaje):0.#} puntos")));
@@ -429,7 +429,7 @@ public partial class PaginaReportes : UserControl, IPagina
             ListaSinVentas.Children.Add(Chip($"+ {r.ProductosSinVentas - Mostrar} más"));
     }
 
-    private static decimal Margen(ProductoVendidoDto p) => p.Total == 0 ? 0 : p.Ganancia * 100 / p.Total;
+    private static decimal Margen(ProductoVendidoDto p) => p.MargenPorcentaje;
 
     private Border Chip(string texto) => new()
     {
@@ -896,7 +896,7 @@ public partial class PaginaReportes : UserControl, IPagina
                 [
                     ["Desde", r.Desde.ToString("dd/MM/yyyy", Colombia)], ["Hasta", r.Hasta.ToString("dd/MM/yyyy", Colombia)],
                     ["Total vendido", r.TotalVentas], ["Ventas", r.CantidadVentas], ["Ticket promedio", r.TicketPromedio],
-                    ["Ganancia", r.Ganancia], ["Margen %", r.MargenPorcentaje], ["Costo de lo vendido", r.CostoTotal],
+                    ["Ganancia (sin IVA)", r.Ganancia], ["Margen % (sobre ventas sin IVA)", r.MargenPorcentaje], ["Costo de lo vendido", r.CostoTotal],
                     ["Subtotal sin IVA", r.Subtotal], ["IVA", r.TotalIva], ["Descuentos", r.TotalDescuentos],
                     ["Ventas con descuento", r.VentasConDescuento], ["Anuladas", r.CantidadAnuladas], ["Total anulado", r.TotalAnulado],
                 ]);

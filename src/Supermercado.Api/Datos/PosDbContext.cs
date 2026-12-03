@@ -26,8 +26,17 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
     public DbSet<AbonoCredito> AbonosCredito => Set<AbonoCredito>();
 
+    /// <summary>
+    /// La función sin_tildes de la base (minúsculas y sin tildes), para buscar con <see cref="Busqueda.Patron"/>.
+    /// Solo se puede usar dentro de una consulta.
+    /// </summary>
+    public static string SinTildes(string texto) =>
+        throw new NotSupportedException("SinTildes solo se usa dentro de una consulta a la base.");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(typeof(PosDbContext).GetMethod(nameof(SinTildes))!).HasName("sin_tildes").HasSchema("public");
+
         modelBuilder.Entity<MovimientoCaja>(movimiento =>
         {
             movimiento.ToTable("movimientos_caja");

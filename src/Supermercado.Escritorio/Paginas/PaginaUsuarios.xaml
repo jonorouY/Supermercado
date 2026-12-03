@@ -323,7 +323,7 @@
                             <TextBlock x:Name="TextoPermisosAdmin" Text="Un administrador puede hacer todo: no necesita permisos."
                                        Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" Margin="0,10,0,0" />
 
-                            <TextBlock x:Name="TextoClave" Text="Contraseña" Style="{StaticResource EtiquetaCampo}" />
+                            <TextBlock x:Name="TextoClave" Text="Contraseña" Style="{StaticResource EtiquetaCampo}" TextWrapping="Wrap" />
                             <!-- Al modificar: la contraseña no se ve; "Cambiar" deja escribir una nueva -->
                             <Border x:Name="PanelClaveActual" Background="{StaticResource Superficie}" BorderBrush="{StaticResource BordeFuerte}"
                                     BorderThickness="1" CornerRadius="10" Padding="14,0,6,0" Height="46">

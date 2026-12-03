@@ -57,9 +57,14 @@ public static class DisenoTiquete
         t.Add(Separador(columnas));
         var unidades = venta.Lineas.Sum(l => l.Cantidad);
         t.Add(new(Cortar($"Productos: {venta.Lineas.Count}   Unidades: {Cantidad(unidades)}", columnas)));
-        t.Add(new(DosColumnas("Subtotal sin IVA", Dinero(venta.Subtotal), columnas)));
-        foreach (var iva in venta.DesgloseIva.Where(i => i.Iva != 0).OrderByDescending(i => i.Porcentaje))
-            t.Add(new(DosColumnas($"IVA {Porcentaje(iva.Porcentaje)}", Dinero(iva.Iva), columnas)));
+        // Si el negocio no cobra IVA (Ajustes) y la venta no lo tiene, el tiquete no habla de IVA.
+        var conIva = negocio.CobraIva || venta.TotalIva != 0;
+        if (conIva)
+        {
+            t.Add(new(DosColumnas("Subtotal sin IVA", Dinero(venta.Subtotal), columnas)));
+            foreach (var iva in venta.DesgloseIva.Where(i => i.Iva != 0).OrderByDescending(i => i.Porcentaje))
+                t.Add(new(DosColumnas($"IVA {Porcentaje(iva.Porcentaje)}", Dinero(iva.Iva), columnas)));
+        }
         t.Add(new(DosColumnas("TOTAL", Dinero(venta.Total), columnas / 2), Negrita: true, Grande: true));
         if (venta.TotalDescuento > 0)
             t.Add(new(DosColumnas("Usted ahorró", Dinero(venta.TotalDescuento), columnas), Negrita: true));
@@ -86,7 +91,7 @@ public static class DisenoTiquete
         }
 
         // Discriminación del IVA por tarifa (base gravable e impuesto).
-        if (venta.DesgloseIva.Count > 0)
+        if (conIva && venta.DesgloseIva.Count > 0)
         {
             t.Add(Separador(columnas));
             t.Add(new(TresColumnas("Tarifa", "Base", "IVA", columnas)));
@@ -134,7 +139,8 @@ public static class DisenoTiquete
         t.Add(Separador(columnas));
         t.Add(new(DosColumnas("Ventas", turno.CantidadVentas.ToString(Colombia), columnas)));
         t.Add(new(DosColumnas("Total vendido", Dinero(turno.TotalVentas), columnas), Negrita: true));
-        t.Add(new(DosColumnas("IVA incluido", Dinero(turno.TotalIva), columnas)));
+        if (negocio.CobraIva || turno.TotalIva != 0)
+            t.Add(new(DosColumnas("IVA incluido", Dinero(turno.TotalIva), columnas)));
         if (turno.CantidadAnuladas > 0)
             t.Add(new(DosColumnas($"Anuladas ({turno.CantidadAnuladas}, no suman)", Dinero(turno.TotalAnulado), columnas)));
 
