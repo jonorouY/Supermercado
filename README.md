@@ -474,6 +474,37 @@ A mano (por ejemplo en un PC nuevo, sin el programa funcionando):
 
 ---
 
+## App de celular (Android)
+
+La app **Afin POS** para celular muestra los **reportes** en el celular: lo vendido y la ganancia (hoy, ayer,
+7 días, este mes, mes pasado), medios de pago, ventas por hora o por día, cajeros, lo más vendido, categorías y
+los **cierres de caja** (si cuadró, faltó o sobró plata). Se actualiza deslizando hacia abajo.
+
+- Se ingresa con el **mismo usuario y contraseña de la caja**. Por ahora solo entran usuarios con permiso de
+  **Reportes** (los administradores lo tienen siempre).
+- Funciona con el celular conectado al **WiFi del negocio**: la primera vez pide la IP del PC principal
+  (`cmd` → `ipconfig` → *Dirección IPv4*). Recuerda el servidor y la sesión.
+- **Instalar:** pase el archivo `com.afinpos.movil-Signed.apk` al celular (WhatsApp, cable o Drive), ábralo y
+  permita "instalar apps de orígenes desconocidos". Para actualizar, instale el nuevo encima.
+
+**Fabricar el .apk** (en el PC de desarrollo). La primera vez instale las herramientas de Android:
+```powershell
+dotnet workload install maui-android     # como administrador
+cd src\Supermercado.Movil
+dotnet build -t:InstallAndroidDependencies -f net10.0-android `
+  "-p:AndroidSdkDirectory=$env:LOCALAPPDATA\Android\Sdk" "-p:JavaSdkDirectory=$env:LOCALAPPDATA\Android\jdk" `
+  -p:AcceptAndroidSDKLicenses=True
+```
+Luego, cada vez:
+```powershell
+dotnet publish src\Supermercado.Movil -c Release -f net10.0-android
+# queda en src\Supermercado.Movil\bin\Release\net10.0-android\com.afinpos.movil-Signed.apk
+```
+La app no está en `Supermercado.sln` a propósito: así compilar y probar el resto no exige las herramientas
+de Android.
+
+---
+
 ## Licencias y planes
 
 Cada cliente recibe un archivo `licencia.lic` que dice qué **módulos** puede usar (Productos, Ventas,
@@ -584,4 +615,6 @@ productos necesita un administrador.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo
   `FacturacionElectronica` en las licencias y cada producto guarda su `PorcentajeIva`.
-- App de celular para actualizar productos (usará esta misma API).
+- App de celular, siguientes fases: productos con la cámara (escanear, crear, cambiar precio, existencias),
+  inventario (conteo, recibir mercancía, por agotarse), ver desde fuera del negocio y exigir el módulo
+  `AppMovil` de la licencia.
