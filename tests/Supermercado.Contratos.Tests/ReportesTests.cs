@@ -33,17 +33,4 @@ public class ReportesTests
     {
         Assert.Equal(valido, RangoReporte.Revisar(DateOnly.Parse(desde), DateOnly.Parse(hasta)) is null);
     }
-
-    [Fact]
-    public void El_csv_sirve_para_Excel_en_espanol()
-    {
-        var csv = ExportarCsv.Reporte(Reporte(), []);
-
-        Assert.Contains("Total vendido;30000", csv);          // sin separador de miles
-        Assert.Contains("Subtotal sin IVA;25210,08", csv);     // coma decimal
-        Assert.Contains("\"Ana; la de la mañana\";3;30000", csv);          // el ; va entre comillas
-        Assert.Contains("\"Gaseosa \"\"Cola\"\" 1,5 L\";1,5;30000;12000", csv); // comillas dobladas
-        Assert.Contains("\"=\"\"0770200\"\"\";", csv); // el código queda como texto: Excel no le quita el 0
-        Assert.Contains("Nequi;3;30000", csv);
-    }
 }

@@ -104,7 +104,7 @@ dotnet run
 ```
 
 La primera vez tarda un poco porque descarga paquetes. Cuando vea
-`Now listening on: http://0.0.0.0:5080` el servidor está listo. **Deje esa terminal abierta.**
+`Now listening on: http://[::]:5080` el servidor está listo. **Deje esa terminal abierta.**
 
 Se abrirá el navegador en <http://localhost:5080/scalar>: es una página para probar la API.
 Ya no hace falta para crear productos (se hace desde la caja con **F8**), pero sirve para revisar la API. También puede usar el archivo
