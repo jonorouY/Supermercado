@@ -109,19 +109,23 @@ public static class ReportesEndpoints
             .OrderByDescending(m => m.Total)
             .ToList();
 
-        var detalles = vigentes
-            .SelectMany(v => v.Detalles)
-            .Select(d => new
+        // Con un join explícito (y no d.Producto.Costo) PostgreSQL suma el costo en una sola pasada; con la navegación,
+        // EF lo convierte en una subconsulta que se repite por cada grupo y el reporte se vuelve lento con muchas ventas.
+        var detalles =
+            from v in vigentes
+            from d in v.Detalles
+            join p in db.Productos on d.ProductoId equals p.Id
+            select new
             {
                 d.ProductoId,
-                d.Producto!.CategoriaId,
+                p.CategoriaId,
                 d.PorcentajeIva,
                 d.Cantidad,
                 d.Base,
                 d.Iva,
                 d.Total,
-                Costo = d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo),
-            });
+                Costo = d.Cantidad * (d.CostoUnitario ?? p.Costo),
+            };
 
         var porIva = (await detalles
                 .GroupBy(d => d.PorcentajeIva)
@@ -131,29 +135,38 @@ public static class ReportesEndpoints
             .Select(i => new ResumenIvaDto(i.Porcentaje, i.Base, i.Iva, i.Total))
             .ToList();
 
-        var productos = await detalles
-            .GroupBy(d => d.ProductoId)
-            .Select(g => new { ProductoId = g.Key, Cantidad = g.Sum(d => d.Cantidad), Total = g.Sum(d => d.Total), Costo = g.Sum(d => d.Costo) })
-            .OrderByDescending(p => p.Total)
-            .Take(MaximoProductos)
+        // Una sola pasada por las líneas: lo vendido de cada producto (a lo sumo uno por producto del catálogo).
+        // De ahí salen los más vendidos y las categorías, sin volver a recorrer las ventas.
+        var porProducto = await detalles
+            .GroupBy(d => new { d.ProductoId, d.CategoriaId })
+            .Select(g => new
+            {
+                g.Key.ProductoId,
+                g.Key.CategoriaId,
+                Cantidad = g.Sum(d => d.Cantidad),
+                Total = g.Sum(d => d.Total),
+                Costo = g.Sum(d => d.Costo),
+            })
             .ToListAsync(ct);
+
+        var productos = porProducto.OrderByDescending(p => p.Total).Take(MaximoProductos).ToList();
         var ids = productos.Select(p => p.ProductoId).ToList();
         var datosProductos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => new { p.CodigoBarras, p.Nombre }, ct);
 
         // Ventas por categoría (con la categoría que el producto tiene hoy).
-        var categorias = await detalles
-            .GroupBy(d => d.CategoriaId)
+        var categorias = porProducto
+            .GroupBy(p => p.CategoriaId)
             .Select(g => new
             {
                 CategoriaId = g.Key,
-                Productos = g.Select(d => d.ProductoId).Distinct().Count(),
-                Cantidad = g.Sum(d => d.Cantidad),
-                Total = g.Sum(d => d.Total),
-                Costo = g.Sum(d => d.Costo),
+                Productos = g.Count(),
+                Cantidad = g.Sum(p => p.Cantidad),
+                Total = g.Sum(p => p.Total),
+                Costo = g.Sum(p => p.Costo),
             })
-            .ToListAsync(ct);
+            .ToList();
         var idsCategorias = categorias.Where(c => c.CategoriaId != null).Select(c => c.CategoriaId!.Value).ToList();
         var nombresCategorias = await db.Categorias.AsNoTracking()
             .Where(c => idsCategorias.Contains(c.Id))
@@ -170,7 +183,7 @@ public static class ReportesEndpoints
             .ToList();
 
         // Productos activos que no se vendieron ni una vez en el periodo (algunos nombres, para mostrar).
-        var vendidos = vigentes.SelectMany(v => v.Detalles).Select(d => d.ProductoId);
+        var vendidos = porProducto.Select(p => p.ProductoId).ToArray();
         var sinVentas = db.Productos.AsNoTracking().Where(p => p.Activo && !vendidos.Contains(p.Id));
         var cantidadSinVentas = await sinVentas.CountAsync(ct);
         var ejemplosSinVentas = await sinVentas.OrderBy(p => p.Nombre).Select(p => p.Nombre).Take(MaximoEjemplosSinVentas).ToListAsync(ct);

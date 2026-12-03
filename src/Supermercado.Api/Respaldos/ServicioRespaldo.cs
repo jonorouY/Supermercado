@@ -152,6 +152,119 @@ public sealed class ServicioRespaldo
         }
     }
 
+    /// <summary>
+    /// Vuelve la base de datos a como estaba en una copia. Antes saca una copia de cómo está todo ahora (si esa falla,
+    /// no restaura nada). La restauración va en una sola transacción: si algo falla, la base queda como estaba.
+    /// Las conexiones abiertas de las cajas se cierran; las cajas deben ingresar de nuevo.
+    /// </summary>
+    /// <returns>Si salió bien, en <c>Archivo</c> va el nombre de la copia que se sacó antes de restaurar.</returns>
+    public async Task<ResultadoRespaldoDto> RestaurarAsync(string nombre, CancellationToken ct)
+    {
+        var ahora = reloj.GetUtcNow();
+        if (string.IsNullOrWhiteSpace(nombre) || ListarCopias().All(c => c.Nombre != nombre))
+            return Fallo(ahora, "Esa copia no está en la carpeta de copias. Actualice la lista y escójala otra vez.");
+
+        var pgRestore = BuscarPgDump() is { } pgDump ? Path.Combine(Path.GetDirectoryName(pgDump)!, "pg_restore.exe") : null;
+        if (pgRestore is null || !File.Exists(pgRestore))
+            return Fallo(ahora, "No se encontró pg_restore.exe (viene con PostgreSQL, junto a pg_dump.exe).");
+
+        var cadena = configuracion.GetConnectionString("Pos");
+        if (string.IsNullOrWhiteSpace(cadena))
+            return Fallo(ahora, "Falta la conexión a la base de datos (ConnectionStrings:Pos).");
+        var conexion = new NpgsqlConnectionStringBuilder(cadena);
+
+        await _unaALaVez.WaitAsync(ct);
+        // Se trabaja sobre una copia temporal del archivo: la copia "de antes" podría borrar la escogida si era la más vieja.
+        var temporal = Path.Combine(Path.GetTempPath(), "restaurar_" + Guid.NewGuid().ToString("N") + Extension);
+        try
+        {
+            File.Copy(Path.Combine(Opciones.CarpetaFinal, nombre), temporal);
+
+            var antes = await SacarCopiaAsync(ct);
+            Ultimo = antes;
+            if (!antes.Exito)
+                return Fallo(ahora, "No se restauró nada: antes hay que guardar una copia de cómo está todo ahora, y esa copia falló. " +
+                                    antes.Mensaje);
+
+            // Nadie más puede estar usando la base mientras se reemplazan las tablas.
+            NpgsqlConnection.ClearAllPools();
+            await using (var db = new NpgsqlConnection(cadena))
+            {
+                await db.OpenAsync(ct);
+                await using var cerrar = new NpgsqlCommand(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()", db);
+                await cerrar.ExecuteNonQueryAsync(ct);
+            }
+
+            var (codigo, errores) = await EjecutarAsync(pgRestore, conexion.Password,
+            [
+                "--host", conexion.Host ?? "localhost",
+                "--port", conexion.Port.ToString(CultureInfo.InvariantCulture),
+                "--username", conexion.Username ?? "postgres",
+                "--no-password",
+                "--dbname", conexion.Database ?? "supermercado_pos",
+                "--clean", "--if-exists", "--no-owner", "--no-privileges",
+                "--single-transaction", "--exit-on-error",
+                temporal,
+            ], ct);
+            NpgsqlConnection.ClearAllPools();
+
+            if (codigo != 0)
+            {
+                log.LogError("No se pudo restaurar {Copia}: {Errores}", nombre, errores);
+                return Fallo(ahora, "No se pudo restaurar (la base de datos quedó como estaba): " + errores.Trim());
+            }
+
+            log.LogWarning("Base de datos restaurada desde {Copia}. Copia de antes de restaurar: {Antes}", nombre, antes.Archivo);
+            return new ResultadoRespaldoDto(true, ahora, antes.Archivo, antes.TamanoBytes,
+                $"Se restauró la copia {nombre}. Lo que había antes quedó guardado en {antes.Archivo}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NpgsqlException
+                                       or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            log.LogError(ex, "No se pudo restaurar {Copia}", nombre);
+            return Fallo(ahora, "No se pudo restaurar: " + ex.Message);
+        }
+        finally
+        {
+            BorrarSinError(temporal);
+            _unaALaVez.Release();
+        }
+    }
+
+    /// <summary>Corre una herramienta de PostgreSQL con su límite de tiempo. La contraseña va por variable de entorno.</summary>
+    private static async Task<(int Codigo, string Errores)> EjecutarAsync(string programa, string? clave,
+        IEnumerable<string> argumentos, CancellationToken ct)
+    {
+        var inicio = new ProcessStartInfo(programa)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+        };
+        foreach (var argumento in argumentos)
+            inicio.ArgumentList.Add(argumento);
+        if (!string.IsNullOrEmpty(clave))
+            inicio.Environment["PGPASSWORD"] = clave;
+
+        using var proceso = Process.Start(inicio)!;
+        var errores = proceso.StandardError.ReadToEndAsync(ct);
+        _ = proceso.StandardOutput.ReadToEndAsync(ct);
+        using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limite.CancelAfter(TiempoMaximo);
+        try
+        {
+            await proceso.WaitForExitAsync(limite.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            proceso.Kill(entireProcessTree: true);
+            return (-1, "Tardó demasiado y se canceló.");
+        }
+        return (proceso.ExitCode, await errores);
+    }
+
     private async Task<ResultadoRespaldoDto> SacarCopiaAsync(CancellationToken ct)
     {
         var ahora = reloj.GetUtcNow();

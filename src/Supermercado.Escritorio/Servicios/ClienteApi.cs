@@ -253,6 +253,17 @@ public sealed class ClienteApi : IDisposable
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el resultado de la copia.");
     }
 
+    /// <summary>Vuelve la base de datos a una copia (antes el servidor guarda una de cómo está ahora). Puede tardar minutos.</summary>
+    public async Task<ResultadoRespaldoDto> RestaurarCopiaAsync(string nombre, CancellationToken ct = default)
+    {
+        using var largo = new HttpClient { BaseAddress = _http.BaseAddress, Timeout = TimeSpan.FromMinutes(40) };
+        largo.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+        using var respuesta = await largo.PostAsJsonAsync(Relativa(Rutas.Respaldos) + "/restaurar", new RestaurarCopiaDto(nombre), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ResultadoRespaldoDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el resultado de la restauración.");
+    }
+
     public async Task<bool> ServidorDisponibleAsync(CancellationToken ct = default)
     {
         try

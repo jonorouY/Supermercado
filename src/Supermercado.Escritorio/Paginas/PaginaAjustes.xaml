@@ -509,10 +509,12 @@
                                             <ColumnDefinition Width="2*" />
                                             <ColumnDefinition Width="1*" />
                                             <ColumnDefinition Width="3*" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="FECHA" Style="{StaticResource EncabezadoColumna}" />
                                         <TextBlock Grid.Column="1" Text="TAMAÑO" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" Margin="0,0,24,0" />
                                         <TextBlock Grid.Column="2" Text="ARCHIVO" Style="{StaticResource EncabezadoColumna}" />
+                                        <TextBlock Grid.Column="3" Width="110" Style="{StaticResource EncabezadoColumna}" />
                                     </Grid>
                                     <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource Borde}" />
                                     <Grid>
@@ -524,6 +526,7 @@
                                                             <ColumnDefinition Width="2*" />
                                                             <ColumnDefinition Width="1*" />
                                                             <ColumnDefinition Width="3*" />
+                                                            <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Text="{Binding Fecha}" FontSize="15" VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="1" Text="{Binding Tamano}" FontSize="15" VerticalAlignment="Center"
@@ -531,6 +534,14 @@
                                                         <TextBlock Grid.Column="2" Text="{Binding Nombre}" FontFamily="{StaticResource Recibo}" FontSize="13"
                                                                    Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                                    ToolTip="{Binding Nombre}" />
+                                                        <Button Grid.Column="3" Width="110" Focusable="False" Tag="{Binding Nombre}" Click="RestaurarCopia_Click"
+                                                                Padding="10,6" VerticalAlignment="Center"
+                                                                ToolTip="Volver todo a como estaba en esta copia (antes se guarda una copia de cómo está ahora)">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource Iconos}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                                <TextBlock Text="Restaurar" FontSize="13" FontWeight="SemiBold" />
+                                                            </StackPanel>
+                                                        </Button>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>

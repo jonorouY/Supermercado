@@ -951,6 +951,51 @@ public partial class PaginaAjustes : UserControl, IPagina
             (CajaCarpetaCopias.Text, CajaCarpetaExtra.Text, CajaHoraCopia.Text, CajaConservar.Text) = escrito;
     }
 
+    private async void RestaurarCopia_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string nombre } boton)
+            return;
+        var copia = _respaldosCargados?.Copias.FirstOrDefault(c => c.Nombre == nombre);
+        var fecha = copia is null ? nombre : FechaHora(copia.FechaHora);
+        var ventana = Window.GetWindow(this)!;
+
+        if (MessageBox.Show(ventana,
+                $"¿Volver todo a como estaba el {fecha}?\n\n" +
+                "Se pierde lo que se hizo después: ventas, productos, abonos, cierres... de TODAS las cajas.\n" +
+                "Antes de restaurar se guarda una copia de cómo está todo ahora, por si se arrepiente.\n\n" +
+                "Úselo solo si la información se dañó o se borró por error.",
+                "Restaurar copia de seguridad", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        if (MessageBox.Show(ventana,
+                "Las demás cajas deben estar sin vender: se les cerrará la sesión.\n\n¿Restaurar ahora?",
+                "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        boton.IsEnabled = false;
+        MostrarInfo("Restaurando la copia... (primero se guarda una copia de cómo está todo ahora; puede tardar)");
+        try
+        {
+            var resultado = await _api.RestaurarCopiaAsync(nombre);
+            if (!resultado.Exito)
+            {
+                MostrarError(resultado.Mensaje);
+                return;
+            }
+            MessageBox.Show(ventana,
+                resultado.Mensaje + "\n\nLa caja se va a cerrar. Ábrala de nuevo (y las demás cajas también) e ingrese otra vez.",
+                "Copia restaurada", MessageBoxButton.OK, MessageBoxImage.Information);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
+        {
+            MostrarError("No se pudo restaurar: " + ex.Message);
+        }
+        finally
+        {
+            boton.IsEnabled = true;
+        }
+    }
+
     private static string Tamano(long bytes) => bytes switch
     {
         < 1024 * 1024 => (bytes / 1024.0).ToString("0.#", Colombia) + " KB",

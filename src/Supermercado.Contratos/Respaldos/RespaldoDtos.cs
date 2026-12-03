@@ -62,3 +62,10 @@ public sealed record EstadoRespaldosDto(
     string? PgDump,
     ResultadoRespaldoDto? Ultimo,
     IReadOnlyList<CopiaDto> Copias);
+
+/// <summary>
+/// Volver la base de datos a como estaba en una copia (F10 → Copias de seguridad). Antes de restaurar, el servidor
+/// saca una copia de cómo está todo ahora, por si se escogió la copia equivocada.
+/// </summary>
+/// <param name="Nombre">El nombre del archivo, tal como sale en la lista de copias.</param>
+public sealed record RestaurarCopiaDto(string Nombre);

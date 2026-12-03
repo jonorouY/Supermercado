@@ -24,8 +24,8 @@ public partial class PaginaProductos : UserControl, IPagina
 {
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
-    /// <summary>Cada cuánto se vuelve a pedir la lista, para ver los cambios hechos desde otras cajas.</summary>
-    private static readonly TimeSpan IntervaloActualizacion = TimeSpan.FromSeconds(5);
+    /// <summary>Cada cuánto se vuelve a pedir la lista, para ver los cambios hechos desde otras cajas (los propios se ven al instante).</summary>
+    private static readonly TimeSpan IntervaloActualizacion = TimeSpan.FromSeconds(30);
 
     private readonly ClienteApi _api;
     private readonly DispatcherTimer _temporizador;
