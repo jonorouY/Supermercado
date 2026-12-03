@@ -48,8 +48,8 @@ public partial class MainWindow : Window
     // Cómo arma la balanza sus etiquetas (F10). Se lee del servidor al abrir la caja y al guardar la configuración.
     private FormatoBalanza _formatoBalanza = FormatoBalanza.PorDefecto;
 
-    // False si el negocio no cobra IVA (Ajustes): los productos entran a la venta sin IVA y el recibo no lo muestra.
-    private bool _cobraIva = true;
+    // False si el negocio no cobra IVA (Ajustes del programa): los productos entran a la venta sin IVA y no se muestra.
+    private static bool _cobraIva => AjustesPrograma.CobraIva;
 
     // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
     private bool _cerrarSinPreguntar;
@@ -293,7 +293,7 @@ public partial class MainWindow : Window
         {
             var negocio = await _api.ObtenerNegocioAsync();
             _formatoBalanza = negocio.FormatoBalanza;
-            _cobraIva = negocio.CobraIva;
+            AjustesPrograma.CobraIva = negocio.CobraIva;
             ActualizarTotales();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)

@@ -1,3 +1,4 @@
+using Supermercado.Escritorio.Servicios;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,7 +35,7 @@ public partial class VentanaDescuento : Window
         TextoSubtitulo.Text = subtitulo ?? "";
         TextoProducto.Text = linea.Nombre;
         TextoDetalle.Text = linea.Cantidad == 1
-            ? $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio unidad {Pesos(linea.PrecioUnitario)}"
+            ? $"Código {linea.CodigoBarras}" + (AjustesPrograma.CobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio unidad {Pesos(linea.PrecioUnitario)}"
             : $"Código {linea.CodigoBarras} · {linea.Cantidad.ToString("0.###", Colombia)} × {Pesos(linea.PrecioUnitario)}";
         TextoVale.Text = Pesos(_valorSinDescuento);
 

@@ -172,7 +172,8 @@ public sealed class PaginaResumen : PaginaReporte
             RowSpacing = 10,
         };
         cuadros.Add(Ui.Indicador("Vendido", Ui.Pesos(r.TotalVentas), Cantidad(r.CantidadVentas, "venta", "ventas")), 0, 0);
-        cuadros.Add(Ui.Indicador("Ganancia sin IVA", Ui.Pesos(r.Ganancia), $"{r.MargenPorcentaje:0.#} % de lo vendido sin IVA",
+        cuadros.Add(Ui.Indicador(r.CobraIva ? "Ganancia sin IVA" : "Ganancia", Ui.Pesos(r.Ganancia),
+            r.CobraIva ? $"{r.MargenPorcentaje:0.#} % de lo vendido sin IVA" : $"{r.MargenPorcentaje:0.#} % de lo vendido",
             r.Ganancia < 0 ? Ui.Rojo : Ui.Verde), 1, 0);
         cuadros.Add(Ui.Indicador("Venta promedio", Ui.Pesos(r.TicketPromedio), "por cliente"), 0, 1);
         cuadros.Add(Ui.Indicador("Anuladas", r.CantidadAnuladas.ToString(CultureInfo.CurrentCulture),

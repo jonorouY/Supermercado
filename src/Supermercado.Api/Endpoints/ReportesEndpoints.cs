@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Datos;
+using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Usuarios;
@@ -223,7 +224,8 @@ public static class ReportesEndpoints
             porHora,
             cantidadSinVentas,
             ejemplosSinVentas,
-            porCategoria));
+            porCategoria,
+            await db.DatosNegocio.AsNoTracking().Where(d => d.Id == DatosNegocio.IdUnico).Select(d => (bool?)d.CobraIva).FirstOrDefaultAsync(ct) ?? true));
     }
 
     /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>

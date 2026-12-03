@@ -314,9 +314,13 @@ Presione **F10** (administrador). Tiene dos pestañas:
 NIT, dirección, ciudad, teléfono, renglones extra arriba (régimen, horario, WhatsApp...) y el mensaje
 del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada tiquete.
 
-**IVA:** la casilla *El negocio cobra IVA* viene marcada. Si el negocio **no es responsable de IVA**, desmárquela:
-las ventas nuevas se guardan sin IVA (los precios no cambian), el tiquete y la caja dejan de mostrarlo y la
-ganancia cuenta toda la venta. Se puede volver a marcar cuando quiera; las ventas viejas conservan su IVA.
+**Ajustes del programa** (Ctrl+5 dentro de F10, para todas las cajas):
+
+- **IVA:** la casilla *El negocio cobra IVA* viene marcada. Si el negocio **no es responsable de IVA**, desmárquela:
+  el IVA desaparece de todo el programa (productos, búsqueda, venta, tiquete, cierre, reportes, Excel y la app del
+  celular) y las ventas nuevas se guardan sin IVA. Los precios no cambian y cada producto conserva su tarifa, así que
+  al volver a marcarla todo queda como antes. Las ventas viejas conservan su IVA.
+- **Descuento máximo del cajero:** lo que un cajero puede descontar sin la clave de un administrador.
 
 **Impresora de esta caja** (cada PC tiene la suya; se guarda en `C:\ProgramData\SupermercadoPOS\impresora.json`):
 

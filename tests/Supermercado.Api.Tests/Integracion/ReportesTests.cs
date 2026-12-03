@@ -126,7 +126,9 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
             Assert.All(venta.Lineas, l => Assert.Equal(0m, l.PorcentajeIva));
 
             // Entonces toda la venta es del negocio: ganancia = lo vendido − costo.
-            var fila = Assert.Single((await ReporteAsync(Hoy, Hoy)).Productos, p => p.ProductoId == producto.Id);
+            var reporte = await ReporteAsync(Hoy, Hoy);
+            Assert.False(reporte.CobraIva); // el celular y la caja ocultan el IVA de los reportes
+            var fila = Assert.Single(reporte.Productos, p => p.ProductoId == producto.Id);
             Assert.Equal(2380m - 2 * 700m, fila.Ganancia);
         }
         finally
@@ -137,6 +139,7 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         // Con IVA otra vez, las ventas nuevas lo llevan.
         var conIva = await VenderAsync(await CrearProductoAsync(precio: 1190m, costo: 700m, iva: 19m), 1m);
         Assert.Equal(190m, conIva.TotalIva);
+        Assert.True((await ReporteAsync(Hoy, Hoy)).CobraIva);
     }
 
     [FactConPostgres]

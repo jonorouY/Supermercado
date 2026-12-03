@@ -503,7 +503,7 @@
         <Border Grid.Row="5" Style="{StaticResource BarraAtajos}" Margin="0,14,0,0">
             <TextBlock Style="{StaticResource TextoAtajos}">
                 <Run Text="Escoja las fechas y presione " /><Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" (o Ver)      " />
-                <Run Text="Ctrl+1…6" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" cambiar de pestaña      " />
+                <Run x:Name="TextoAtajoPestanas" Text="Ctrl+1…6" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" cambiar de pestaña      " />
                 <Run Text="Ctrl+E" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" exportar a Excel      " />
                 <Run Text="Clic en un encabezado para ordenar      " />
                 <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" volver a la caja" />

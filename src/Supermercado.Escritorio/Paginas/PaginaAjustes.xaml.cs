@@ -77,6 +77,7 @@ public partial class PaginaAjustes : UserControl, IPagina
                 Key.D2 or Key.NumPad2 => SeccionBalanza,
                 Key.D3 or Key.NumPad3 => SeccionImpresora,
                 Key.D4 or Key.NumPad4 => SeccionCopias,
+                Key.D5 or Key.NumPad5 => SeccionPrograma,
                 _ => null,
             };
             if (seccion is null)
@@ -128,6 +129,7 @@ public partial class PaginaAjustes : UserControl, IPagina
         SeccionBalanza.IsChecked == true ? CajaBalanzaPrefijo
         : SeccionImpresora.IsChecked == true ? ListaImpresoras
         : SeccionCopias.IsChecked == true ? CajaCarpetaCopias
+        : SeccionPrograma.IsChecked == true ? CajaDescuentoMaximo
         : CajaNombre;
 
     // ───────────────────────────── Cargar ─────────────────────────────
@@ -159,8 +161,12 @@ public partial class PaginaAjustes : UserControl, IPagina
         var balanza = SeccionBalanza.IsChecked == true;
         var impresora = SeccionImpresora.IsChecked == true;
         var copias = SeccionCopias.IsChecked == true;
+        var programa = SeccionPrograma.IsChecked == true;
 
-        PanelNegocio.Visibility = DerechaNegocio.Visibility = Ver(negocio);
+        PanelNegocio.Visibility = Ver(negocio);
+        PanelPrograma.Visibility = Ver(programa);
+        // La vista previa del tiquete sirve también para ver cómo queda con o sin IVA.
+        DerechaNegocio.Visibility = Ver(negocio || programa);
         PanelBalanza.Visibility = DerechaBalanza.Visibility = Ver(balanza);
         PanelImpresora.Visibility = DerechaImpresora.Visibility = Ver(impresora);
         PanelCopias.Visibility = DerechaCopias.Visibility = Ver(copias);
@@ -1064,9 +1070,10 @@ public partial class PaginaAjustes : UserControl, IPagina
             var errores = negocio.Validar();
             if (errores.Count > 0)
             {
-                // Lleva a la sección donde está el error (si solo falla la balanza, a Balanza).
+                // Lleva a la sección donde está el error: balanza, ajustes del programa (descuento) o datos del negocio.
                 var soloBalanza = negocio.FormatoBalanza.Validar().Count == errores.Count;
-                IrASeccion(soloBalanza ? SeccionBalanza : SeccionNegocio);
+                var soloDescuento = errores.Keys.All(k => k == nameof(DatosNegocioDto.DescuentoMaximoCajero));
+                IrASeccion(soloBalanza ? SeccionBalanza : soloDescuento ? SeccionPrograma : SeccionNegocio);
                 MostrarError(string.Join("\n", errores.Values.SelectMany(v => v)));
                 return;
             }

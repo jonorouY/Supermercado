@@ -1,6 +1,7 @@
 <Window x:Class="Supermercado.Escritorio.Ventanas.VentanaProductos"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:servicios="clr-namespace:Supermercado.Escritorio.Servicios"
         Title="Buscar producto"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
         Background="#8C1F1B18" Foreground="{StaticResource Texto}"
@@ -130,13 +131,13 @@
                                 <ColumnDefinition Width="1.6*" />
                                 <ColumnDefinition Width="2.8*" />
                                 <ColumnDefinition Width="1.1*" />
-                                <ColumnDefinition Width="0.9*" />
+                                <ColumnDefinition Width="{x:Static servicios:AjustesPrograma.AnchoColumnaIvaBusqueda}" />
                                 <ColumnDefinition Width="0.9*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="CÓDIGO" Style="{StaticResource EncabezadoColumna}" />
                             <TextBlock Grid.Column="1" Text="NOMBRE" Style="{StaticResource EncabezadoColumna}" />
                             <TextBlock Grid.Column="2" Text="PRECIO" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="3" Text="IVA" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="IVA" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Center" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
                             <TextBlock Grid.Column="4" Text="STOCK" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" Margin="0,0,6,0" />
                         </Grid>
                         <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource Borde}" />
@@ -150,7 +151,7 @@
                                                 <ColumnDefinition Width="1.6*" />
                                                 <ColumnDefinition Width="2.8*" />
                                                 <ColumnDefinition Width="1.1*" />
-                                                <ColumnDefinition Width="0.9*" />
+                                                <ColumnDefinition Width="{x:Static servicios:AjustesPrograma.AnchoColumnaIvaBusqueda}" />
                                                 <ColumnDefinition Width="0.9*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Codigo}" FontFamily="{StaticResource Recibo}" FontSize="14" Foreground="{StaticResource TextoSuave}"
@@ -160,7 +161,7 @@
                                                 /><Run Text="{Binding Despues, Mode=OneWay}" />
                                             </TextBlock>
                                             <TextBlock Grid.Column="2" Text="{Binding Precio}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                                            <Border Grid.Column="3" Style="{StaticResource Pastilla}" HorizontalAlignment="Center">
+                                            <Border Grid.Column="3" Style="{StaticResource Pastilla}" HorizontalAlignment="Center" Visibility="{x:Static servicios:AjustesPrograma.VerIva}">
                                                 <TextBlock Text="{Binding Iva}" Style="{StaticResource TextoPastilla}" />
                                             </Border>
                                             <Border Grid.Column="4" CornerRadius="8" Padding="12,3" MinWidth="52" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -224,8 +225,8 @@
                                 <TextBlock x:Name="SelNombre" FontSize="27" FontWeight="Bold" TextWrapping="Wrap" Margin="0,12,0,0" />
                                 <TextBlock x:Name="SelCodigo" FontFamily="{StaticResource Recibo}" FontSize="13" Foreground="{StaticResource TextoSuave}" Margin="0,4,0,0" />
                                 <TextBlock x:Name="SelPrecio" FontSize="44" FontWeight="Bold" Margin="0,14,0,14" />
-                                <Border Height="1" Background="{StaticResource Borde}" />
-                                <DockPanel Style="{StaticResource DatoProducto}">
+                                <Border Height="1" Background="{StaticResource Borde}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
+                                <DockPanel Style="{StaticResource DatoProducto}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}">
                                     <TextBlock x:Name="SelIva" DockPanel.Dock="Right" FontWeight="Bold" VerticalAlignment="Center" />
                                     <TextBlock Text="IVA" Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center" />
                                 </DockPanel>

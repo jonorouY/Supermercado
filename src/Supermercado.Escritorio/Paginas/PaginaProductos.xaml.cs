@@ -53,6 +53,11 @@ public partial class PaginaProductos : UserControl, IPagina
     public PaginaProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
     {
         InitializeComponent();
+        if (!AjustesPrograma.CobraIva)
+        {
+            EtiquetaPrecio.Text = "Precio de venta";
+            CajaPrecio.ToolTip = "Precio al público. Ej: 2800 o 2.800";
+        }
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
         if (soloStockBajo)
@@ -572,7 +577,8 @@ public partial class PaginaProductos : UserControl, IPagina
             TextoTituloFormulario.Text = producto is null ? "NUEVO PRODUCTO" : "EDITAR PRODUCTO";
 
             IvaOtro.Visibility = Visibility.Collapsed;
-            var iva = producto?.PorcentajeIva ?? 19m;
+            // Un producto nuevo de un negocio que no cobra IVA queda en 0 % (el campo ni se ve).
+            var iva = producto?.PorcentajeIva ?? (AjustesPrograma.CobraIva ? 19m : 0m);
             var opcion = iva switch { 0m => Iva0, 5m => Iva5, 19m => Iva19, _ => null };
             if (opcion is null)
             {

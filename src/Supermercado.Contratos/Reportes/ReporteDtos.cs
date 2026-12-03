@@ -7,6 +7,7 @@ namespace Supermercado.Contratos.Reportes;
 /// Ganancia = lo vendido SIN IVA − (cantidad × costo que tenía el producto al venderlo). El IVA cobrado no es del
 /// negocio (se le paga a la DIAN), así que no cuenta como ganancia. Si el negocio no cobra IVA (Ajustes), lo vendido
 /// ya va sin IVA.
+/// CobraIva dice si el negocio cobra IVA hoy (Ajustes del programa): si no, el IVA no se muestra en ningún reporte.
 /// </summary>
 public sealed record ReporteVentasDto(
     DateOnly Desde,
@@ -29,7 +30,8 @@ public sealed record ReporteVentasDto(
     IReadOnlyList<VentasPorHoraDto>? PorHora = null,
     int ProductosSinVentas = 0,
     IReadOnlyList<string>? EjemplosSinVentas = null,
-    IReadOnlyList<VentasPorCategoriaDto>? PorCategoria = null)
+    IReadOnlyList<VentasPorCategoriaDto>? PorCategoria = null,
+    bool CobraIva = true)
 {
     /// <summary>Ganancia como porcentaje de lo vendido sin IVA.</summary>
     public decimal MargenPorcentaje => Subtotal == 0 ? 0 : Math.Round(Ganancia * 100 / Subtotal, 1);

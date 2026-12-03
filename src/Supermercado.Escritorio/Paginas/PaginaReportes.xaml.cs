@@ -36,6 +36,12 @@ public partial class PaginaReportes : UserControl, IPagina
     public PaginaReportes(ClienteApi api)
     {
         InitializeComponent();
+        // Si el negocio no cobra IVA, el IVA no aparece en los reportes: ni la pestaña ni los datos.
+        if (!AjustesPrograma.CobraIva)
+        {
+            PestanaIva.Visibility = Visibility.Collapsed;
+            TextoAtajoPestanas.Text = "Ctrl+1…5";
+        }
         _api = api;
         Loaded += (_, _) =>
         {
@@ -64,8 +70,13 @@ public partial class PaginaReportes : UserControl, IPagina
                 Exportar(soloIva: false);
                 return true;
             case >= Key.D1 and <= Key.D6 when ctrl:
-                new[] { PestanaResumen, PestanaProductos, PestanaCategorias, PestanaMedios, PestanaIva, PestanaCierres }[e.Key - Key.D1].IsChecked = true;
+            {
+                var pestanas = new[] { PestanaResumen, PestanaProductos, PestanaCategorias, PestanaMedios, PestanaIva, PestanaCierres }
+                    .Where(p => p.Visibility == Visibility.Visible).ToArray();
+                if (e.Key - Key.D1 < pestanas.Length)
+                    pestanas[e.Key - Key.D1].IsChecked = true;
                 return true;
+            }
             default:
                 return false;
         }
@@ -220,15 +231,18 @@ public partial class PaginaReportes : UserControl, IPagina
             cambio: Cambio(r.CantidadVentas, a?.CantidadVentas, null)));
         FilaDatos1.Children.Add(Dato("Ticket promedio", Pesos(r.TicketPromedio),
             cambio: Cambio(r.TicketPromedio, a?.TicketPromedio, null)));
-        FilaDatos1.Children.Add(Dato("Ganancia sin IVA", Pesos(r.Ganancia), cambio: Cambio(r.Ganancia, a?.Ganancia, null)));
+        FilaDatos1.Children.Add(Dato(AjustesPrograma.CobraIva ? "Ganancia sin IVA" : "Ganancia", Pesos(r.Ganancia), cambio: Cambio(r.Ganancia, a?.Ganancia, null)));
         FilaDatos1.Children.Add(Dato("Margen", r.MargenPorcentaje.ToString("0.#", Colombia) + " %",
             cambio: a is null || a.TotalVentas == 0 ? null
                 : (r.MargenPorcentaje - a.MargenPorcentaje, $"{Math.Abs(r.MargenPorcentaje - a.MargenPorcentaje):0.#} puntos")));
 
         FilaDatos2.Children.Clear();
         FilaDatos2.Children.Add(Dato("Costo de lo vendido", Pesos(r.CostoTotal), pequeno: true));
-        FilaDatos2.Children.Add(Dato("Subtotal sin IVA", Pesos(r.Subtotal), pequeno: true));
-        FilaDatos2.Children.Add(Dato("IVA", Pesos(r.TotalIva), pequeno: true));
+        if (AjustesPrograma.CobraIva)
+        {
+            FilaDatos2.Children.Add(Dato("Subtotal sin IVA", Pesos(r.Subtotal), pequeno: true));
+            FilaDatos2.Children.Add(Dato("IVA", Pesos(r.TotalIva), pequeno: true));
+        }
         FilaDatos2.Children.Add(Dato($"Descuentos dados ({r.VentasConDescuento} ventas)", Pesos(r.TotalDescuentos), pequeno: true));
         FilaDatos2.Children.Add(Dato($"Anuladas ({r.CantidadAnuladas}, no suman)", Pesos(r.TotalAnulado), pequeno: true));
 
@@ -892,14 +906,21 @@ public partial class PaginaReportes : UserControl, IPagina
             using var libro = new XLWorkbook();
             if (!soloIva)
             {
-                Hoja(libro, "Resumen", ["Dato", "Valor"],
+                var conIva = AjustesPrograma.CobraIva;
+                Hoja(libro, "Resumen", ["Dato", "Valor"], new List<object[]>
+                {
+                    new object[] { "Desde", r.Desde.ToString("dd/MM/yyyy", Colombia) }, new object[] { "Hasta", r.Hasta.ToString("dd/MM/yyyy", Colombia) },
+                    new object[] { "Total vendido", r.TotalVentas }, new object[] { "Ventas", r.CantidadVentas }, new object[] { "Ticket promedio", r.TicketPromedio },
+                    new object[] { conIva ? "Ganancia (sin IVA)" : "Ganancia", r.Ganancia },
+                    new object[] { conIva ? "Margen % (sobre ventas sin IVA)" : "Margen %", r.MargenPorcentaje },
+                    new object[] { "Costo de lo vendido", r.CostoTotal },
+                }
+                .Concat(conIva ? new[] { new object[] { "Subtotal sin IVA", r.Subtotal }, new object[] { "IVA", r.TotalIva } } : [])
+                .Concat(
                 [
-                    ["Desde", r.Desde.ToString("dd/MM/yyyy", Colombia)], ["Hasta", r.Hasta.ToString("dd/MM/yyyy", Colombia)],
-                    ["Total vendido", r.TotalVentas], ["Ventas", r.CantidadVentas], ["Ticket promedio", r.TicketPromedio],
-                    ["Ganancia (sin IVA)", r.Ganancia], ["Margen % (sobre ventas sin IVA)", r.MargenPorcentaje], ["Costo de lo vendido", r.CostoTotal],
-                    ["Subtotal sin IVA", r.Subtotal], ["IVA", r.TotalIva], ["Descuentos", r.TotalDescuentos],
-                    ["Ventas con descuento", r.VentasConDescuento], ["Anuladas", r.CantidadAnuladas], ["Total anulado", r.TotalAnulado],
-                ]);
+                    new object[] { "Descuentos", r.TotalDescuentos }, new object[] { "Ventas con descuento", r.VentasConDescuento },
+                    new object[] { "Anuladas", r.CantidadAnuladas }, new object[] { "Total anulado", r.TotalAnulado },
+                ]));
                 Hoja(libro, "Por hora", ["Hora", "Ventas", "Total"],
                     (r.PorHora ?? []).Select(h => new object[] { $"{h.Hora}:00", h.CantidadVentas, h.Total }));
                 Hoja(libro, "Productos", ["Puesto", "Código", "Producto", "Cantidad", "Vendido", "Ganancia", "Margen %"],
@@ -914,9 +935,10 @@ public partial class PaginaReportes : UserControl, IPagina
                     _cierres.Select(c => new object[] { c.TurnoId, c.NumeroCaja, c.Cajero, c.CerradoEl.ToLocalTime().ToString("dd/MM/yyyy h:mm tt", Colombia),
                         c.CantidadVentas, c.TotalVentas, c.EfectivoEsperado, c.EfectivoContado, c.Diferencia, c.Observaciones ?? "" }));
             }
-            Hoja(libro, "IVA", ["Tarifa %", "Base", "IVA", "Total"],
-                r.PorIva.Select(i => new object[] { i.Porcentaje, i.Base, i.Iva, i.Total })
-                    .Append(["Total", r.PorIva.Sum(i => i.Base), r.PorIva.Sum(i => i.Iva), r.PorIva.Sum(i => i.Total)]));
+            if (AjustesPrograma.CobraIva)
+                Hoja(libro, "IVA", ["Tarifa %", "Base", "IVA", "Total"],
+                    r.PorIva.Select(i => new object[] { i.Porcentaje, i.Base, i.Iva, i.Total })
+                        .Append(["Total", r.PorIva.Sum(i => i.Base), r.PorIva.Sum(i => i.Iva), r.PorIva.Sum(i => i.Total)]));
             Hoja(libro, "Por día", ["Día", "Ventas", "Total", "Ganancia"],
                 r.PorDia.Select(d => new object[] { d.Dia.ToString("dd/MM/yyyy", Colombia), d.CantidadVentas, d.Total, d.Ganancia }));
 

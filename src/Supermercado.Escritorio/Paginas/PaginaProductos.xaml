@@ -1,6 +1,7 @@
 <UserControl x:Class="Supermercado.Escritorio.Paginas.PaginaProductos"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:servicios="clr-namespace:Supermercado.Escritorio.Servicios"
              FontSize="15" Focusable="True" FocusVisualStyle="{x:Null}">
     <Grid>
         <Grid.RowDefinitions>
@@ -92,9 +93,9 @@
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="FiltroTodos" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="Todos" IsChecked="True"
                                      Checked="Filtro_Checked" />
-                        <RadioButton x:Name="Filtro19" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 19 %" Checked="Filtro_Checked" />
-                        <RadioButton x:Name="Filtro5" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 5 %" Checked="Filtro_Checked" />
-                        <RadioButton x:Name="FiltroExentos" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="Exentos" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="Filtro19" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 19 %" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="Filtro5" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="IVA 5 %" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" Checked="Filtro_Checked" />
+                        <RadioButton x:Name="FiltroExentos" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Content="Exentos" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" Checked="Filtro_Checked" />
                         <RadioButton x:Name="FiltroStockBajo" GroupName="Filtro" Style="{StaticResource FiltroBloque}" Checked="Filtro_Checked"
                                      ToolTip="Solo los que llegaron a su mínimo: lo que hay que pedir (F6)">
                             <StackPanel Orientation="Horizontal">
@@ -229,7 +230,7 @@
                             <ColumnDefinition Width="1.4*" />
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="30" />
-                            <ColumnDefinition Width="0.7*" />
+                            <ColumnDefinition Width="{x:Static servicios:AjustesPrograma.AnchoColumnaIva}" />
                             <ColumnDefinition Width="0.8*" />
                             <ColumnDefinition Width="30" />
                             <ColumnDefinition Width="1.1*" />
@@ -238,7 +239,7 @@
                         <TextBlock Grid.Column="1" Text="NOMBRE" Style="{StaticResource EncabezadoColumna}" />
                         <TextBlock Grid.Column="2" Text="CATEGORÍA" Style="{StaticResource EncabezadoColumna}" />
                         <TextBlock Grid.Column="3" Text="PRECIO" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="5" Text="IVA" Style="{StaticResource EncabezadoColumna}" />
+                        <TextBlock Grid.Column="5" Text="IVA" Style="{StaticResource EncabezadoColumna}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
                         <TextBlock Grid.Column="6" Text="STOCK" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" />
                         <TextBlock Grid.Column="8" Text="ESTADO" Style="{StaticResource EncabezadoColumna}" />
                     </Grid>
@@ -266,7 +267,7 @@
                                             <ColumnDefinition Width="1.4*" />
                                             <ColumnDefinition Width="1*" />
                                             <ColumnDefinition Width="30" />
-                                            <ColumnDefinition Width="0.7*" />
+                                            <ColumnDefinition Width="{x:Static servicios:AjustesPrograma.AnchoColumnaIva}" />
                                             <ColumnDefinition Width="0.8*" />
                                             <ColumnDefinition Width="30" />
                                             <ColumnDefinition Width="1.1*" />
@@ -278,7 +279,7 @@
                                         <TextBlock Grid.Column="2" Text="{Binding Categoria}" FontSize="15" Foreground="{StaticResource TextoSuave}"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                         <TextBlock Grid.Column="3" Text="{Binding Precio}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="5" Text="{Binding Iva}" FontSize="16" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="5" Text="{Binding Iva}" FontSize="16" VerticalAlignment="Center" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
                                         <TextBlock Grid.Column="6" Text="{Binding Stock}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
@@ -394,7 +395,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="Precio de venta (con IVA)" Style="{StaticResource EtiquetaCampo}" />
+                                    <TextBlock x:Name="EtiquetaPrecio" Text="Precio de venta (con IVA)" Style="{StaticResource EtiquetaCampo}" />
                                     <TextBox x:Name="CajaPrecio" FontSize="17" FontWeight="Bold" Padding="14,10" TextChanged="Campo_Cambio"
                                              ToolTip="Precio al público, con IVA incluido. Ej: 2800 o 2.800" />
                                 </StackPanel>
@@ -406,8 +407,8 @@
                             </Grid>
                             <TextBlock x:Name="ErrorPrecio" Style="{StaticResource TextoErrorCampo}" />
 
-                            <TextBlock Text="IVA" Style="{StaticResource EtiquetaCampo}" />
-                            <Border Style="{StaticResource FondoSegmentos}">
+                            <TextBlock Text="IVA" Style="{StaticResource EtiquetaCampo}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
+                            <Border Style="{StaticResource FondoSegmentos}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}">
                                 <UniformGrid x:Name="BloqueIva" Rows="1">
                                     <RadioButton x:Name="Iva0" GroupName="Iva" Style="{StaticResource Segmento}" Content="0 %" Checked="Campo_Cambio"
                                                  ToolTip="Exento o excluido de IVA" />
