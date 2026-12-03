@@ -14,7 +14,11 @@ builder.Services.AddWindowsService(opciones => opciones.ServiceName = "Supermerc
 // La contraseña real de PostgreSQL va en appsettings.Local.json (no se sube a git) o en la variable
 // de entorno ConnectionStrings__Pos. Se vuelven a agregar las variables de entorno y la línea de
 // comandos para que sigan teniendo prioridad sobre el archivo local.
+// En un PC instalado, el instalador deja la conexión (con su contraseña generada) en
+// C:\ProgramData\SupermercadoPOS\servidor.json, junto a los datos: así sobrevive a reinstalar el programa.
 builder.Configuration
+    .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SupermercadoPOS", "servidor.json"),
+        optional: true, reloadOnChange: false)
     .AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "appsettings.Local.json"), optional: true, reloadOnChange: false)
     .AddEnvironmentVariables()
     .AddCommandLine(args);
