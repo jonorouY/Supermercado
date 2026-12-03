@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Reportes;
 using Supermercado.Contratos.Usuarios;
 
@@ -14,11 +15,17 @@ namespace Supermercado.Movil.Servicios;
 /// </summary>
 public sealed class ClienteMovil
 {
-    private const string ClaveServidor = "servidor";
-    private const string ClaveSesion = "sesion";
     public const int PuertoPorDefecto = 5080;
 
+    private readonly IAlmacenMovil _almacen;
+    private readonly HttpMessageHandler? _transporte;
     private HttpClient? _http;
+
+    internal ClienteMovil(IAlmacenMovil almacen, HttpMessageHandler? transporte = null)
+    {
+        _almacen = almacen;
+        _transporte = transporte;
+    }
 
     /// <summary>El usuario que ingresó, o null.</summary>
     public UsuarioDto? Usuario { get; private set; }
@@ -28,14 +35,13 @@ public sealed class ClienteMovil
     /// <summary>Carga el servidor guardado (devuelve false si no hay) y, si sigue vigente, la sesión.</summary>
     public async Task<bool> CargarServidorAsync()
     {
-        var servidor = Preferences.Default.Get(ClaveServidor, "");
-        if (servidor.Length == 0 || !Uri.TryCreate(servidor, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(_almacen.LeerServidor(), UriKind.Absolute, out var uri))
             return false;
         UsarServidor(uri);
 
         try
         {
-            var guardada = await SecureStorage.Default.GetAsync(ClaveSesion);
+            var guardada = await _almacen.LeerSesionAsync();
             var sesion = guardada is null ? null : JsonSerializer.Deserialize<SesionDto>(guardada, JsonSerializerOptions.Web);
             if (sesion is not null && sesion.ExpiraEl > DateTimeOffset.UtcNow)
                 PonerSesion(sesion);
@@ -43,7 +49,7 @@ public sealed class ClienteMovil
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Security.SecurityException)
         {
             // El almacenamiento seguro se puede dañar (por ejemplo, al restaurar el celular): se vuelve a ingresar.
-            SecureStorage.Default.Remove(ClaveSesion);
+            _almacen.BorrarSesion();
         }
         return true;
     }
@@ -72,7 +78,7 @@ public sealed class ClienteMovil
     /// <summary>Prueba que en esa dirección responda un servidor de Afin POS y, si responde, la guarda.</summary>
     public async Task ConectarAsync(Uri servidor, CancellationToken ct = default)
     {
-        using var prueba = new HttpClient { BaseAddress = servidor, Timeout = TimeSpan.FromSeconds(6) };
+        using var prueba = CrearHttp(servidor, TimeSpan.FromSeconds(6));
         HttpStatusCode estado;
         try
         {
@@ -89,11 +95,11 @@ public sealed class ClienteMovil
         if (estado != HttpStatusCode.OK)
             throw new ErrorApiException(estado, "En esa dirección respondió algo, pero no es el servidor de Afin POS. Revise la IP.");
 
-        Preferences.Default.Set(ClaveServidor, servidor.ToString());
+        _almacen.GuardarServidor(servidor.ToString());
         UsarServidor(servidor);
     }
 
-    public async Task IngresarAsync(string usuario, string clave, CancellationToken ct = default)
+    public async Task<UsuarioDto> IngresarAsync(string usuario, string clave, CancellationToken ct = default)
     {
         var http = Http;
         http.DefaultRequestHeaders.Authorization = null;
@@ -104,13 +110,14 @@ public sealed class ClienteMovil
         var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(ct)
             ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la sesión.");
         PonerSesion(sesion);
-        await SecureStorage.Default.SetAsync(ClaveSesion, JsonSerializer.Serialize(sesion, JsonSerializerOptions.Web));
+        await _almacen.GuardarSesionAsync(JsonSerializer.Serialize(sesion, JsonSerializerOptions.Web));
+        return sesion.Usuario;
     }
 
     /// <summary>Sale de la sesión. Si falla la red no importa: la sesión vence sola.</summary>
     public async Task SalirAsync()
     {
-        SecureStorage.Default.Remove(ClaveSesion);
+        _almacen.BorrarSesion();
         Usuario = null;
         if (_http?.DefaultRequestHeaders.Authorization is null)
             return;
@@ -129,9 +136,23 @@ public sealed class ClienteMovil
     public async Task OlvidarServidorAsync()
     {
         await SalirAsync();
-        Preferences.Default.Remove(ClaveServidor);
+        _almacen.BorrarServidor();
         _http?.Dispose();
         _http = null;
+    }
+
+    public async Task<IReadOnlyList<ProductoDto>> ProductosAsync(string buscar, bool stockBajo, int pagina, int tamano,
+        CancellationToken ct = default)
+    {
+        var ruta = FormattableString.Invariant($"{Relativa(Rutas.Productos)}?pagina={pagina}&tamano={tamano}");
+        if (!string.IsNullOrWhiteSpace(buscar))
+            ruta += $"&buscar={Uri.EscapeDataString(buscar.Trim())}";
+        if (stockBajo)
+            ruta += "&stockBajo=true";
+
+        using var respuesta = await EnviarAsync(() => Http.GetAsync(ruta, ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<ProductoDto>>(ct) ?? [];
     }
 
     // ───────────────────────────── Reportes ─────────────────────────────
@@ -160,11 +181,15 @@ public sealed class ClienteMovil
     private void UsarServidor(Uri servidor)
     {
         _http?.Dispose();
-        _http = new HttpClient
-        {
-            BaseAddress = new Uri(servidor.ToString().TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(60),
-        };
+        _http = CrearHttp(new Uri(servidor.ToString().TrimEnd('/') + "/"), TimeSpan.FromSeconds(60));
+    }
+
+    private HttpClient CrearHttp(Uri servidor, TimeSpan timeout)
+    {
+        var cliente = _transporte is null ? new HttpClient() : new HttpClient(_transporte, disposeHandler: false);
+        cliente.BaseAddress = servidor;
+        cliente.Timeout = timeout;
+        return cliente;
     }
 
     private void PonerSesion(SesionDto sesion)
@@ -231,6 +256,16 @@ public sealed class ClienteMovil
     }
 
     private static string Relativa(string ruta) => ruta.TrimStart('/');
+}
+
+internal interface IAlmacenMovil
+{
+    string? LeerServidor();
+    void GuardarServidor(string servidor);
+    void BorrarServidor();
+    Task<string?> LeerSesionAsync();
+    Task GuardarSesionAsync(string sesion);
+    void BorrarSesion();
 }
 
 /// <summary>Error que devolvió el servidor (o la red), con un mensaje para mostrar tal cual.</summary>

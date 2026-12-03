@@ -132,14 +132,14 @@ public sealed class PaginaIngreso : ContentPage
         _ingresar.Text = "Ingresando...";
         try
         {
-            await App.Api.IngresarAsync(_usuario.Text, _clave.Text);
-            if (App.Api.Usuario is { } usuario && App.MotivoSinAcceso(usuario) is { } motivo)
+            var usuario = await App.Api.IngresarAsync(_usuario.Text, _clave.Text);
+            if (AccesoMovil.MotivoSinAcceso(usuario) is { } motivo)
             {
                 await App.Api.SalirAsync();
                 _error.Text = motivo;
                 return;
             }
-            App.Mostrar(new AppShell());
+            App.Mostrar(new AppShell(usuario));
         }
         catch (ErrorApiException ex)
         {

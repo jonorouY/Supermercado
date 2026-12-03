@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<!-- Pestañas de abajo. Por ahora: resumen de ventas y cierres de caja (solo con permiso de Reportes). -->
 <Shell
     x:Class="Supermercado.Movil.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
@@ -14,11 +13,16 @@
     Shell.TabBarTitleColor="{StaticResource Primary}"
     Shell.TabBarUnselectedColor="{StaticResource TextoSuave}">
 
-    <TabBar>
-        <ShellContent Title="Ventas" Icon="tab_ventas.png" Route="resumen"
-                      ContentTemplate="{DataTemplate paginas:PaginaResumen}" />
-        <ShellContent Title="Cierres" Icon="tab_cierres.png" Route="cierres"
-                      ContentTemplate="{DataTemplate paginas:PaginaCierres}" />
+    <TabBar x:Name="Pestanas">
+        <Tab x:Name="Ventas" Title="Ventas" Icon="tab_ventas.png">
+            <ShellContent Route="resumen" ContentTemplate="{DataTemplate paginas:PaginaResumen}" />
+        </Tab>
+        <Tab x:Name="Cierres" Title="Cierres" Icon="tab_cierres.png">
+            <ShellContent Route="cierres" ContentTemplate="{DataTemplate paginas:PaginaCierres}" />
+        </Tab>
+        <Tab x:Name="Productos" Title="Productos">
+            <ShellContent Route="productos" ContentTemplate="{DataTemplate paginas:PaginaProductos}" />
+        </Tab>
     </TabBar>
 
 </Shell>
