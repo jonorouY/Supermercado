@@ -7,6 +7,41 @@ código de barras, carrito, IVA, cobro en efectivo, tarjeta, Nequi, Daviplata, t
 **turnos de caja con cierre y cuadre**, y el sistema de licencias por planes.
 El inventario, los reportes, etc. se irán agregando encima de esto.
 
+## Instalar en el supermercado (instalador)
+
+Para un negocio no hace falta nada de lo que sigue (pasos 1 a 5, que son para programar): se usa el
+instalador `AfinPOS-Instalador-<versión>.exe`. Trae todo adentro (.NET y PostgreSQL); no pide contraseñas.
+
+1. En el **PC principal** (el que tiene los datos): ejecútelo y escoja **PC principal**. Instala la base de
+   datos, el servidor y la caja. La base de datos y el servidor quedan como **servicios de Windows**: arrancan
+   solos al prender el PC, aunque nadie haya iniciado sesión. Abre el puerto 5080 en el firewall solo para
+   la red local.
+2. En cada **caja adicional**: ejecútelo, escoja **Caja adicional**, escriba el número de la caja y la IP del PC
+   principal (en el PC principal: `cmd` → `ipconfig` → *Dirección IPv4*; conviene dejarla fija en el router).
+3. Abra *Afin POS* (queda en el escritorio) y cree el administrador.
+
+Dónde queda cada cosa en el PC principal:
+
+| Qué | Dónde |
+|---|---|
+| Programas | `C:\Program Files\Afin POS` (Caja, Servidor, PostgreSQL) |
+| Base de datos | `C:\ProgramData\SupermercadoPOS\BaseDeDatos` (PostgreSQL propio, puerto 5480, solo dentro del PC) |
+| Conexión y contraseña generada | `C:\ProgramData\SupermercadoPOS\servidor.json` (solo administradores) |
+| Copias de seguridad | `C:\ProgramData\SupermercadoPOS\Copias` |
+| Licencia | `C:\ProgramData\SupermercadoPOS\licencia.lic` (cópiela ahí y reinicie el servicio *Afin POS - Servidor*) |
+| Registro de la instalación | `C:\ProgramData\SupermercadoPOS\instalacion.log` |
+
+- **Actualizar:** ejecute el instalador nuevo encima. Conserva la base de datos, la contraseña y la configuración.
+- **Desinstalar** (Configuración → Aplicaciones): quita los programas y los servicios, pero **nunca borra los
+  datos** de `C:\ProgramData\SupermercadoPOS`. Si vuelve a instalar, sigue todo donde estaba.
+
+**Fabricar el instalador** (en el PC de desarrollo, con PostgreSQL e Inno Setup 6 instalados —
+`winget install JRSoftware.InnoSetup`):
+```
+powershell -ExecutionPolicy Bypass -File instalador\construir.ps1
+```
+Queda en `instalador\salida\`. La versión sale de `<Version>` en `Directory.Build.props`.
+
 ## ¿Cómo funciona?
 
 ```
@@ -395,6 +430,11 @@ También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (l
 
 ### Restaurar una copia (si se dañó el PC o se borró información)
 
+Lo normal: **F10 → Copias de seguridad → Restaurar** en la copia que quiere. Antes de restaurar se guarda
+una copia de cómo está todo ahora (por si se arrepiente); las cajas deben volver a ingresar.
+
+A mano (por ejemplo en un PC nuevo, sin el programa funcionando):
+
 1. Si es un PC nuevo, instale PostgreSQL y el programa como en los pasos 1 y 2.
 2. **Detenga el servidor** del supermercado (`Ctrl + C` en su terminal).
 3. Abra `cmd` y vaya a la carpeta de PostgreSQL (cambie `17` por su versión):
@@ -539,7 +579,6 @@ productos necesita un administrador.
 
 - Devoluciones de ventas de turnos ya cerrados.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
-- Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo
   `FacturacionElectronica` en las licencias y cada producto guarda su `PorcentajeIva`.
 - App de celular para actualizar productos (usará esta misma API).

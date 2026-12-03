@@ -64,6 +64,16 @@ public partial class VentanaIngreso : Window
 
             _reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             _reloj.Tick += async (_, _) => await ActualizarEstadoAsync();
+
+            // Portátil de poca altura: tarjeta más compacta para que el botón Ingresar se vea sin desplazar.
+            SizeChanged += (_, _) =>
+            {
+                var bajo = ActualHeight < 800;
+                Tarjeta.Padding = bajo ? new Thickness(44, 26, 44, 26) : new Thickness(48, 44, 48, 44);
+                Tarjeta.Margin = bajo ? new Thickness(32, 16, 32, 16) : new Thickness(40);
+                BotonIngresar.Height = bajo ? 54 : 66;
+                BotonCancelar.Height = bajo ? 44 : 54;
+            };
         }
     }
 

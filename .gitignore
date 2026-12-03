@@ -489,3 +489,6 @@ claves/
 
 # Configuración local con secretos (contraseña de PostgreSQL)
 appsettings.Local.json
+
+# Instalador: lo que genera instalador/construir.ps1
+instalador/salida/

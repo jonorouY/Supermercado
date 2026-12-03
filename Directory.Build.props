@@ -9,6 +9,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- Si en el PC solo está instalado .NET 11 (o más nuevo), el programa corre igual en esa versión. -->
     <RollForward>Major</RollForward>
+    <!-- Solo los mensajes en español de las librerías: el resto de idiomas solo engorda el instalador. -->
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <Version>1.0.0</Version>
     <Company>Supermercado POS</Company>
     <Product>Supermercado POS</Product>
   </PropertyGroup>

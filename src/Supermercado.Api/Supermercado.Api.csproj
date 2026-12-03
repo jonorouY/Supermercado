@@ -25,7 +25,10 @@
 
   <ItemGroup>
     <!-- El archivo de licencia nunca se sube al repositorio. -->
-    <None Update="licencia.lic" CopyToOutputDirectory="PreserveNewest" Condition="Exists('licencia.lic')" />
+    <None Update="licencia.lic" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('licencia.lic')" />
+    <!-- La configuración de desarrollo (con la contraseña de este PC) nunca va en lo que se publica ni en el
+         instalador: en un PC instalado, la conexión está en C:\ProgramData\SupermercadoPOS\servidor.json. -->
+    <Content Update="appsettings.Local.json;appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

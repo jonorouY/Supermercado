@@ -138,8 +138,94 @@ public partial class MainWindow : Window
     /// <summary>True si es administrador o es un cajero al que se le dio ese permiso (en Usuarios).</summary>
     private bool Puede(Permiso permiso) => _usuario.Puede(permiso);
 
+    // ───────────────────────────── Menú lateral en pantallas pequeñas ─────────────────────────────
+
+    /// <summary>Qué tan apretado va el menú: normal, compacto (más pequeño) o solo íconos (el nombre sale al pasar el mouse).</summary>
+    private int _nivelMenu = -1;
+
+    /// <summary>
+    /// En portátiles el menú completo (unos 1.000 px de alto) no cabe. Se prueba de mayor a menor tamaño y se deja
+    /// el primero que cabe sin desplazarse; si ni con solo íconos cabe, queda la barra para desplazarlo.
+    /// </summary>
+    private void AjustarMenu()
+    {
+        for (var nivel = 0; nivel <= 2; nivel++)
+        {
+            AplicarNivelMenu(nivel);
+            DesplazarMenu.UpdateLayout();
+            if (DesplazarMenu.ExtentHeight <= DesplazarMenu.ViewportHeight + 0.5)
+                return;
+        }
+    }
+
+    private void AplicarNivelMenu(int nivel)
+    {
+        if (nivel == _nivelMenu)
+            return;
+        _nivelMenu = nivel;
+        var normal = nivel == 0;
+        var soloIconos = nivel == 2;
+
+        LogoMenu.Width = LogoMenu.Height = normal ? 58 : 40;
+        LogoMenu.Margin = new Thickness(0, 0, 0, normal ? 26 : 10);
+        SeparadorMenu.Margin = new Thickness(10, normal ? 14 : 5, 10, normal ? 14 : 5);
+        foreach (var boton in PanelMenu.Children.OfType<System.Windows.Controls.Button>())
+        {
+            boton.Padding = new Thickness(4, normal ? 10 : soloIconos ? 8 : 6, 4, normal ? 10 : soloIconos ? 8 : 6);
+            boton.Margin = new Thickness(0, normal ? 3 : 1, 0, normal ? 3 : 1);
+            if (boton.Content is not System.Windows.Controls.StackPanel { Children.Count: 2 } contenido
+                || contenido.Children[0] is not System.Windows.Controls.TextBlock icono || contenido.Children[1] is not System.Windows.Controls.TextBlock nombre)
+                continue;
+            icono.FontSize = normal ? 22 : 19;
+            nombre.FontSize = normal ? 12 : 11;
+            nombre.Margin = new Thickness(0, normal ? 5 : 3, 0, 0);
+            nombre.Visibility = soloIconos ? Visibility.Collapsed : Visibility.Visible;
+        }
+        AvatarMenu.Width = AvatarMenu.Height = normal ? 48 : 36;
+        TextoRol.Visibility = normal ? Visibility.Visible : Visibility.Collapsed;
+        TextoUsuario.Visibility = soloIconos ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// La pantalla de venta en portátiles: el recibo y la búsqueda por nombre se angostan para que el código de barras
+    /// tenga espacio, y con poca altura el botón Cobrar se achica para que el TOTAL siempre se vea.
+    /// </summary>
+    private void AjustarVender()
+    {
+        var ancho = ActualWidth;
+        ColumnaRecibo.Width = new GridLength(ancho >= 1700 ? 500 : ancho >= 1400 ? 440 : ancho >= 1250 ? 380 : 340);
+        ColumnaBuscarNombre.Width = new GridLength(ancho >= 1600 ? 340 : ancho >= 1250 ? 250 : 210);
+
+        // Angosta: las 4 tarjetas (Cantidad, Descuento, Quitar, Productos) van en 2 × 2 y sin la explicación
+        // (queda en el mensaje al pasar el mouse); si no, los nombres se cortan.
+        var angosta = ancho < 1250;
+        TarjetasAcciones.Columns = angosta ? 2 : 4;
+        foreach (var tarjeta in TarjetasAcciones.Children.OfType<System.Windows.Controls.Button>())
+        {
+            tarjeta.Margin = new Thickness(8, 0, 8, angosta ? 12 : 0);
+            if (tarjeta.Content is System.Windows.Controls.Panel { Children.Count: 3 } partes)
+                partes.Children[2].Visibility = angosta ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        var bajo = ActualHeight < 780;
+        BotonCobrar.Height = bajo ? 72 : 96;
+        LogoRecibo.Visibility = bajo ? Visibility.Collapsed : Visibility.Visible;
+        // Muy bajita: sin el encabezado del recibo ("Venta 1", caja y fecha), que ya está en los botones de arriba,
+        // para que quede espacio para la lista de productos.
+        if (TextoReciboVenta.Parent is FrameworkElement encabezadoRecibo)
+            encabezadoRecibo.Visibility = ActualHeight < 640 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        AjustarVender();
+        AjustarMenu();
+        SizeChanged += (_, cambio) =>
+        {
+            AjustarVender();
+            if (cambio.HeightChanged)
+                AjustarMenu();
+        };
         TextoServidor.Text = _api.Servidor.ToString().Replace("http://", "").Replace("https://", "").TrimEnd('/');
         ActualizarTotales();
         CajaCodigo.Focus();
@@ -1220,6 +1306,19 @@ public partial class MainWindow : Window
             MostrarInfo($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}");
         Seleccionar(linea);
         ActualizarTotales();
+    }
+
+    /// <summary>
+    /// Tocar un producto de la lista lo selecciona. WPF solo selecciona una fila si puede tomar el foco, y las filas
+    /// no lo toman (el cursor debe quedarse en el buscador para el lector), así que se selecciona a mano.
+    /// </summary>
+    private void TablaCarrito_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject tocado
+            && TablaCarrito.ContainerFromElement(tocado) is System.Windows.Controls.ListBoxItem { DataContext: LineaCarrito linea })
+        {
+            Seleccionar(linea);
+        }
     }
 
     /// <summary>Al tocar un producto de la lista, el cursor vuelve al buscador (para seguir pasando productos).</summary>
