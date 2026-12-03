@@ -1,3 +1,4 @@
+using Supermercado.Escritorio.Servicios;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,7 +35,7 @@ public partial class VentanaCantidad : Window
 
         TextoSubtitulo.Text = subtitulo;
         TextoProducto.Text = linea.Nombre;
-        TextoDetalle.Text = $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio {(_porPeso ? "kilo" : "unidad")} {Pesos(linea.PrecioUnitario)}";
+        TextoDetalle.Text = $"Código {linea.CodigoBarras}" + (AjustesPrograma.CobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio {(_porPeso ? "kilo" : "unidad")} {Pesos(linea.PrecioUnitario)}";
         TextoVale.Text = Pesos(linea.Total);
         TextoRapidas.Text = _porPeso ? "Cantidades rápidas (kilos)" : "Cantidades rápidas (por peso: escriba 0,25 · 0,5 · 1 kg)";
         AtajoMasMenos.Text = _porPeso ? " sumar o restar un cuarto      " : " sumar o restar uno      ";

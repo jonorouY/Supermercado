@@ -77,6 +77,7 @@ public partial class PaginaAjustes : UserControl, IPagina
                 Key.D2 or Key.NumPad2 => SeccionBalanza,
                 Key.D3 or Key.NumPad3 => SeccionImpresora,
                 Key.D4 or Key.NumPad4 => SeccionCopias,
+                Key.D5 or Key.NumPad5 => SeccionPrograma,
                 _ => null,
             };
             if (seccion is null)
@@ -128,6 +129,7 @@ public partial class PaginaAjustes : UserControl, IPagina
         SeccionBalanza.IsChecked == true ? CajaBalanzaPrefijo
         : SeccionImpresora.IsChecked == true ? ListaImpresoras
         : SeccionCopias.IsChecked == true ? CajaCarpetaCopias
+        : SeccionPrograma.IsChecked == true ? CajaDescuentoMaximo
         : CajaNombre;
 
     // ───────────────────────────── Cargar ─────────────────────────────
@@ -159,8 +161,12 @@ public partial class PaginaAjustes : UserControl, IPagina
         var balanza = SeccionBalanza.IsChecked == true;
         var impresora = SeccionImpresora.IsChecked == true;
         var copias = SeccionCopias.IsChecked == true;
+        var programa = SeccionPrograma.IsChecked == true;
 
-        PanelNegocio.Visibility = DerechaNegocio.Visibility = Ver(negocio);
+        PanelNegocio.Visibility = Ver(negocio);
+        PanelPrograma.Visibility = Ver(programa);
+        // La vista previa del tiquete sirve también para ver cómo queda con o sin IVA.
+        DerechaNegocio.Visibility = Ver(negocio || programa);
         PanelBalanza.Visibility = DerechaBalanza.Visibility = Ver(balanza);
         PanelImpresora.Visibility = DerechaImpresora.Visibility = Ver(impresora);
         PanelCopias.Visibility = DerechaCopias.Visibility = Ver(copias);
@@ -185,6 +191,7 @@ public partial class PaginaAjustes : UserControl, IPagina
         CajaEncabezado.Text = d.Encabezado ?? "";
         CajaMensajePie.Text = d.MensajePie ?? "";
         CajaDescuentoMaximo.Text = d.DescuentoMaximoCajero.ToString("0.##", Colombia) + " %";
+        CasillaCobraIva.IsChecked = d.CobraIva;
 
         var balanza = d.FormatoBalanza;
         CajaBalanzaPrefijo.Text = balanza.Prefijo;
@@ -199,7 +206,19 @@ public partial class PaginaAjustes : UserControl, IPagina
 
     private DatosNegocioDto NegocioDelFormulario() => new DatosNegocioDto(
         CajaNombre.Text, CajaRazonSocial.Text, CajaNit.Text, CajaDireccion.Text, CajaCiudad.Text,
-        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text, LeerDescuentoMaximo(), BalanzaDelFormulario()).Limpio();
+        CajaTelefono.Text, CajaEncabezado.Text, CajaMensajePie.Text, LeerDescuentoMaximo(), BalanzaDelFormulario(),
+        CasillaCobraIva.IsChecked == true).Limpio();
+
+    /// <summary>
+    /// Lo guardado, listo para compararlo con el formulario. Si la balanza nunca se configuró llega vacía
+    /// (null), pero el formulario siempre muestra el formato común: se ponen iguales para no avisar
+    /// "ajustes sin guardar" cuando no se cambió nada.
+    /// </summary>
+    private static DatosNegocioDto ParaComparar(DatosNegocioDto guardado)
+    {
+        var limpio = guardado.Limpio();
+        return limpio with { Balanza = limpio.FormatoBalanza };
+    }
 
     /// <summary>Lee el tope de descuento ("10", "12,5" o "10 %"). Si no es un número devuelve -1 (Validar lo rechaza).</summary>
     private decimal LeerDescuentoMaximo()
@@ -209,6 +228,12 @@ public partial class PaginaAjustes : UserControl, IPagina
     }
 
     private void Negocio_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_listo)
+            ActualizarVistas();
+    }
+
+    private void CobraIva_Cambio(object sender, RoutedEventArgs e)
     {
         if (_listo)
             ActualizarVistas();
@@ -284,6 +309,19 @@ public partial class PaginaAjustes : UserControl, IPagina
     /// <summary>Una venta inventada, solo para ver cómo queda el tiquete.</summary>
     private VentaDto VentaDeEjemplo()
     {
+        // Si el negocio no cobra IVA, el ejemplo va sin IVA (así sale el tiquete).
+        if (CasillaCobraIva.IsChecked != true)
+        {
+            var sinIva = new List<DetalleVentaDto>
+            {
+                new(0, "", "Agua Cristal 600 ml", 1, 3_000, 0, 3_000, 0, 3_000),
+                new(0, "", "Arroz Diana 500 g", 1, 2_800, 0, 2_800, 0, 2_800),
+                new(0, "", "Sal Refisal 500 g", 1, 1_000, 0, 1_000, 0, 1_000),
+            };
+            return new VentaDto(20, DateTimeOffset.Now, _numeroCaja, 6_800, 0, 6_800, MetodoPago.Efectivo, 10_000, 3_200,
+                [new PagoDto(MetodoPago.Efectivo, 10_000)], sinIva, [new ResumenIvaDto(0, 6_800, 0, 6_800)]);
+        }
+
         var lineas = new List<DetalleVentaDto>
         {
             new(0, "", "Agua Cristal 600 ml", 1, 3_000, 19, 2_521, 479, 3_000),
@@ -1006,7 +1044,7 @@ public partial class PaginaAjustes : UserControl, IPagina
 
     private bool HayCambios()
     {
-        if (_negocioCargado is not null && NegocioDelFormulario() != _negocioCargado.Limpio())
+        if (_negocioCargado is not null && NegocioDelFormulario() != ParaComparar(_negocioCargado))
             return true;
         if (LeerImpresora(out _) is not { } impresora || impresora != _impresoraCargada)
             return true;
@@ -1026,15 +1064,16 @@ public partial class PaginaAjustes : UserControl, IPagina
 
         // Los datos del negocio solo se envían si cambiaron (así se puede configurar solo la impresora).
         var negocio = NegocioDelFormulario();
-        var cambioNegocio = negocio != (_negocioCargado?.Limpio() ?? DatosNegocioDto.Vacio);
+        var cambioNegocio = negocio != ParaComparar(_negocioCargado ?? DatosNegocioDto.Vacio);
         if (cambioNegocio)
         {
             var errores = negocio.Validar();
             if (errores.Count > 0)
             {
-                // Lleva a la sección donde está el error (si solo falla la balanza, a Balanza).
+                // Lleva a la sección donde está el error: balanza, ajustes del programa (descuento) o datos del negocio.
                 var soloBalanza = negocio.FormatoBalanza.Validar().Count == errores.Count;
-                IrASeccion(soloBalanza ? SeccionBalanza : SeccionNegocio);
+                var soloDescuento = errores.Keys.All(k => k == nameof(DatosNegocioDto.DescuentoMaximoCajero));
+                IrASeccion(soloBalanza ? SeccionBalanza : soloDescuento ? SeccionPrograma : SeccionNegocio);
                 MostrarError(string.Join("\n", errores.Values.SelectMany(v => v)));
                 return;
             }

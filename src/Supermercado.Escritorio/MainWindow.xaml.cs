@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private readonly ClienteApi _api;
     private UsuarioDto _usuario;
     private readonly DispatcherTimer _relojPermisos = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _relojConexion = new() { Interval = TimeSpan.FromSeconds(15) };
 
     // Ventas abiertas en esta caja (pestañas de arriba). _carrito es siempre el de la venta en pantalla.
     private readonly List<VentaAbierta> _ventas = [];
@@ -46,6 +47,9 @@ public partial class MainWindow : Window
 
     // Cómo arma la balanza sus etiquetas (F10). Se lee del servidor al abrir la caja y al guardar la configuración.
     private FormatoBalanza _formatoBalanza = FormatoBalanza.PorDefecto;
+
+    // False si el negocio no cobra IVA (Ajustes del programa): los productos entran a la venta sin IVA y no se muestra.
+    private static bool _cobraIva => AjustesPrograma.CobraIva;
 
     // True cuando ya se guardaron las ventas sin cobrar y la ventana se puede cerrar sin preguntar.
     private bool _cerrarSinPreguntar;
@@ -99,6 +103,12 @@ public partial class MainWindow : Window
         _relojPermisos.Start();
         Closed += (_, _) => _relojPermisos.Stop();
 
+        // Cada 15 segundos se revisa si el servidor responde, para que "Conectado / Sin conexión" diga la verdad
+        // aunque no se esté cobrando (antes solo cambiaba al abrir la caja o al cobrar).
+        _relojConexion.Tick += async (_, _) => await RevisarConexionAsync();
+        _relojConexion.Start();
+        Closed += (_, _) => _relojConexion.Stop();
+
         // El punto junto a "Conectado / Sin conexión" se pone verde o rojo solo.
         System.ComponentModel.DependencyPropertyDescriptor
             .FromProperty(System.Windows.Controls.TextBlock.TextProperty, typeof(System.Windows.Controls.TextBlock))
@@ -111,6 +121,26 @@ public partial class MainWindow : Window
                 PuntoAvatar.Fill = color;
                 TextoEstado.Foreground = color;
             });
+    }
+
+    private bool _revisandoConexion;
+
+    private async Task RevisarConexionAsync()
+    {
+        // Mientras se guarda una venta (u otro aviso) no se toca: lo maneja el cobro.
+        if (_revisandoConexion || TextoEstado.Text is not ("Conectado" or "Sin conexión"))
+            return;
+        _revisandoConexion = true;
+        try
+        {
+            var disponible = await _api.ServidorDisponibleAsync();
+            if (TextoEstado.Text is "Conectado" or "Sin conexión")
+                TextoEstado.Text = disponible ? "Conectado" : "Sin conexión";
+        }
+        finally
+        {
+            _revisandoConexion = false;
+        }
     }
 
     /// <summary>Lo que hay que hacer después de cerrar esta ventana.</summary>
@@ -138,14 +168,100 @@ public partial class MainWindow : Window
     /// <summary>True si es administrador o es un cajero al que se le dio ese permiso (en Usuarios).</summary>
     private bool Puede(Permiso permiso) => _usuario.Puede(permiso);
 
+    // ───────────────────────────── Menú lateral en pantallas pequeñas ─────────────────────────────
+
+    /// <summary>Qué tan apretado va el menú: normal, compacto (más pequeño) o solo íconos (el nombre sale al pasar el mouse).</summary>
+    private int _nivelMenu = -1;
+
+    /// <summary>
+    /// En portátiles el menú completo (unos 1.000 px de alto) no cabe. Se prueba de mayor a menor tamaño y se deja
+    /// el primero que cabe sin desplazarse; si ni con solo íconos cabe, queda la barra para desplazarlo.
+    /// </summary>
+    private void AjustarMenu()
+    {
+        for (var nivel = 0; nivel <= 2; nivel++)
+        {
+            AplicarNivelMenu(nivel);
+            DesplazarMenu.UpdateLayout();
+            if (DesplazarMenu.ExtentHeight <= DesplazarMenu.ViewportHeight + 0.5)
+                return;
+        }
+    }
+
+    private void AplicarNivelMenu(int nivel)
+    {
+        if (nivel == _nivelMenu)
+            return;
+        _nivelMenu = nivel;
+        var normal = nivel == 0;
+        var soloIconos = nivel == 2;
+
+        LogoMenu.Width = LogoMenu.Height = normal ? 58 : 40;
+        LogoMenu.Margin = new Thickness(0, 0, 0, normal ? 26 : 10);
+        SeparadorMenu.Margin = new Thickness(10, normal ? 14 : 5, 10, normal ? 14 : 5);
+        foreach (var boton in PanelMenu.Children.OfType<System.Windows.Controls.Button>())
+        {
+            boton.Padding = new Thickness(4, normal ? 10 : soloIconos ? 8 : 6, 4, normal ? 10 : soloIconos ? 8 : 6);
+            boton.Margin = new Thickness(0, normal ? 3 : 1, 0, normal ? 3 : 1);
+            if (boton.Content is not System.Windows.Controls.StackPanel { Children.Count: 2 } contenido
+                || contenido.Children[0] is not System.Windows.Controls.TextBlock icono || contenido.Children[1] is not System.Windows.Controls.TextBlock nombre)
+                continue;
+            icono.FontSize = normal ? 22 : 19;
+            nombre.FontSize = normal ? 12 : 11;
+            nombre.Margin = new Thickness(0, normal ? 5 : 3, 0, 0);
+            nombre.Visibility = soloIconos ? Visibility.Collapsed : Visibility.Visible;
+        }
+        AvatarMenu.Width = AvatarMenu.Height = normal ? 48 : 36;
+        TextoRol.Visibility = normal ? Visibility.Visible : Visibility.Collapsed;
+        TextoUsuario.Visibility = soloIconos ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// La pantalla de venta en portátiles: el recibo y la búsqueda por nombre se angostan para que el código de barras
+    /// tenga espacio, y con poca altura el botón Cobrar se achica para que el TOTAL siempre se vea.
+    /// </summary>
+    private void AjustarVender()
+    {
+        var ancho = ActualWidth;
+        ColumnaRecibo.Width = new GridLength(ancho >= 1700 ? 500 : ancho >= 1400 ? 440 : ancho >= 1250 ? 380 : 340);
+        ColumnaBuscarNombre.Width = new GridLength(ancho >= 1600 ? 340 : ancho >= 1250 ? 250 : 210);
+
+        // Angosta: las 4 tarjetas (Cantidad, Descuento, Quitar, Productos) van en 2 × 2 y sin la explicación
+        // (queda en el mensaje al pasar el mouse); si no, los nombres se cortan.
+        var angosta = ancho < 1250;
+        TarjetasAcciones.Columns = angosta ? 2 : 4;
+        foreach (var tarjeta in TarjetasAcciones.Children.OfType<System.Windows.Controls.Button>())
+        {
+            tarjeta.Margin = new Thickness(8, 0, 8, angosta ? 12 : 0);
+            if (tarjeta.Content is System.Windows.Controls.Panel { Children.Count: 3 } partes)
+                partes.Children[2].Visibility = angosta ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        var bajo = ActualHeight < 780;
+        BotonCobrar.Height = bajo ? 72 : 96;
+        LogoRecibo.Visibility = bajo ? Visibility.Collapsed : Visibility.Visible;
+        // Muy bajita: sin el encabezado del recibo ("Venta 1", caja y fecha), que ya está en los botones de arriba,
+        // para que quede espacio para la lista de productos.
+        if (TextoReciboVenta.Parent is FrameworkElement encabezadoRecibo)
+            encabezadoRecibo.Visibility = ActualHeight < 640 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        AjustarVender();
+        AjustarMenu();
+        SizeChanged += (_, cambio) =>
+        {
+            AjustarVender();
+            if (cambio.HeightChanged)
+                AjustarMenu();
+        };
         TextoServidor.Text = _api.Servidor.ToString().Replace("http://", "").Replace("https://", "").TrimEnd('/');
         ActualizarTotales();
         CajaCodigo.Focus();
 
         if (_turno is null)
-            MostrarError("Entró sin turno: puede administrar productos (F8) y usuarios (F9), pero no vender. F6: abrir turno.");
+            MostrarError("Entró sin turno: puede administrar productos (F8) y usuarios (Ctrl+U), pero no vender. F6: abrir turno.");
 
         if (!await _api.ServidorDisponibleAsync())
         {
@@ -165,17 +281,20 @@ public partial class MainWindow : Window
             TextoLicencia.Text = "Licencia: ?";
         }
 
-        await LeerFormatoBalanzaAsync();
+        await LeerNegocioAsync();
         await RestaurarVentasAsync();
         await AvisarStockBajoAsync();
     }
 
-    /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas.</summary>
-    private async Task LeerFormatoBalanzaAsync()
+    /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas y si se cobra IVA.</summary>
+    private async Task LeerNegocioAsync()
     {
         try
         {
-            _formatoBalanza = (await _api.ObtenerNegocioAsync()).FormatoBalanza;
+            var negocio = await _api.ObtenerNegocioAsync();
+            _formatoBalanza = negocio.FormatoBalanza;
+            AjustesPrograma.CobraIva = negocio.CobraIva;
+            ActualizarTotales();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
@@ -480,7 +599,7 @@ public partial class MainWindow : Window
             {
                 _noEncontrado = (codigo, cantidad);
                 MostrarError($"No existe ningún producto con el código '{codigo}'. " +
-                             "F8: crearlo ahora   ·   F3: buscarlo por nombre.");
+                             "F8: crearlo ahora   ·   F2: buscarlo por nombre.");
                 return;
             }
 
@@ -698,7 +817,7 @@ public partial class MainWindow : Window
                     omitidos.Add(linea.Nombre);
                     continue;
                 }
-                var enCarrito = carrito.Agregar(producto, linea.Cantidad);
+                var enCarrito = carrito.Agregar(ParaVender(producto), linea.Cantidad);
                 if (linea.Descuento is not null)
                     carrito.PonerDescuento(enCarrito, linea.Descuento);
             }
@@ -768,7 +887,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var linea = _carrito.Agregar(producto, cantidad);
+        var linea = _carrito.Agregar(ParaVender(producto), cantidad);
         if (linea.Cantidad > RegistrarVentaDto.MaximaCantidad)
         {
             _carrito.CambiarCantidad(linea, linea.Cantidad - cantidad);
@@ -1055,7 +1174,7 @@ public partial class MainWindow : Window
         {
             if (!await SalirDePaginaAsync())
                 return;
-            await LeerFormatoBalanzaAsync(); // por si cambió el formato de la balanza
+            await LeerNegocioAsync(); // por si cambió el formato de la balanza o el IVA
             MostrarInfo(_impresion.Configuracion.HayImpresora
                 ? $"Ajustes guardados. Impresora: {_impresion.Configuracion.NombreImpresora}."
                 : "Ajustes guardados. Esta caja no tiene impresora.");
@@ -1187,7 +1306,7 @@ public partial class MainWindow : Window
         PanelUltimoProducto.Visibility = Visibility.Visible;
         TextoUltimoTitulo.Text = linea == ultimo ? "ÚLTIMO PRODUCTO AGREGADO" : "PRODUCTO SELECCIONADO";
         TextoUltimoNombre.Text = linea.Nombre;
-        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras} · IVA {linea.PorcentajeIva:0.##} % · Precio unidad {linea.PrecioUnitario:C0}"
+        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras}" + (_cobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio unidad {linea.PrecioUnitario:C0}"
                                   + (linea.Descuento is null ? "" : $" · Descuento {linea.TextoDescuento}");
         TextoUltimoPrecio.Text = linea.Total.ToString("C0");
         TextoUltimaCantidad.Text = linea.Cantidad.ToString("0.###");
@@ -1220,6 +1339,19 @@ public partial class MainWindow : Window
             MostrarInfo($"{linea.Nombre}: cantidad {linea.Cantidad:0.###}");
         Seleccionar(linea);
         ActualizarTotales();
+    }
+
+    /// <summary>
+    /// Tocar un producto de la lista lo selecciona. WPF solo selecciona una fila si puede tomar el foco, y las filas
+    /// no lo toman (el cursor debe quedarse en el buscador para el lector), así que se selecciona a mano.
+    /// </summary>
+    private void TablaCarrito_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject tocado
+            && TablaCarrito.ContainerFromElement(tocado) is System.Windows.Controls.ListBoxItem { DataContext: LineaCarrito linea })
+        {
+            Seleccionar(linea);
+        }
     }
 
     /// <summary>Al tocar un producto de la lista, el cursor vuelve al buscador (para seguir pasando productos).</summary>
@@ -1658,6 +1790,9 @@ public partial class MainWindow : Window
         ActualizarTotales();
     }
 
+    /// <summary>El producto como se vende: si el negocio no cobra IVA, con IVA 0 % (el precio no cambia).</summary>
+    private ProductoDto ParaVender(ProductoDto producto) => _cobraIva ? producto : producto with { PorcentajeIva = 0 };
+
     // ───────────────────────────── Pantalla ─────────────────────────────
 
     private void ActualizarTotales()
@@ -1666,6 +1801,9 @@ public partial class MainWindow : Window
         TextoArticulos.Text = _carrito.CantidadArticulos.ToString("0.###");
         TextoSubtotal.Text = _carrito.Subtotal.ToString("C2");
         TextoIva.Text = _carrito.TotalIva.ToString("C2");
+        // Sin IVA (el negocio no lo cobra) no se muestran el subtotal sin IVA ni el total de IVA.
+        var verIva = _cobraIva || _carrito.TotalIva > 0;
+        EtiquetaSubtotal.Visibility = TextoSubtotal.Visibility = FilaTotalIva.Visibility = verIva ? Visibility.Visible : Visibility.Collapsed;
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;

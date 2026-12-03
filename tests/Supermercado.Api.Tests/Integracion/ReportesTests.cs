@@ -32,7 +32,9 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         var fila = Assert.Single(reporte.Productos, p => p.ProductoId == producto.Id);
         Assert.Equal(3m, fila.Cantidad);        // la anulada no cuenta
         Assert.Equal(3000m, fila.Total);
-        Assert.Equal(3000m - 3 * 600m, fila.Ganancia);
+        // La ganancia es sin IVA (19 %): lo vendido sin IVA menos el costo.
+        Assert.InRange(fila.TotalSinIva, 2521m, 2522m);
+        Assert.Equal(fila.TotalSinIva - 3 * 600m, fila.Ganancia);
         Assert.True(reporte.CantidadAnuladas >= 1);
     }
 
@@ -50,7 +52,7 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         Assert.Equal(r.TotalVentas, r.PorIva.Sum(i => i.Total));
         Assert.Equal(r.TotalIva, r.PorIva.Sum(i => i.Iva));
         Assert.Equal(r.TotalVentas, r.PorMetodoPago.Sum(m => m.Total)); // las pruebas pagan exacto
-        Assert.Equal(r.TotalVentas - r.CostoTotal, r.Ganancia);
+        Assert.Equal(r.Subtotal - r.CostoTotal, r.Ganancia); // sin IVA
         Assert.Equal(r.Ganancia, r.PorDia.Sum(d => d.Ganancia));
         Assert.Contains(r.PorCajero, c => c.Cajero == "Administrador de pruebas");
 
@@ -96,11 +98,48 @@ public sealed class ReportesTests(ServidorDePrueba servidor)
         Assert.Equal(2, fila.Productos);
         Assert.Equal(3m, fila.Cantidad);
         Assert.Equal(7000m, fila.Total);
-        Assert.Equal(7000m - (2 * 1200m + 2000m), fila.Ganancia);
+        Assert.True(fila.TotalSinIva < 7000m); // tienen IVA 19 %
+        Assert.Equal(fila.TotalSinIva - (2 * 1200m + 2000m), fila.Ganancia);
         Assert.Contains(r.PorCategoria!, c => c.CategoriaId == null && c.Nombre == VentasPorCategoriaDto.SinCategoria);
 
         // Todas las categorías juntas suman lo vendido.
         Assert.Equal(r.TotalVentas, r.PorCategoria!.Sum(c => c.Total));
+    }
+
+    [FactConPostgres]
+    public async Task Si_el_negocio_no_cobra_iva_la_venta_se_guarda_sin_iva()
+    {
+        var original = (await Api.GetFromJsonAsync<Supermercado.Contratos.Negocio.DatosNegocioDto>(Rutas.Negocio))!;
+        var nombre = string.IsNullOrWhiteSpace(original.Nombre) ? "Negocio de pruebas" : original.Nombre;
+        (await Api.PutAsJsonAsync(Rutas.Negocio, original with { Nombre = nombre, CobraIva = false })).EnsureSuccessStatusCode();
+        try
+        {
+            Assert.False((await Api.GetFromJsonAsync<Supermercado.Contratos.Negocio.DatosNegocioDto>(Rutas.Negocio))!.CobraIva);
+
+            var producto = await CrearProductoAsync(precio: 1190m, costo: 700m, iva: 19m);
+            var venta = await VenderAsync(producto, 2m);
+
+            // El precio no cambia, pero la venta no lleva IVA.
+            Assert.Equal(2380m, venta.Total);
+            Assert.Equal(0m, venta.TotalIva);
+            Assert.Equal(2380m, venta.Subtotal);
+            Assert.All(venta.Lineas, l => Assert.Equal(0m, l.PorcentajeIva));
+
+            // Entonces toda la venta es del negocio: ganancia = lo vendido − costo.
+            var reporte = await ReporteAsync(Hoy, Hoy);
+            Assert.False(reporte.CobraIva); // el celular y la caja ocultan el IVA de los reportes
+            var fila = Assert.Single(reporte.Productos, p => p.ProductoId == producto.Id);
+            Assert.Equal(2380m - 2 * 700m, fila.Ganancia);
+        }
+        finally
+        {
+            (await Api.PutAsJsonAsync(Rutas.Negocio, original with { Nombre = nombre, CobraIva = true })).EnsureSuccessStatusCode();
+        }
+
+        // Con IVA otra vez, las ventas nuevas lo llevan.
+        var conIva = await VenderAsync(await CrearProductoAsync(precio: 1190m, costo: 700m, iva: 19m), 1m);
+        Assert.Equal(190m, conIva.TotalIva);
+        Assert.True((await ReporteAsync(Hoy, Hoy)).CobraIva);
     }
 
     [FactConPostgres]

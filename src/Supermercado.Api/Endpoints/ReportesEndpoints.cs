@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Datos;
+using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Usuarios;
@@ -64,7 +65,7 @@ public static class ReportesEndpoints
         var porDia = ventas
             .GroupBy(v => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(v.FechaHora, zona).DateTime))
             .OrderBy(g => g.Key)
-            .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Total - v.Costo))))
+            .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Subtotal - v.Costo))))
             .ToList();
 
         var porHora = ventas
@@ -145,6 +146,7 @@ public static class ReportesEndpoints
                 g.Key.CategoriaId,
                 Cantidad = g.Sum(d => d.Cantidad),
                 Total = g.Sum(d => d.Total),
+                Base = g.Sum(d => d.Base),
                 Costo = g.Sum(d => d.Costo),
             })
             .ToListAsync(ct);
@@ -164,6 +166,7 @@ public static class ReportesEndpoints
                 Productos = g.Count(),
                 Cantidad = g.Sum(p => p.Cantidad),
                 Total = g.Sum(p => p.Total),
+                Base = g.Sum(p => p.Base),
                 Costo = g.Sum(p => p.Costo),
             })
             .ToList();
@@ -178,7 +181,8 @@ public static class ReportesEndpoints
                 c.Productos,
                 c.Cantidad,
                 c.Total,
-                Redondear(c.Total - c.Costo)))
+                Redondear(c.Base - c.Costo),
+                c.Base))
             .OrderByDescending(c => c.Total)
             .ToList();
 
@@ -199,7 +203,7 @@ public static class ReportesEndpoints
             ventas.Sum(v => v.Subtotal),
             ventas.Sum(v => v.TotalIva),
             costoTotal,
-            totalVentas - costoTotal,
+            ventas.Sum(v => v.Subtotal) - costoTotal, // la ganancia, sin IVA (el IVA no es del negocio)
             anuladas?.Cantidad ?? 0,
             anuladas?.Total ?? 0,
             porDia,
@@ -212,14 +216,16 @@ public static class ReportesEndpoints
                     datosProductos.GetValueOrDefault(p.ProductoId)?.Nombre ?? $"Producto {p.ProductoId}",
                     p.Cantidad,
                     p.Total,
-                    Redondear(p.Total - p.Costo)))
+                    Redondear(p.Base - p.Costo),
+                    p.Base))
                 .ToList(),
             ventas.Sum(v => v.Descuento),
             ventas.Count(v => v.Descuento > 0),
             porHora,
             cantidadSinVentas,
             ejemplosSinVentas,
-            porCategoria));
+            porCategoria,
+            await db.DatosNegocio.AsNoTracking().Where(d => d.Id == DatosNegocio.IdUnico).Select(d => (bool?)d.CobraIva).FirstOrDefaultAsync(ct) ?? true));
     }
 
     /// <summary>Cierres de caja hechos entre dos fechas, del más reciente al más antiguo.</summary>

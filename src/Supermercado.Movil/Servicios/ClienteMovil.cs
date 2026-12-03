@@ -1,0 +1,240 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Supermercado.Contratos;
+using Supermercado.Contratos.Reportes;
+using Supermercado.Contratos.Usuarios;
+
+namespace Supermercado.Movil.Servicios;
+
+/// <summary>
+/// Habla con el servidor de Afin POS (el mismo de las cajas). Guarda la dirección del servidor en las preferencias
+/// del celular y la sesión en el almacenamiento seguro de Android, para no pedir la contraseña cada vez.
+/// </summary>
+public sealed class ClienteMovil
+{
+    private const string ClaveServidor = "servidor";
+    private const string ClaveSesion = "sesion";
+    public const int PuertoPorDefecto = 5080;
+
+    private HttpClient? _http;
+
+    /// <summary>El usuario que ingresó, o null.</summary>
+    public UsuarioDto? Usuario { get; private set; }
+
+    public Uri? Servidor => _http?.BaseAddress;
+
+    /// <summary>Carga el servidor guardado (devuelve false si no hay) y, si sigue vigente, la sesión.</summary>
+    public async Task<bool> CargarServidorAsync()
+    {
+        var servidor = Preferences.Default.Get(ClaveServidor, "");
+        if (servidor.Length == 0 || !Uri.TryCreate(servidor, UriKind.Absolute, out var uri))
+            return false;
+        UsarServidor(uri);
+
+        try
+        {
+            var guardada = await SecureStorage.Default.GetAsync(ClaveSesion);
+            var sesion = guardada is null ? null : JsonSerializer.Deserialize<SesionDto>(guardada, JsonSerializerOptions.Web);
+            if (sesion is not null && sesion.ExpiraEl > DateTimeOffset.UtcNow)
+                PonerSesion(sesion);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Security.SecurityException)
+        {
+            // El almacenamiento seguro se puede dañar (por ejemplo, al restaurar el celular): se vuelve a ingresar.
+            SecureStorage.Default.Remove(ClaveSesion);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Convierte lo que escribe la persona ("192.168.1.10", "192.168.1.10:5080" o "http://...") en una dirección.
+    /// Sin puerto, usa el 5080 del servidor de Afin POS.
+    /// </summary>
+    public static Uri? LeerDireccion(string texto)
+    {
+        texto = texto.Trim().TrimEnd('/');
+        if (texto.Length == 0 || texto.Contains(' ', StringComparison.Ordinal))
+            return null;
+        if (!texto.Contains("://", StringComparison.Ordinal))
+            texto = "http://" + texto;
+        if (!Uri.TryCreate(texto, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            || uri.Host.Length == 0)
+            return null;
+        // "192.168.1.10" o "http://192.168.1.10" (sin ":puerto" escrito): el puerto del servidor de Afin POS.
+        var hostYPuerto = texto[(texto.IndexOf("://", StringComparison.Ordinal) + 3)..].Split('/')[0];
+        if (!hostYPuerto.Contains(':', StringComparison.Ordinal))
+            uri = new UriBuilder(uri) { Port = PuertoPorDefecto }.Uri;
+        return uri;
+    }
+
+    /// <summary>Prueba que en esa dirección responda un servidor de Afin POS y, si responde, la guarda.</summary>
+    public async Task ConectarAsync(Uri servidor, CancellationToken ct = default)
+    {
+        using var prueba = new HttpClient { BaseAddress = servidor, Timeout = TimeSpan.FromSeconds(6) };
+        HttpStatusCode estado;
+        try
+        {
+            using var respuesta = await prueba.GetAsync(Relativa(Rutas.Salud), ct);
+            estado = respuesta.StatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new ErrorApiException(HttpStatusCode.ServiceUnavailable,
+                $"No se encontró el servidor en {servidor.Authority}.\n\n" +
+                "Revise que el celular esté conectado al WiFi del negocio, que el PC principal esté prendido " +
+                "y que la IP sea la correcta.");
+        }
+        if (estado != HttpStatusCode.OK)
+            throw new ErrorApiException(estado, "En esa dirección respondió algo, pero no es el servidor de Afin POS. Revise la IP.");
+
+        Preferences.Default.Set(ClaveServidor, servidor.ToString());
+        UsarServidor(servidor);
+    }
+
+    public async Task IngresarAsync(string usuario, string clave, CancellationToken ct = default)
+    {
+        var http = Http;
+        http.DefaultRequestHeaders.Authorization = null;
+        // NumeroCaja 0: no es una caja (el servidor no lo cuenta como caja conectada).
+        using var respuesta = await EnviarAsync(() => http.PostAsJsonAsync(Relativa(Rutas.Sesion),
+            new IniciarSesionDto(usuario.Trim(), clave, 0), ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la sesión.");
+        PonerSesion(sesion);
+        await SecureStorage.Default.SetAsync(ClaveSesion, JsonSerializer.Serialize(sesion, JsonSerializerOptions.Web));
+    }
+
+    /// <summary>Sale de la sesión. Si falla la red no importa: la sesión vence sola.</summary>
+    public async Task SalirAsync()
+    {
+        SecureStorage.Default.Remove(ClaveSesion);
+        Usuario = null;
+        if (_http?.DefaultRequestHeaders.Authorization is null)
+            return;
+        try
+        {
+            using var corto = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var respuesta = await _http.DeleteAsync(Relativa(Rutas.Sesion), corto.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+        }
+        _http.DefaultRequestHeaders.Authorization = null;
+    }
+
+    /// <summary>Olvida el servidor (para conectarse a otro).</summary>
+    public async Task OlvidarServidorAsync()
+    {
+        await SalirAsync();
+        Preferences.Default.Remove(ClaveServidor);
+        _http?.Dispose();
+        _http = null;
+    }
+
+    // ───────────────────────────── Reportes ─────────────────────────────
+
+    public async Task<ReporteVentasDto> ReporteVentasAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        using var respuesta = await EnviarAsync(() =>
+            Http.GetAsync($"{Relativa(Rutas.Reportes)}/ventas?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}", ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ReporteVentasDto>(ct)
+            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió el reporte.");
+    }
+
+    public async Task<IReadOnlyList<CierreResumenDto>> CierresAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        using var respuesta = await EnviarAsync(() =>
+            Http.GetAsync($"{Relativa(Rutas.Reportes)}/cierres?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}", ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<CierreResumenDto>>(ct) ?? [];
+    }
+
+    // ───────────────────────────── Ayudantes ─────────────────────────────
+
+    private HttpClient Http => _http ?? throw new InvalidOperationException("Primero conéctese al servidor.");
+
+    private void UsarServidor(Uri servidor)
+    {
+        _http?.Dispose();
+        _http = new HttpClient
+        {
+            BaseAddress = new Uri(servidor.ToString().TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(60),
+        };
+    }
+
+    private void PonerSesion(SesionDto sesion)
+    {
+        Usuario = sesion.Usuario;
+        Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sesion.Token);
+    }
+
+    /// <summary>Envía la petición y convierte "no hay red" en un mensaje entendible.</summary>
+    private async Task<HttpResponseMessage> EnviarAsync(Func<Task<HttpResponseMessage>> enviar)
+    {
+        try
+        {
+            return await enviar();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException { InnerException: TimeoutException })
+        {
+            throw new ErrorApiException(HttpStatusCode.ServiceUnavailable,
+                $"No hay conexión con el servidor ({Servidor?.Authority}).\n\n" +
+                "Revise que el celular esté en el WiFi del negocio y que el PC principal esté prendido.");
+        }
+    }
+
+    /// <summary>Si el servidor respondió con error, lanza <see cref="ErrorApiException"/> con su mensaje en español.</summary>
+    private static async Task AsegurarExitoAsync(HttpResponseMessage respuesta, CancellationToken ct)
+    {
+        if (respuesta.IsSuccessStatusCode)
+            return;
+
+        var mensaje = "";
+        try
+        {
+            using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync(ct));
+            var raiz = json.RootElement;
+            var partes = new List<string>();
+            if (raiz.TryGetProperty("errors", out var errores) && errores.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var campo in errores.EnumerateObject())
+                    partes.AddRange(campo.Value.EnumerateArray().Select(e => e.GetString() ?? ""));
+            }
+            else if (raiz.TryGetProperty("detail", out var detalle))
+            {
+                if (raiz.TryGetProperty("title", out var titulo))
+                    partes.Add(titulo.GetString() ?? "");
+                partes.Add(detalle.GetString() ?? "");
+            }
+            mensaje = string.Join("\n", partes.Where(p => p.Length > 0));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+        }
+
+        if (mensaje.Length == 0)
+        {
+            mensaje = respuesta.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Su sesión se cerró o venció. Ingrese de nuevo.",
+                HttpStatusCode.Forbidden => "Su usuario no tiene permiso para ver esto.",
+                HttpStatusCode.NotFound => "El servidor no tiene esta función. ¿Está actualizado?",
+                _ => $"El servidor respondió con error {(int)respuesta.StatusCode}.",
+            };
+        }
+        throw new ErrorApiException(respuesta.StatusCode, mensaje);
+    }
+
+    private static string Relativa(string ruta) => ruta.TrimStart('/');
+}
+
+/// <summary>Error que devolvió el servidor (o la red), con un mensaje para mostrar tal cual.</summary>
+public sealed class ErrorApiException(HttpStatusCode estado, string mensaje) : Exception(mensaje)
+{
+    public HttpStatusCode Estado { get; } = estado;
+}

@@ -211,10 +211,13 @@ public partial class PaginaVentasTurno : UserControl, IPagina
 
         void Tarjeta(TextBlock valor, TextBlock detalle, Func<MetodoPago, bool> cuales)
         {
-            var delMedio = ventas.Where(v => cuales(v.MetodoPago)).ToList();
+            // Cada pago suma en su medio: una venta mixta pone su parte en efectivo en Efectivo y la de Nequi en "otros".
+            // (Si el servidor no manda los pagos, se usa el medio de la venta completa, como antes.)
+            IEnumerable<PagoDto> PagosDe(VentaResumenDto v) => v.Pagos ?? [new PagoDto(v.MetodoPago, v.Total)];
+            var delMedio = ventas.Where(v => PagosDe(v).Any(p => cuales(p.MetodoPago))).ToList();
             var pagadas = delMedio.Where(v => !v.Anulada).ToList();
             var anuladasMedio = delMedio.Count - pagadas.Count;
-            valor.Text = Pesos(pagadas.Sum(v => v.Total));
+            valor.Text = Pesos(pagadas.Sum(v => PagosDe(v).Where(p => cuales(p.MetodoPago)).Sum(p => p.Valor)));
             detalle.Text = Cantidad(pagadas.Count, "venta", "ventas") +
                            (anuladasMedio > 0 ? $" · {Cantidad(anuladasMedio, "anulada", "anuladas")}" : "");
         }

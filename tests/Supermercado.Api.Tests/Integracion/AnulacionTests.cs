@@ -93,6 +93,27 @@ public sealed class AnulacionTests(ServidorDePrueba servidor)
         }
     }
 
+    [FactConPostgres]
+    public async Task La_lista_del_turno_trae_cuanto_se_pago_con_cada_medio()
+    {
+        // En "Ventas del turno", la parte en efectivo de una venta mixta debe sumar en la tarjeta de Efectivo.
+        var producto = await CrearProductoAsync(stock: 10m);
+        var respuesta = await Api.PostAsJsonAsync(Rutas.Ventas, new RegistrarVentaDto(
+            Guid.NewGuid(), ServidorDePrueba.NumeroCaja,
+            [new LineaVentaDto(producto.Id, 3m)],
+            [new PagoDto(MetodoPago.Efectivo, 1_000m), new PagoDto(MetodoPago.Nequi, 2_000m, "N-123")],
+            3_000m));
+        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+        var venta = (await respuesta.Content.ReadFromJsonAsync<VentaDto>())!;
+
+        var delTurno = (await Api.GetFromJsonAsync<List<VentaResumenDto>>($"{Rutas.Ventas}?turnoId={await TurnoActualIdAsync()}"))!;
+        var resumen = delTurno.Single(v => v.Id == venta.Id);
+
+        Assert.NotNull(resumen.Pagos);
+        Assert.Equal(1_000m, resumen.Pagos.Where(p => p.MetodoPago == MetodoPago.Efectivo).Sum(p => p.Valor));
+        Assert.Equal(2_000m, resumen.Pagos.Where(p => p.MetodoPago == MetodoPago.Nequi).Sum(p => p.Valor));
+    }
+
     // ───────────────────────────── Ayudantes ─────────────────────────────
 
     private async Task<long> TurnoActualIdAsync()

@@ -62,7 +62,7 @@ public partial class VentanaAdministradorInicial : Window
         {
             Sesion = await _api.CrearAdministradorInicialAsync(datos);
             MessageBox.Show(this, $"Listo. El usuario administrador es: {Sesion.Usuario.NombreUsuario}\n\n" +
-                "Desde la caja, con F9, puede crear los usuarios de los cajeros.",
+                "Desde la caja, con Ctrl+U, puede crear los usuarios de los cajeros.",
                 "Administrador creado", MessageBoxButton.OK, MessageBoxImage.Information);
             DialogResult = true;
         }

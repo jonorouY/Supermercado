@@ -7,6 +7,44 @@ código de barras, carrito, IVA, cobro en efectivo, tarjeta, Nequi, Daviplata, t
 **turnos de caja con cierre y cuadre**, y el sistema de licencias por planes.
 El inventario, los reportes, etc. se irán agregando encima de esto.
 
+## Instalar en el supermercado (instalador)
+
+Para un negocio no hace falta nada de lo que sigue (pasos 1 a 5, que son para programar): se usa el
+instalador `AfinPOS-Instalador-<versión>.exe`. Trae todo adentro (.NET y PostgreSQL); la base de datos no pide
+contraseña (el instalador genera una al azar).
+
+1. En el **PC principal** (el que tiene los datos): ejecútelo y escoja **PC principal**. Instala la base de
+   datos, el servidor y la caja. La base de datos y el servidor quedan como **servicios de Windows**: arrancan
+   solos al prender el PC, aunque nadie haya iniciado sesión. Abre el puerto 5080 en el firewall solo para
+   la red local. La primera vez pide el **administrador** (nombre, usuario y contraseña del dueño o encargado)
+   y lo deja creado; en una actualización no lo pide. La contraseña no queda guardada en ningún archivo ni registro.
+2. En cada **caja adicional**: ejecútelo, escoja **Caja adicional**, escriba el número de la caja y la IP del PC
+   principal (en el PC principal: `cmd` → `ipconfig` → *Dirección IPv4*; conviene dejarla fija en el router).
+3. Abra *Afin POS* (queda en el escritorio) e ingrese con el administrador. Si el instalador no alcanzó a
+   crearlo, la caja del PC principal lo pide al abrir.
+
+Dónde queda cada cosa en el PC principal:
+
+| Qué | Dónde |
+|---|---|
+| Programas | `C:\Program Files\Afin POS` (Caja, Servidor, PostgreSQL) |
+| Base de datos | `C:\ProgramData\SupermercadoPOS\BaseDeDatos` (PostgreSQL propio, puerto 5480, solo dentro del PC) |
+| Conexión y contraseña generada | `C:\ProgramData\SupermercadoPOS\servidor.json` (solo administradores) |
+| Copias de seguridad | `C:\ProgramData\SupermercadoPOS\Copias` |
+| Licencia | `C:\ProgramData\SupermercadoPOS\licencia.lic` (cópiela ahí y reinicie el servicio *Afin POS - Servidor*) |
+| Registro de la instalación | `C:\ProgramData\SupermercadoPOS\instalacion.log` |
+
+- **Actualizar:** ejecute el instalador nuevo encima. Conserva la base de datos, la contraseña y la configuración.
+- **Desinstalar** (Configuración → Aplicaciones): quita los programas y los servicios, pero **nunca borra los
+  datos** de `C:\ProgramData\SupermercadoPOS`. Si vuelve a instalar, sigue todo donde estaba.
+
+**Fabricar el instalador** (en el PC de desarrollo, con PostgreSQL e Inno Setup 6 instalados —
+`winget install JRSoftware.InnoSetup`):
+```
+powershell -ExecutionPolicy Bypass -File instalador\construir.ps1
+```
+Queda en `instalador\salida\`. La versión sale de `<Version>` en `Directory.Build.props`.
+
 ## ¿Cómo funciona?
 
 ```
@@ -243,7 +281,8 @@ presione **Enter**. Si quien está en la caja es cajero, un administrador debe a
 | **IVA** | Base e IVA por tarifa (19 %, 5 %, 0 %), de apoyo para la declaración. |
 | **Cierres de caja** | Cada cierre con lo esperado, lo contado y si sobró o faltó. |
 
-- **Ganancia = lo vendido − costo.** Cada venta guarda el costo que tenía el producto en ese momento, así
+- **Ganancia = lo vendido sin IVA − costo.** El IVA que se cobra no es del negocio (se le paga a la DIAN), así
+  que no cuenta como ganancia; el margen también se calcula sobre lo vendido sin IVA. Cada venta guarda el costo que tenía el producto en ese momento, así
   que cambiar el costo después no altera la ganancia de las ventas viejas. (En ventas hechas antes de esta
   versión se usa el costo actual del producto.) Mantenga el costo de los productos al día (F8).
 - Las ventas **anuladas no suman**; se muestran aparte.
@@ -274,6 +313,14 @@ Presione **F10** (administrador). Tiene dos pestañas:
 **Datos del negocio** (iguales para todas las cajas, se guardan en el servidor): nombre, razón social,
 NIT, dirección, ciudad, teléfono, renglones extra arriba (régimen, horario, WhatsApp...) y el mensaje
 del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada tiquete.
+
+**Ajustes del programa** (Ctrl+5 dentro de F10, para todas las cajas):
+
+- **IVA:** la casilla *El negocio cobra IVA* viene marcada. Si el negocio **no es responsable de IVA**, desmárquela:
+  el IVA desaparece de todo el programa (productos, búsqueda, venta, tiquete, cierre, reportes, Excel y la app del
+  celular) y las ventas nuevas se guardan sin IVA. Los precios no cambian y cada producto conserva su tarifa, así que
+  al volver a marcarla todo queda como antes. Las ventas viejas conservan su IVA.
+- **Descuento máximo del cajero:** lo que un cajero puede descontar sin la clave de un administrador.
 
 **Impresora de esta caja** (cada PC tiene la suya; se guarda en `C:\ProgramData\SupermercadoPOS\impresora.json`):
 
@@ -395,6 +442,11 @@ También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (l
 
 ### Restaurar una copia (si se dañó el PC o se borró información)
 
+Lo normal: **F10 → Copias de seguridad → Restaurar** en la copia que quiere. Antes de restaurar se guarda
+una copia de cómo está todo ahora (por si se arrepiente); las cajas deben volver a ingresar.
+
+A mano (por ejemplo en un PC nuevo, sin el programa funcionando):
+
 1. Si es un PC nuevo, instale PostgreSQL y el programa como en los pasos 1 y 2.
 2. **Detenga el servidor** del supermercado (`Ctrl + C` en su terminal).
 3. Abra `cmd` y vaya a la carpeta de PostgreSQL (cambie `17` por su versión):
@@ -428,6 +480,37 @@ También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (l
      "NumeroCaja": 2
    }
    ```
+
+---
+
+## App de celular (Android)
+
+La app **Afin POS** para celular muestra los **reportes** en el celular: lo vendido y la ganancia (hoy, ayer,
+7 días, este mes, mes pasado), medios de pago, ventas por hora o por día, cajeros, lo más vendido, categorías y
+los **cierres de caja** (si cuadró, faltó o sobró plata). Se actualiza deslizando hacia abajo.
+
+- Se ingresa con el **mismo usuario y contraseña de la caja**. Por ahora solo entran usuarios con permiso de
+  **Reportes** (los administradores lo tienen siempre).
+- Funciona con el celular conectado al **WiFi del negocio**: la primera vez pide la IP del PC principal
+  (`cmd` → `ipconfig` → *Dirección IPv4*). Recuerda el servidor y la sesión.
+- **Instalar:** pase el archivo `com.afinpos.movil-Signed.apk` al celular (WhatsApp, cable o Drive), ábralo y
+  permita "instalar apps de orígenes desconocidos". Para actualizar, instale el nuevo encima.
+
+**Fabricar el .apk** (en el PC de desarrollo). La primera vez instale las herramientas de Android:
+```powershell
+dotnet workload install maui-android     # como administrador
+cd src\Supermercado.Movil
+dotnet build -t:InstallAndroidDependencies -f net10.0-android `
+  "-p:AndroidSdkDirectory=$env:LOCALAPPDATA\Android\Sdk" "-p:JavaSdkDirectory=$env:LOCALAPPDATA\Android\jdk" `
+  -p:AcceptAndroidSDKLicenses=True
+```
+Luego, cada vez:
+```powershell
+dotnet publish src\Supermercado.Movil -c Release -f net10.0-android
+# queda en src\Supermercado.Movil\bin\Release\net10.0-android\com.afinpos.movil-Signed.apk
+```
+La app no está en `Supermercado.sln` a propósito: así compilar y probar el resto no exige las herramientas
+de Android.
 
 ---
 
@@ -539,7 +622,8 @@ productos necesita un administrador.
 
 - Devoluciones de ventas de turnos ya cerrados.
 - Pantalla para ver cierres anteriores (por ahora: `GET /api/turnos?fecha=...`).
-- Instalar el servidor como *Servicio de Windows* para que arranque solo (ya está preparado).
 - **Facturación electrónica DIAN:** no está implementada. Ya existe el módulo
   `FacturacionElectronica` en las licencias y cada producto guarda su `PorcentajeIva`.
-- App de celular para actualizar productos (usará esta misma API).
+- App de celular, siguientes fases: productos con la cámara (escanear, crear, cambiar precio, existencias),
+  inventario (conteo, recibir mercancía, por agotarse), ver desde fuera del negocio y exigir el módulo
+  `AppMovil` de la licencia.

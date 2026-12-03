@@ -188,10 +188,13 @@ public static class VentasEndpoints
         };
 
         // Tope de descuento del cajero: por encima de él, un administrador debe autorizar.
-        var topeDescuento = await db.DatosNegocio.AsNoTracking()
+        // Y si el negocio cobra IVA: si no (no responsable de IVA), la venta se guarda sin IVA.
+        var negocio = await db.DatosNegocio.AsNoTracking()
             .Where(d => d.Id == DatosNegocio.IdUnico)
-            .Select(d => (decimal?)d.DescuentoMaximoCajero)
-            .FirstOrDefaultAsync(ct) ?? DatosNegocioDto.DescuentoMaximoPorDefecto;
+            .Select(d => new { d.DescuentoMaximoCajero, d.CobraIva })
+            .FirstOrDefaultAsync(ct);
+        var topeDescuento = negocio?.DescuentoMaximoCajero ?? DatosNegocioDto.DescuentoMaximoPorDefecto;
+        var cobraIva = negocio?.CobraIva ?? true;
         var pasaDelTope = false;
 
         foreach (var linea in datos.Lineas)
@@ -206,7 +209,8 @@ public static class VentasEndpoints
             if (CalculadoraVenta.PorcentajeDescontado(sinDescuento, descuento) > topeDescuento)
                 pasaDelTope = true;
 
-            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, producto.PorcentajeIva, descuento);
+            var porcentajeIva = cobraIva ? producto.PorcentajeIva : 0m;
+            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, porcentajeIva, descuento);
             venta.Detalles.Add(new VentaDetalle
             {
                 ProductoId = producto.Id,
@@ -215,7 +219,7 @@ public static class VentasEndpoints
                 Cantidad = linea.Cantidad,
                 PrecioUnitario = producto.PrecioVenta,
                 CostoUnitario = producto.Costo,
-                PorcentajeIva = producto.PorcentajeIva,
+                PorcentajeIva = porcentajeIva,
                 Descuento = descuento,
                 PorcentajeDescuento = descuento > 0 && linea.Descuento?.Tipo == TipoDescuento.Porcentaje
                     ? linea.Descuento.Valor
@@ -394,7 +398,7 @@ public static class VentasEndpoints
                 .OrderByDescending(v => v.Id)
                 .Take(MaximoEnListado)
                 .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count,
-                    v.AnuladaEl != null))
+                    v.AnuladaEl != null, v.Pagos.Select(p => new PagoDto(p.MetodoPago, p.Valor, null)).ToList()))
                 .ToListAsync(ct);
             return Results.Ok(delTurno);
         }
@@ -413,7 +417,7 @@ public static class VentasEndpoints
             .OrderByDescending(v => v.Id)
             .Take(MaximoEnListado)
             .Select(v => new VentaResumenDto(v.Id, v.FechaHora, v.NumeroCaja, v.Total, v.MetodoPago, v.Detalles.Count,
-                v.AnuladaEl != null))
+                v.AnuladaEl != null, v.Pagos.Select(p => new PagoDto(p.MetodoPago, p.Valor, null)).ToList()))
             .ToListAsync(ct);
 
         return Results.Ok(ventas);

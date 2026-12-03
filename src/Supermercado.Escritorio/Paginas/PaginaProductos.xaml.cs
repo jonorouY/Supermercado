@@ -53,6 +53,11 @@ public partial class PaginaProductos : UserControl, IPagina
     public PaginaProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
     {
         InitializeComponent();
+        if (!AjustesPrograma.CobraIva)
+        {
+            EtiquetaPrecio.Text = "Precio de venta";
+            CajaPrecio.ToolTip = "Precio al público. Ej: 2800 o 2.800";
+        }
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
         if (soloStockBajo)
@@ -483,7 +488,10 @@ public partial class PaginaProductos : UserControl, IPagina
         var activos = _productos.Count(p => p.Activo);
         var desactivados = _productos.Count - activos;
         var maximo = _productos.Count >= ClienteApi.MaximoProductosPorBusqueda ? " (los primeros; escriba para buscar otros)" : "";
-        TextoSubtitulo.Text = (activos == 1 ? "1 producto activo" : $"{activos} productos activos") +
+        var buscando = !string.IsNullOrWhiteSpace(_ultimaBusqueda);
+        TextoSubtitulo.Text = (buscando
+                                  ? (activos == 1 ? "1 producto encontrado" : $"{activos} productos encontrados")
+                                  : (activos == 1 ? "1 producto activo" : $"{activos} productos activos")) +
                               (_verDesactivados ? $" · {desactivados} desactivados" : "") + maximo;
         TextoListaVacia.Text = FiltroStockBajo.IsChecked == true
             ? "Ningún producto está en stock bajo.\n(Solo salen los que tienen un mínimo y llegaron a él.)"
@@ -569,7 +577,8 @@ public partial class PaginaProductos : UserControl, IPagina
             TextoTituloFormulario.Text = producto is null ? "NUEVO PRODUCTO" : "EDITAR PRODUCTO";
 
             IvaOtro.Visibility = Visibility.Collapsed;
-            var iva = producto?.PorcentajeIva ?? 19m;
+            // Un producto nuevo de un negocio que no cobra IVA queda en 0 % (el campo ni se ve).
+            var iva = producto?.PorcentajeIva ?? (AjustesPrograma.CobraIva ? 19m : 0m);
             var opcion = iva switch { 0m => Iva0, 5m => Iva5, 19m => Iva19, _ => null };
             if (opcion is null)
             {

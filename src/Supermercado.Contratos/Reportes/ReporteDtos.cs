@@ -4,7 +4,10 @@ namespace Supermercado.Contratos.Reportes;
 
 /// <summary>
 /// Reporte de ventas entre dos fechas (incluidas). No cuenta las ventas anuladas (se informan aparte).
-/// Ganancia = lo vendido − (cantidad × costo que tenía el producto al venderlo).
+/// Ganancia = lo vendido SIN IVA − (cantidad × costo que tenía el producto al venderlo). El IVA cobrado no es del
+/// negocio (se le paga a la DIAN), así que no cuenta como ganancia. Si el negocio no cobra IVA (Ajustes), lo vendido
+/// ya va sin IVA.
+/// CobraIva dice si el negocio cobra IVA hoy (Ajustes del programa): si no, el IVA no se muestra en ningún reporte.
 /// </summary>
 public sealed record ReporteVentasDto(
     DateOnly Desde,
@@ -27,10 +30,11 @@ public sealed record ReporteVentasDto(
     IReadOnlyList<VentasPorHoraDto>? PorHora = null,
     int ProductosSinVentas = 0,
     IReadOnlyList<string>? EjemplosSinVentas = null,
-    IReadOnlyList<VentasPorCategoriaDto>? PorCategoria = null)
+    IReadOnlyList<VentasPorCategoriaDto>? PorCategoria = null,
+    bool CobraIva = true)
 {
-    /// <summary>Ganancia como porcentaje de lo vendido.</summary>
-    public decimal MargenPorcentaje => TotalVentas == 0 ? 0 : Math.Round(Ganancia * 100 / TotalVentas, 1);
+    /// <summary>Ganancia como porcentaje de lo vendido sin IVA.</summary>
+    public decimal MargenPorcentaje => Subtotal == 0 ? 0 : Math.Round(Ganancia * 100 / Subtotal, 1);
 
     public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Math.Round(TotalVentas / CantidadVentas, 0);
 }
@@ -52,18 +56,24 @@ public sealed record VentasPorCajeroDto(string Cajero, int CantidadVentas, decim
 }
 
 /// <summary>Un producto vendido en el periodo (con el nombre que tiene hoy).</summary>
+/// <param name="TotalSinIva">Lo vendido sin IVA (la ganancia y el margen se calculan sobre esto).</param>
 public sealed record ProductoVendidoDto(int ProductoId, string CodigoBarras, string Nombre, decimal Cantidad, decimal Total,
-    decimal Ganancia);
+    decimal Ganancia, decimal TotalSinIva = 0)
+{
+    /// <summary>Ganancia como porcentaje de lo vendido sin IVA.</summary>
+    public decimal MargenPorcentaje => (TotalSinIva > 0 ? TotalSinIva : Total) is var b && b == 0 ? 0 : Math.Round(Ganancia * 100 / b, 1);
+}
 /// <summary>
 /// Lo vendido de una categoría en el periodo. <see cref="CategoriaId"/> null = productos sin categoría.
 /// La categoría es la que el producto tiene hoy (si se cambió, sus ventas viejas cuentan en la nueva).
 /// </summary>
 public sealed record VentasPorCategoriaDto(int? CategoriaId, string Nombre, int Productos, decimal Cantidad, decimal Total,
-    decimal Ganancia)
+    decimal Ganancia, decimal TotalSinIva = 0)
 {
     public const string SinCategoria = "Sin categoría";
 
-    public decimal MargenPorcentaje => Total == 0 ? 0 : Math.Round(Ganancia * 100 / Total, 1);
+    /// <summary>Ganancia como porcentaje de lo vendido sin IVA.</summary>
+    public decimal MargenPorcentaje => (TotalSinIva > 0 ? TotalSinIva : Total) is var b && b == 0 ? 0 : Math.Round(Ganancia * 100 / b, 1);
 }
 
 

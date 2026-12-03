@@ -243,6 +243,32 @@ public class TiqueteTests
         Assert.Equal("Línea 1\nLínea 2", limpio.Encabezado);
     }
 
+    [Fact]
+    public void Si_el_negocio_no_cobra_iva_el_tiquete_no_lo_muestra()
+    {
+        var sinIva = Negocio with { CobraIva = false, Encabezado = "Horario: 7 a. m. a 9 p. m." };
+        var venta = Venta() with
+        {
+            Subtotal = 1_200_000m,
+            TotalIva = 0m,
+            DesgloseIva = [new ResumenIvaDto(0m, 1_200_000m, 0m, 1_200_000m)],
+        };
+
+        var texto = string.Join("\n", DisenoTiquete.Venta(sinIva, venta, "Ana", 42).Select(l => l.Texto));
+        var cierre = string.Join("\n", DisenoTiquete.Cierre(sinIva, Turno() with { TotalIva = 0m }, 42).Select(l => l.Texto));
+
+        Assert.DoesNotContain("IVA", texto);
+        Assert.DoesNotContain("Tarifa", texto);
+        Assert.Contains("TOTAL", texto);
+        Assert.DoesNotContain("IVA incluido", cierre);
+
+        // Una venta vieja que sí tenía IVA lo sigue mostrando al reimprimirla.
+        Assert.Contains("IVA", string.Join("\n", DisenoTiquete.Venta(sinIva, Venta(), "Ana", 42).Select(l => l.Texto)));
+        // Y la opción viene marcada por defecto y se conserva al limpiar.
+        Assert.True(new DatosNegocioDto("Tienda").CobraIva);
+        Assert.False(sinIva.Limpio().CobraIva);
+    }
+
     private static void RevisarAncho(IReadOnlyList<LineaTiquete> lineas, int columnas)
     {
         Assert.NotEmpty(lineas);

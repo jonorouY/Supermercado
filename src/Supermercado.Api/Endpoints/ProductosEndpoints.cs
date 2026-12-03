@@ -208,8 +208,8 @@ public static class ProductosEndpoints
             consulta = consulta.Where(p => p.StockMinimo > 0 && p.Stock <= p.StockMinimo);
             if (!string.IsNullOrWhiteSpace(buscar))
             {
-                var filtro = $"%{buscar.Trim()}%";
-                consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, filtro) || EF.Functions.ILike(p.CodigoBarras, filtro));
+                var filtro = Busqueda.Patron(buscar);
+                consulta = consulta.Where(p => EF.Functions.Like(PosDbContext.SinTildes(p.Nombre), filtro) || EF.Functions.ILike(p.CodigoBarras, filtro));
             }
             return Results.Ok((await consulta
                 .OrderBy(p => p.Stock - p.StockMinimo).ThenBy(p => p.Nombre)
@@ -222,8 +222,8 @@ public static class ProductosEndpoints
 
         if (!string.IsNullOrWhiteSpace(buscar))
         {
-            var texto = $"%{buscar.Trim()}%";
-            consulta = consulta.Where(p => EF.Functions.ILike(p.Nombre, texto) || EF.Functions.ILike(p.CodigoBarras, texto));
+            var texto = Busqueda.Patron(buscar);
+            consulta = consulta.Where(p => EF.Functions.Like(PosDbContext.SinTildes(p.Nombre), texto) || EF.Functions.ILike(p.CodigoBarras, texto));
         }
 
         // Se leen los productos (con su categoría) y luego se convierten.

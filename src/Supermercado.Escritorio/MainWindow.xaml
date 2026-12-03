@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Afin POS"
         Icon="Recursos/afin-pos.png"
-        Width="1440" Height="860" MinWidth="1180" MinHeight="680"
+        Width="1440" Height="860" MinWidth="1000" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
         FontSize="15"
@@ -21,14 +21,15 @@
         <Border Background="{StaticResource Oscuro}">
             <DockPanel Margin="10,18,10,14">
                 <!-- Logo -->
-                <Image DockPanel.Dock="Top" Source="Recursos/afin-pos.png" Width="58" Height="58" Margin="0,0,0,26"
+                <!-- En pantallas bajitas (portátiles) el menú se encoge solo: ver AjustarMenu en MainWindow.xaml.cs -->
+                <Image x:Name="LogoMenu" DockPanel.Dock="Top" Source="Recursos/afin-pos.png" Width="58" Height="58" Margin="0,0,0,26"
                        RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Afin POS" />
 
                 <!-- Usuario (abajo): tocarlo = cambiar de usuario -->
                 <Button DockPanel.Dock="Bottom" Style="{StaticResource BotonMenu}" Click="CambiarUsuario_Click"
                         ToolTip="Cambiar de usuario (F7). El turno sigue abierto.">
                     <StackPanel>
-                        <Grid Width="48" Height="48" HorizontalAlignment="Center">
+                        <Grid x:Name="AvatarMenu" Width="48" Height="48" HorizontalAlignment="Center">
                             <Ellipse Fill="{StaticResource Acento}" />
                             <TextBlock x:Name="TextoInicial" Text="?" FontSize="20" FontWeight="Bold" Foreground="White"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -42,8 +43,8 @@
                     </StackPanel>
                 </Button>
 
-                <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
-                <StackPanel>
+                <ScrollViewer x:Name="DesplazarMenu" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel x:Name="PanelMenu">
                     <Button x:Name="MenuVender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
                         <StackPanel>
                             <TextBlock Text="&#xE7BF;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
@@ -69,7 +70,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Height="1" Background="{StaticResource OscuroHover}" Margin="10,14" />
+                    <Border x:Name="SeparadorMenu" Height="1" Background="{StaticResource OscuroHover}" Margin="10,14" />
 
                     <Button x:Name="MenuProductos" Style="{StaticResource BotonMenu}" Click="Productos_Click" ToolTip="Productos, inventario, categorías y proveedores (F8)">
                         <StackPanel>
@@ -117,7 +118,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="28" />
-                <ColumnDefinition Width="500" />
+                <ColumnDefinition x:Name="ColumnaRecibo" Width="500" />
             </Grid.ColumnDefinitions>
 
             <!-- ─────────── Izquierda ─────────── -->
@@ -180,25 +181,27 @@
                         </Button>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- DockPanel (no StackPanel): así el texto del turno se corta con "…" si no cabe, en vez de taparse -->
+                    <DockPanel VerticalAlignment="Center">
                         <TextBlock Text="Afin" FontSize="28" FontWeight="Bold" />
                         <TextBlock Text=" POS" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Acento}" />
-                        <TextBlock x:Name="TextoTurno" FontSize="15" Foreground="{StaticResource TextoSuave}"
-                                   VerticalAlignment="Center" Margin="14,4,0,0" />
-                    </StackPanel>
+                        <TextBlock x:Name="TextoTurno" FontSize="15" Foreground="{StaticResource TextoSuave}" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" Margin="14,4,12,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </DockPanel>
                 </DockPanel>
 
                 <!-- Barra de estado (abajo) -->
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource TextoEtiqueta}"
                                Text="F6 Turno/cierre · F7 Cambiar usuario · F9 Retiros" />
-                    <StackPanel Orientation="Horizontal">
+                    <DockPanel>
                         <Ellipse x:Name="PuntoConexion" Width="9" Height="9" Fill="{StaticResource TextoSuave}" VerticalAlignment="Center" />
                         <TextBlock x:Name="TextoEstado" FontSize="13" FontWeight="SemiBold" Margin="7,0,0,0" />
                         <TextBlock Text=" · " Style="{StaticResource TextoEtiqueta}" />
                         <TextBlock x:Name="TextoServidor" Style="{StaticResource TextoEtiqueta}" />
-                        <TextBlock x:Name="TextoLicencia" Style="{StaticResource TextoEtiqueta}" Margin="26,0,0,0" />
-                    </StackPanel>
+                        <TextBlock x:Name="TextoLicencia" Style="{StaticResource TextoEtiqueta}" Margin="26,0,12,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </DockPanel>
                 </DockPanel>
 
                 <!-- Buscador (el lector de código escribe aquí) y búsqueda por nombre -->
@@ -206,7 +209,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="340" />
+                        <ColumnDefinition x:Name="ColumnaBuscarNombre" Width="340" />
                     </Grid.ColumnDefinitions>
                     <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Oscuro}" BorderThickness="2" CornerRadius="16">
                         <DockPanel Margin="24,0,20,0">
@@ -305,7 +308,7 @@
                     </Border>
 
                     <!-- Acciones -->
-                    <UniformGrid Columns="4" Margin="-8,16,-8,0">
+                    <UniformGrid x:Name="TarjetasAcciones" Columns="4" Margin="-8,16,-8,0">
                         <Button Style="{StaticResource BotonTarjeta}" Margin="8,0" Click="Cantidad_Click" ToolTip="Cambiar la cantidad del producto seleccionado (F3)">
                             <StackPanel>
                                 <DockPanel>
@@ -421,7 +424,7 @@
                         <DockPanel TextElement.FontFamily="{StaticResource Recibo}">
                             <!-- Encabezado del recibo -->
                             <StackPanel DockPanel.Dock="Top">
-                                <Image Source="Recursos/afin-pos.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <Image x:Name="LogoRecibo" Source="Recursos/afin-pos.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
                                 <TextBlock x:Name="TextoReciboVenta" Text="Venta 1" FontFamily="Segoe UI" FontSize="22" FontWeight="Bold"
                                            HorizontalAlignment="Center" Margin="0,8,0,0" />
                                 <TextBlock x:Name="TextoReciboInfo" FontSize="12" Foreground="{StaticResource TextoSuave}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0" />
@@ -442,7 +445,7 @@
                                     </Grid.RowDefinitions>
                                     <TextBlock Text="Artículos" FontSize="13" Foreground="{StaticResource TextoSuave}" />
                                     <TextBlock x:Name="TextoArticulos" Grid.Column="1" FontSize="13" Text="0" />
-                                    <TextBlock Grid.Row="1" Text="Subtotal (sin IVA)" FontSize="13" Foreground="{StaticResource TextoSuave}" Margin="0,5,0,0" />
+                                    <TextBlock x:Name="EtiquetaSubtotal" Grid.Row="1" Text="Subtotal (sin IVA)" FontSize="13" Foreground="{StaticResource TextoSuave}" Margin="0,5,0,0" />
                                     <TextBlock x:Name="TextoSubtotal" Grid.Row="1" Grid.Column="1" FontSize="13" Text="$ 0" Margin="0,5,0,0" />
                                 </Grid>
                                 <ItemsControl x:Name="ListaIva">
@@ -459,7 +462,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Grid Margin="0,5,0,0">
+                                <Grid x:Name="FilaTotalIva" Margin="0,5,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -486,6 +489,7 @@
                                 <ListBox x:Name="TablaCarrito" BorderThickness="0" Background="Transparent" Focusable="False" Margin="-13,0,-13,0" Language="es-CO"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          SelectionChanged="TablaCarrito_SelectionChanged"
+                                         PreviewMouseLeftButtonDown="TablaCarrito_PreviewMouseLeftButtonDown"
                                          PreviewMouseLeftButtonUp="TablaCarrito_PreviewMouseLeftButtonUp">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
@@ -596,26 +600,27 @@
                     </Button>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center">
                     <TextBlock Text="Afin" FontSize="28" FontWeight="Bold" />
                     <TextBlock Text=" POS" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Acento}" />
                     <TextBlock Text="{Binding Text, ElementName=TextoTurno}" FontSize="15" Foreground="{StaticResource TextoSuave}"
-                               VerticalAlignment="Center" Margin="14,4,0,0" />
-                </StackPanel>
+                               VerticalAlignment="Center" Margin="14,4,12,0" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </DockPanel>
 
             <!-- Barra de estado (la misma de la venta) -->
             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource TextoEtiqueta}"
                            Text="F6 Turno/cierre · F7 Cambiar usuario · F11 Ventas del turno" />
-                <StackPanel Orientation="Horizontal">
+                <DockPanel>
                     <Ellipse Width="9" Height="9" Fill="{Binding Fill, ElementName=PuntoConexion}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Text, ElementName=TextoEstado}" Foreground="{Binding Foreground, ElementName=TextoEstado}"
                                FontSize="13" FontWeight="SemiBold" Margin="7,0,0,0" />
                     <TextBlock Text=" · " Style="{StaticResource TextoEtiqueta}" />
                     <TextBlock Text="{Binding Text, ElementName=TextoServidor}" Style="{StaticResource TextoEtiqueta}" />
-                    <TextBlock Text="{Binding Text, ElementName=TextoLicencia}" Style="{StaticResource TextoEtiqueta}" Margin="26,0,0,0" />
-                </StackPanel>
+                    <TextBlock Text="{Binding Text, ElementName=TextoLicencia}" Style="{StaticResource TextoEtiqueta}" Margin="26,0,12,0"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </DockPanel>
 
             <ContentControl x:Name="ContenedorPagina" Focusable="False" />
