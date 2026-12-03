@@ -11,9 +11,19 @@
 
 .PARAMETER Instalacion
     Carpeta donde quedó instalado el programa (la que tiene PostgreSQL\ y Servidor\).
+
+.PARAMETER Administrador
+    Opcional. Archivo JSON temporal con el primer administrador ({ Nombre, NombreUsuario, Clave }) que escribió
+    el instalador. Se crea en el servidor y el archivo se borra siempre, salga bien o mal.
+    La contraseña nunca se escribe en el registro.
+
+.NOTES
+    Termina con 0 si todo quedó listo, 1 si el servidor no quedó listo y 2 si el servidor quedó listo pero no se
+    pudo crear el administrador (la caja lo pedirá al abrir).
 #>
 param(
-    [Parameter(Mandatory)] [string] $Instalacion
+    [Parameter(Mandatory)] [string] $Instalacion,
+    [string] $Administrador
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +48,7 @@ New-Item -ItemType Directory -Force $Datos | Out-Null
 function Escribir([string] $Mensaje) {
     $linea = "[{0:yyyy-MM-dd HH:mm:ss}] {1}" -f (Get-Date), $Mensaje
     Add-Content -Path $Registro -Value $linea -Encoding utf8
-    Write-Output $linea
+    Write-Host $linea # a la pantalla, no como resultado: si no, se mezcla con lo que devuelven las funciones
 }
 
 function Ejecutar([string] $Programa, [string[]] $Argumentos) {
@@ -64,6 +74,29 @@ function New-Clave {
 function Protect-Archivo([string] $Ruta) {
     # Solo el sistema (el servicio del servidor) y los administradores pueden leerlo: tiene la contraseña.
     Ejecutar icacls.exe @($Ruta, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '/grant:r', '*S-1-5-32-544:F') | Out-Null
+}
+
+function New-Administrador([string] $Archivo) {
+    # Devuelve $true si el administrador quedó creado (o ya había usuarios). Nunca escribe la contraseña.
+    try {
+        $datos = Get-Content -LiteralPath $Archivo -Raw -Encoding UTF8 | ConvertFrom-Json
+        $cuerpo = [Text.Encoding]::UTF8.GetBytes((@{
+            nombre = $datos.Nombre; nombreUsuario = $datos.NombreUsuario; clave = $datos.Clave } | ConvertTo-Json -Compress))
+        Invoke-RestMethod "http://127.0.0.1:$PuertoServidor/api/sesion/administrador-inicial" -Method Post -Body $cuerpo `
+            -ContentType 'application/json; charset=utf-8' -TimeoutSec 30 -UseBasicParsing | Out-Null
+        Escribir "Administrador '$($datos.NombreUsuario)' creado."
+        return $true
+    }
+    catch {
+        $codigo = $null
+        if ($_.Exception.Response) { $codigo = [int]$_.Exception.Response.StatusCode }
+        if ($codigo -eq 409) {
+            Escribir 'El administrador no se creó porque la base de datos ya tenía usuarios (se ingresa con ellos).'
+            return $true
+        }
+        Escribir "AVISO: no se pudo crear el administrador ($($_.Exception.Message)). La caja lo pedirá al abrir."
+        return $false
+    }
 }
 
 try {
@@ -152,9 +185,21 @@ try {
         throw "El servidor no respondió en 60 segundos. Revise el Visor de eventos de Windows (Aplicación, origen $ServicioServidor)."
     }
     Escribir "Listo: el servidor responde en el puerto $PuertoServidor."
+
+    # ── 7. Primer administrador (solo en una instalación nueva). Desde este mismo PC: el servidor solo lo acepta así.
+    if ($Administrador) {
+        if (-not (New-Administrador $Administrador)) {
+            exit 2
+        }
+    }
     exit 0
 }
 catch {
     Escribir "ERROR: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if ($Administrador -and (Test-Path -LiteralPath $Administrador)) {
+        Remove-Item -LiteralPath $Administrador -Force -ErrorAction SilentlyContinue
+    }
 }
