@@ -37,7 +37,8 @@ public sealed record GuardarProductoDto(
     int? Version = null,
     decimal? StockMinimo = null,
     string? CodigoBalanza = null,
-    string? Categoria = null)
+    string? Categoria = null,
+    bool? EsGranel = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -99,6 +100,8 @@ public sealed record GuardarProductoDto(
 
         if (Productos.CodigoBalanza.Revisar(CodigoBalanza) is { } errorBalanza)
             errores[nameof(CodigoBalanza)] = [errorBalanza];
+        else if (EsGranel == false && !string.IsNullOrWhiteSpace(CodigoBalanza))
+            errores[nameof(EsGranel)] = ["Marca el producto como granel para asignarle un código de báscula."];
 
         if (GuardarCategoriaDto.Limpiar(Categoria).Length > GuardarCategoriaDto.MaximoNombre)
             errores[nameof(Categoria)] = [$"El nombre de la categoría puede tener máximo {GuardarCategoriaDto.MaximoNombre} letras."];

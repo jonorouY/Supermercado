@@ -1,0 +1,108 @@
+<Window x:Class="Supermercado.Escritorio.Ventanas.VentanaGranel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Granel · venta por peso" ShowInTaskbar="False" WindowStyle="None"
+        AllowsTransparency="True" ResizeMode="NoResize" Background="#801F1B18"
+        SourceInitialized="Window_SourceInitialized" Loaded="Window_Loaded" PreviewKeyDown="Ventana_PreviewKeyDown">
+    <Grid Margin="28">
+        <Border Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1"
+                CornerRadius="22" MaxWidth="1080" MaxHeight="675" VerticalAlignment="Center">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="23,16">
+                    <Button DockPanel.Dock="Right" Content="Cancelar · Esc" Padding="12,7" Click="Cancelar_Click" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Granel · venta por peso" FontSize="25" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="Subtitulo" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextoSuave}" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.78*" />
+                        <ColumnDefinition Width="1.45*" />
+                    </Grid.ColumnDefinitions>
+                    <Border BorderBrush="{StaticResource Borde}" BorderThickness="0,1,1,1" Padding="20,14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="PRODUCTO A GRANEL" FontWeight="SemiBold" Foreground="{StaticResource AcentoTexto}" />
+                            <TextBox Grid.Row="1" x:Name="Buscar" Margin="0,8,0,6" Padding="10" FontSize="16"
+                                     AutomationProperties.Name="Buscar producto a granel" TextChanged="Buscar_TextChanged" />
+                            <TextBlock Grid.Row="2" x:Name="EstadoBusqueda" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <ListBox Grid.Row="3" x:Name="Productos" BorderThickness="0" SelectionChanged="Productos_SelectionChanged"
+                                     MouseDoubleClick="Productos_MouseDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="6,8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Nombre}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding PrecioVenta, StringFormat='{}{0:C0} /kg'}" Language="es-CO"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="3"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,1">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="23,14,23,15">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <RadioButton x:Name="PorPeso" Content="Por peso (kg)" IsChecked="True" Checked="Modo_Checked" Margin="0,0,12,0"/>
+                                        <RadioButton Content="Por valor ($)" Checked="Modo_Checked"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="EtiquetaMedida" Text="PESO (KG)" FontWeight="SemiBold" Foreground="{StaticResource AcentoTexto}"/>
+                                </DockPanel>
+                                <Grid Margin="0,13,0,9">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBox x:Name="Medida" FontSize="44" FontWeight="Bold" Padding="10,4"
+                                             TextChanged="Calculo_Cambio" AutomationProperties.Name="Peso o valor"/>
+                                    <Border Grid.Column="1" Background="{StaticResource Oscuro}" CornerRadius="12" Margin="10,0,0,0" Padding="8">
+                                        <Button Content="Leer báscula · F2" x:Name="LeerBascula" Padding="9,5" Click="LeerBascula_Click"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="Escribe el peso o envíalo desde una báscula en modo teclado. También puedes escanear una etiqueta en el buscador." Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="PanelTara" Orientation="Horizontal" Margin="0,12,0,0">
+                                    <CheckBox x:Name="RestarTara" Content="Restar empaque (tara en kg)" Click="Calculo_Cambio" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="Tara" Width="85" Padding="7,4" Margin="8,0,0,0" Text="0"
+                                             IsEnabled="{Binding IsChecked, ElementName=RestarTara}" TextChanged="Calculo_Cambio"
+                                             AutomationProperties.Name="Tara en kilogramos"/>
+                                </StackPanel>
+                                <Border Background="{StaticResource Chip}" CornerRadius="12" Padding="13,10" Margin="0,13,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="Desglose" Text="Escoge un producto y digita el peso" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Column="1" x:Name="Total" FontSize="29" FontWeight="Bold" Margin="9,0,0,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="Error" Style="{StaticResource TextoErrorCampo}" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,13">
+                    <Button Content="Cancelar" Padding="22,10" Click="Cancelar_Click" Margin="0,0,10,0"/>
+                    <Button x:Name="Agregar" Content="Agregar a la venta  ↵" Padding="20,10" Style="{StaticResource BotonPrincipal}" Click="Agregar_Click"/>
+                </StackPanel>
+                <Border Grid.Row="3" Background="{StaticResource Oscuro}" CornerRadius="0,0,21,21" Padding="20,8">
+                    <TextBlock Text="↑ ↓ Escoger producto    ·    F2 Leer báscula    ·    Enter Agregar    ·    Esc Cancelar" Foreground="White" TextWrapping="Wrap"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

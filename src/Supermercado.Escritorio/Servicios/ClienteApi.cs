@@ -286,7 +286,7 @@ public sealed class ClienteApi : IDisposable
     /// <param name="soloStockBajo">Solo los que llegaron a su mínimo (hay que pedir), del más urgente al menos.</param>
     /// <param name="categoriaId">Solo los de esa categoría; 0 = los que no tienen categoría; null = todos.</param>
     public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, bool incluirInactivos = false,
-        bool soloStockBajo = false, int? categoriaId = null, CancellationToken ct = default)
+        bool soloStockBajo = false, int? categoriaId = null, CancellationToken ct = default, bool soloGranel = false)
     {
         var url = Relativa(Rutas.Productos) + $"?tamano={MaximoProductosPorBusqueda}";
         if (categoriaId is not null)
@@ -295,6 +295,8 @@ public sealed class ClienteApi : IDisposable
             url += "&incluirInactivos=true";
         if (soloStockBajo)
             url += "&stockBajo=true";
+        if (soloGranel)
+            url += "&granel=true";
         if (!string.IsNullOrWhiteSpace(buscar))
             url += "&buscar=" + Uri.EscapeDataString(buscar.Trim());
 

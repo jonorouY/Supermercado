@@ -323,6 +323,9 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.Property<DateTimeOffset>("CreadoEl")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("EsGranel")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -741,7 +744,7 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
-                    b.Property<int>("ProductoId")
+                    b.Property<int?>("ProductoId")
                         .HasColumnType("integer");
 
                     b.Property<decimal>("Total")
@@ -968,8 +971,7 @@ namespace Supermercado.Api.Datos.Migraciones
                     b.HasOne("Supermercado.Api.Dominio.Producto", "Producto")
                         .WithMany()
                         .HasForeignKey("ProductoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Supermercado.Api.Dominio.Venta", null)
                         .WithMany("Detalles")

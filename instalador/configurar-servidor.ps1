@@ -19,7 +19,7 @@
 
 .NOTES
     Termina con 0 si todo quedó listo, 1 si el servidor no quedó listo y 2 si el servidor quedó listo pero no se
-    pudo crear el administrador (la caja lo pedirá al abrir).
+    pudo crear el administrador (la caja lo pedirá al abrir), o 3 si otro proceso usa el puerto del servidor.
 #>
 param(
     [Parameter(Mandatory)] [string] $Instalacion,
@@ -63,6 +63,15 @@ function Test-Servicio([string] $Nombre) {
     return $null -ne (Get-Service -Name $Nombre -ErrorAction SilentlyContinue)
 }
 
+function Get-ProcesosPuertoServidor {
+    Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq $PuertoServidor |
+        Select-Object -ExpandProperty OwningProcess -Unique
+}
+
+function Get-ProcesoServicioServidor {
+    (Get-CimInstance Win32_Service -Filter "Name='$ServicioServidor'").ProcessId
+}
+
 function New-Clave {
     # 32 letras y números con el generador seguro del sistema.
     $letras = [char[]] 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
@@ -101,6 +110,13 @@ function New-Administrador([string] $Archivo) {
 
 try {
     Escribir "=== Configurando el PC principal (instalado en $Instalacion) ==="
+
+    $procesosPuerto = @(Get-ProcesosPuertoServidor)
+    $procesoServicio = Get-ProcesoServicioServidor
+    if ($procesosPuerto | Where-Object { $_ -ne $procesoServicio }) {
+        Escribir "ERROR: otro programa usa el puerto $PuertoServidor (PID: $($procesosPuerto -join ', '))."
+        exit 3
+    }
 
     # ── 1. Carpeta de datos compartida: las cajas guardan ahí la impresora y los usuarios recientes.
     Ejecutar icacls.exe @($Datos, '/grant', '*S-1-5-32-545:(OI)(CI)M') | Out-Null
@@ -172,9 +188,19 @@ try {
         'protocol=TCP', "localport=$PuertoServidor", 'remoteip=localsubnet', 'profile=any') | Out-Null
     Escribir "Firewall: puerto $PuertoServidor abierto para la red local."
 
-    # ── 6. ¿Responde? La primera vez crea las tablas, puede tardar unos segundos.
+    # ── 6. Verificar que responde el servicio recién instalado. La primera vez crea las tablas.
     $listo = $false
     for ($i = 0; $i -lt 60 -and -not $listo; $i++) {
+        $procesoServicio = Get-ProcesoServicioServidor
+        $procesosPuerto = @(Get-ProcesosPuertoServidor)
+        if ($procesosPuerto | Where-Object { $_ -ne $procesoServicio }) {
+            Escribir "ERROR: otro programa usa el puerto $PuertoServidor (PID: $($procesosPuerto -join ', '))."
+            exit 3
+        }
+        if (-not ($procesoServicio -and $procesosPuerto -contains $procesoServicio)) {
+            Start-Sleep -Seconds 1
+            continue
+        }
         try {
             $respuesta = Invoke-WebRequest "http://127.0.0.1:$PuertoServidor/api/salud" -UseBasicParsing -TimeoutSec 2
             $listo = $respuesta.StatusCode -eq 200

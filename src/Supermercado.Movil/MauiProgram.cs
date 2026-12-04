@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using ZXing.Net.Maui.Controls;
 
 namespace Supermercado.Movil;
 
@@ -17,6 +18,7 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+            .UseBarcodeReader()
             .ConfigureFonts(fuentes =>
             {
                 fuentes.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");

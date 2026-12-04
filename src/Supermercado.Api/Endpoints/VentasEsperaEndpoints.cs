@@ -7,6 +7,7 @@ using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Endpoints;
@@ -45,7 +46,7 @@ public static class VentasEsperaEndpoints
             .ToListAsync(ct);
 
         var lineasPorVenta = esperas.ToDictionary(e => e.Fila.Id, e => LeerLineas(e.Fila.Lineas));
-        var ids = lineasPorVenta.Values.SelectMany(l => l).Select(l => l.ProductoId).Distinct().ToList();
+        var ids = lineasPorVenta.Values.SelectMany(l => l).Where(l => l.Comun is null).Select(l => l.ProductoId).Distinct().ToList();
         var productos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
@@ -62,7 +63,11 @@ public static class VentasEsperaEndpoints
         if (errores.Count > 0)
             return Results.ValidationProblem(errores);
 
-        var ids = datos.Lineas.Select(l => l.ProductoId).Distinct().ToList();
+        if (!yo.Puede(Permiso.Descuentos) && datos.Lineas.Any(l => l.Comun is not null)
+            && await VentasEndpoints.AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct) is null)
+            return VentasEndpoints.ComunSinAutorizacion();
+
+        var ids = datos.Lineas.Where(l => l.Comun is null).Select(l => l.ProductoId).Distinct().ToList();
         var productos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
@@ -118,9 +123,10 @@ public static class VentasEsperaEndpoints
         var total = 0m;
         foreach (var linea in lineas)
         {
-            if (!productos.TryGetValue(linea.ProductoId, out var p))
+            var precio = linea.Comun?.Precio ?? productos.GetValueOrDefault(linea.ProductoId)?.PrecioVenta;
+            if (precio is null)
                 continue;
-            var sinDescuento = CalculadoraVenta.ValorSinDescuento(p.PrecioVenta, linea.Cantidad);
+            var sinDescuento = CalculadoraVenta.ValorSinDescuento(precio.Value, linea.Cantidad);
             total += sinDescuento - CalculadoraVenta.CalcularDescuento(sinDescuento, linea.Descuento);
         }
 
@@ -133,9 +139,10 @@ public static class VentasEsperaEndpoints
             total,
             lineas.Select(l => new LineaEnEsperaDto(
                     l.ProductoId,
-                    productos.TryGetValue(l.ProductoId, out var p) ? p.Nombre : $"Producto {l.ProductoId} (ya no existe)",
+                    l.Comun?.Nombre ?? productos.GetValueOrDefault(l.ProductoId)?.Nombre ?? $"Producto {l.ProductoId} (ya no existe)",
                     l.Cantidad,
-                    l.Descuento))
+                    l.Descuento,
+                    l.Comun))
                 .ToList(),
             e.ClienteId);
     }

@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Excluye también las salidas anteriores cuando se compila con otro BaseOutputPath. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
     <!-- Permite compilar el cliente WPF desde Linux/CI. En Windows no cambia nada. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- Si en el PC solo está instalado .NET 11 (o más nuevo), el programa corre igual en esa versión. -->

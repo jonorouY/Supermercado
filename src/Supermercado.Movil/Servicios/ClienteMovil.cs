@@ -3,8 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Reportes;
+using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
+using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Movil.Servicios;
 
@@ -14,11 +18,17 @@ namespace Supermercado.Movil.Servicios;
 /// </summary>
 public sealed class ClienteMovil
 {
-    private const string ClaveServidor = "servidor";
-    private const string ClaveSesion = "sesion";
     public const int PuertoPorDefecto = 5080;
 
+    private readonly IAlmacenMovil _almacen;
+    private readonly HttpMessageHandler? _transporte;
     private HttpClient? _http;
+
+    internal ClienteMovil(IAlmacenMovil almacen, HttpMessageHandler? transporte = null)
+    {
+        _almacen = almacen;
+        _transporte = transporte;
+    }
 
     /// <summary>El usuario que ingresó, o null.</summary>
     public UsuarioDto? Usuario { get; private set; }
@@ -28,22 +38,23 @@ public sealed class ClienteMovil
     /// <summary>Carga el servidor guardado (devuelve false si no hay) y, si sigue vigente, la sesión.</summary>
     public async Task<bool> CargarServidorAsync()
     {
-        var servidor = Preferences.Default.Get(ClaveServidor, "");
-        if (servidor.Length == 0 || !Uri.TryCreate(servidor, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(_almacen.LeerServidor(), UriKind.Absolute, out var uri))
             return false;
         UsarServidor(uri);
 
         try
         {
-            var guardada = await SecureStorage.Default.GetAsync(ClaveSesion);
+            var guardada = await _almacen.LeerSesionAsync();
             var sesion = guardada is null ? null : JsonSerializer.Deserialize<SesionDto>(guardada, JsonSerializerOptions.Web);
-            if (sesion is not null && sesion.ExpiraEl > DateTimeOffset.UtcNow)
+            if (sesion is { Usuario: not null } && !string.IsNullOrWhiteSpace(sesion.Token) && sesion.ExpiraEl > DateTimeOffset.UtcNow)
                 PonerSesion(sesion);
+            else if (guardada is not null)
+                _almacen.BorrarSesion();
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or System.Security.SecurityException)
         {
             // El almacenamiento seguro se puede dañar (por ejemplo, al restaurar el celular): se vuelve a ingresar.
-            SecureStorage.Default.Remove(ClaveSesion);
+            _almacen.BorrarSesion();
         }
         return true;
     }
@@ -72,7 +83,7 @@ public sealed class ClienteMovil
     /// <summary>Prueba que en esa dirección responda un servidor de Afin POS y, si responde, la guarda.</summary>
     public async Task ConectarAsync(Uri servidor, CancellationToken ct = default)
     {
-        using var prueba = new HttpClient { BaseAddress = servidor, Timeout = TimeSpan.FromSeconds(6) };
+        using var prueba = CrearHttp(servidor, TimeSpan.FromSeconds(6));
         HttpStatusCode estado;
         try
         {
@@ -89,11 +100,11 @@ public sealed class ClienteMovil
         if (estado != HttpStatusCode.OK)
             throw new ErrorApiException(estado, "En esa dirección respondió algo, pero no es el servidor de Afin POS. Revise la IP.");
 
-        Preferences.Default.Set(ClaveServidor, servidor.ToString());
+        _almacen.GuardarServidor(servidor.ToString());
         UsarServidor(servidor);
     }
 
-    public async Task IngresarAsync(string usuario, string clave, CancellationToken ct = default)
+    public async Task<UsuarioDto> IngresarAsync(string usuario, string clave, CancellationToken ct = default)
     {
         var http = Http;
         http.DefaultRequestHeaders.Authorization = null;
@@ -101,40 +112,161 @@ public sealed class ClienteMovil
         using var respuesta = await EnviarAsync(() => http.PostAsJsonAsync(Relativa(Rutas.Sesion),
             new IniciarSesionDto(usuario.Trim(), clave, 0), ct));
         await AsegurarExitoAsync(respuesta, ct);
-        var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(ct)
-            ?? throw new ErrorApiException(respuesta.StatusCode, "El servidor no devolvió la sesión.");
+        var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(ct);
+        if (sesion is not { Usuario: not null } || string.IsNullOrWhiteSpace(sesion.Token))
+            throw new ErrorApiException(HttpStatusCode.BadGateway, "El servidor no devolvió una sesión válida.");
         PonerSesion(sesion);
-        await SecureStorage.Default.SetAsync(ClaveSesion, JsonSerializer.Serialize(sesion, JsonSerializerOptions.Web));
+        await _almacen.GuardarSesionAsync(JsonSerializer.Serialize(sesion, JsonSerializerOptions.Web));
+        return sesion.Usuario;
     }
 
     /// <summary>Sale de la sesión. Si falla la red no importa: la sesión vence sola.</summary>
     public async Task SalirAsync()
     {
-        SecureStorage.Default.Remove(ClaveSesion);
+        _almacen.BorrarSesion();
         Usuario = null;
-        if (_http?.DefaultRequestHeaders.Authorization is null)
+        var http = _http;
+        if (http?.DefaultRequestHeaders.Authorization is not { } autorizacion)
             return;
+        http.DefaultRequestHeaders.Authorization = null;
         try
         {
             using var corto = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            using var respuesta = await _http.DeleteAsync(Relativa(Rutas.Sesion), corto.Token);
+            using var peticion = new HttpRequestMessage(HttpMethod.Delete, Relativa(Rutas.Sesion));
+            peticion.Headers.Authorization = autorizacion;
+            using var respuesta = await http.SendAsync(peticion, corto.Token);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ObjectDisposedException)
         {
         }
-        _http.DefaultRequestHeaders.Authorization = null;
     }
 
     /// <summary>Olvida el servidor (para conectarse a otro).</summary>
     public async Task OlvidarServidorAsync()
     {
         await SalirAsync();
-        Preferences.Default.Remove(ClaveServidor);
+        _almacen.BorrarServidor();
         _http?.Dispose();
         _http = null;
     }
 
+    public async Task<IReadOnlyList<ProductoDto>> ProductosAsync(string buscar, bool stockBajo, int pagina, int tamano,
+        CancellationToken ct = default)
+    {
+        var ruta = FormattableString.Invariant($"{Relativa(Rutas.Productos)}?pagina={pagina}&tamano={tamano}");
+        if (!string.IsNullOrWhiteSpace(buscar))
+            ruta += $"&buscar={Uri.EscapeDataString(buscar.Trim())}";
+        if (stockBajo)
+            ruta += "&stockBajo=true";
+
+        using var respuesta = await EnviarAsync(() => Http.GetAsync(ruta, ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<List<ProductoDto>>(ct) ?? [];
+    }
+
+    public async Task<ProductoDto?> ProductoPorCodigoAsync(string codigo, CancellationToken ct = default)
+    {
+        var ruta = $"{Relativa(Rutas.Productos)}/codigo/{Uri.EscapeDataString(codigo.Trim())}";
+        using var respuesta = await EnviarAsync(() => Http.GetAsync(ruta, ct));
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct);
+    }
+
+    public Task<List<CategoriaDto>> CategoriasAsync() => ObtenerAsync<List<CategoriaDto>>(Rutas.Categorias);
+
+    public async Task<bool> CobraIvaAsync() =>
+        (await ObtenerAsync<DatosNegocioDto>(Rutas.Negocio)).CobraIva;
+
+    public async Task<ProductoDto> CrearProductoAsync(GuardarProductoDto datos)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            throw new ErrorApiException(HttpStatusCode.BadRequest, string.Join("\n", errores.Values.SelectMany(x => x)));
+        using var respuesta = await EnviarAsync(() => Http.PostAsJsonAsync(Relativa(Rutas.Productos), datos));
+        await AsegurarExitoAsync(respuesta, CancellationToken.None);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>()
+            ?? throw new ErrorApiException(HttpStatusCode.BadGateway, "El servidor no confirmó la creación del producto.");
+    }
+
+    public async Task<ProductoDto> ActualizarProductoAsync(ProductoDto original, GuardarProductoDto datos)
+    {
+        var edicion = datos with
+        {
+            Activo = original.Activo,
+            Version = original.Version,
+            Stock = 0m,
+            StockAnterior = null,
+            CodigoBalanza = null,
+        };
+        var errores = edicion.Validar(original.PrecioVenta);
+        if (errores.Count > 0)
+            throw new ErrorApiException(HttpStatusCode.BadRequest, string.Join("\n", errores.Values.SelectMany(x => x)));
+
+        var ruta = FormattableString.Invariant($"{Relativa(Rutas.Productos)}/{original.Id}");
+        using var respuesta = await EnviarAsync(() => Http.PutAsJsonAsync(ruta, edicion));
+        await AsegurarExitoAsync(respuesta, CancellationToken.None);
+        return await respuesta.Content.ReadFromJsonAsync<ProductoDto>()
+            ?? throw new ErrorApiException(HttpStatusCode.BadGateway, "El servidor no confirmó los cambios del producto.");
+    }
+
+    private async Task<T> ObtenerAsync<T>(string ruta, CancellationToken ct = default) where T : class
+    {
+        using var respuesta = await EnviarAsync(() => Http.GetAsync(Relativa(ruta), ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return await respuesta.Content.ReadFromJsonAsync<T>(ct)
+            ?? throw new ErrorApiException(HttpStatusCode.BadGateway, "El servidor no devolvió los datos solicitados.");
+    }
+
+    public Task<ProductoDto> RecibirMercanciaAsync(int productoId, decimal cantidad, string? nota) =>
+        AjustarStockAsync(productoId, new AjusteStockDto(cantidad, TipoMovimiento.Compra, nota?.Trim()));
+
+    public Task<ProductoDto> ProductoAsync(int id) =>
+        ObtenerAsync<ProductoDto>(FormattableString.Invariant($"{Rutas.Productos}/{id}"));
+
+    public async Task DesactivarProductoAsync(int id)
+    {
+        var ruta = FormattableString.Invariant($"{Relativa(Rutas.Productos)}/{id}");
+        using var respuesta = await EnviarAsync(() => Http.DeleteAsync(ruta));
+        await AsegurarExitoAsync(respuesta, CancellationToken.None);
+    }
+
+    public async Task<ProductoDto> AjustarStockAsync(int productoId, AjusteStockDto datos)
+    {
+        var errores = datos.Validar();
+        if (errores.Count > 0)
+            throw new ErrorApiException(HttpStatusCode.BadRequest, string.Join("\n", errores.Values.SelectMany(x => x)));
+
+        var ruta = FormattableString.Invariant($"{Relativa(Rutas.Productos)}/{productoId}/ajustes-stock");
+        using var respuesta = await EnviarAsync(() => Http.PostAsJsonAsync(ruta, datos));
+        await AsegurarExitoAsync(respuesta, CancellationToken.None);
+
+        // Una respuesta ilegible puede llegar después de que la API haya guardado la entrada.
+        try
+        {
+            if (await respuesta.Content.ReadFromJsonAsync<ProductoDto>() is { } producto && producto.Id == productoId)
+                return producto;
+        }
+        catch (JsonException)
+        {
+        }
+
+        var operacion = datos.Tipo == TipoMovimiento.Compra ? "la entrada de mercancía" : "el ajuste de inventario";
+        throw new ErrorApiException(HttpStatusCode.BadGateway, $"El servidor no confirmó {operacion}.");
+    }
+
     // ───────────────────────────── Reportes ─────────────────────────────
+
+    public Task<TurnoDto> DetalleCierreAsync(long id, CancellationToken ct) =>
+        ObtenerAsync<TurnoDto>(FormattableString.Invariant($"{Rutas.Turnos}/{id}"), ct);
+
+    public Task<List<MovimientoCajaDto>> MovimientosCierreAsync(long id, CancellationToken ct) =>
+        ObtenerAsync<List<MovimientoCajaDto>>(FormattableString.Invariant($"{Rutas.Turnos}/{id}/movimientos"), ct);
+
+    public Task<List<VentaResumenDto>> VentasDelTurnoAsync(long id, CancellationToken ct) =>
+        ObtenerAsync<List<VentaResumenDto>>(FormattableString.Invariant($"{Rutas.Ventas}?turnoId={id}"), ct);
 
     public async Task<ReporteVentasDto> ReporteVentasAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
@@ -153,6 +285,14 @@ public sealed class ClienteMovil
         return await respuesta.Content.ReadFromJsonAsync<List<CierreResumenDto>>(ct) ?? [];
     }
 
+    public async Task<TurnoDto?> TurnoAbiertoDelUsuarioAsync(CancellationToken ct)
+    {
+        // La sesión móvil no pertenece a una caja. El servidor devuelve el turno propio si existe.
+        using var respuesta = await EnviarAsync(() => Http.GetAsync($"{Relativa(Rutas.Turnos)}/actual?numeroCaja=0", ct));
+        await AsegurarExitoAsync(respuesta, ct);
+        return (await respuesta.Content.ReadFromJsonAsync<TurnoActualDto>(ct))?.TurnoDelUsuario;
+    }
+
     // ───────────────────────────── Ayudantes ─────────────────────────────
 
     private HttpClient Http => _http ?? throw new InvalidOperationException("Primero conéctese al servidor.");
@@ -160,11 +300,15 @@ public sealed class ClienteMovil
     private void UsarServidor(Uri servidor)
     {
         _http?.Dispose();
-        _http = new HttpClient
-        {
-            BaseAddress = new Uri(servidor.ToString().TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(60),
-        };
+        _http = CrearHttp(new Uri(servidor.ToString().TrimEnd('/') + "/"), TimeSpan.FromSeconds(60));
+    }
+
+    private HttpClient CrearHttp(Uri servidor, TimeSpan timeout)
+    {
+        var cliente = _transporte is null ? new HttpClient() : new HttpClient(_transporte, disposeHandler: false);
+        cliente.BaseAddress = servidor;
+        cliente.Timeout = timeout;
+        return cliente;
     }
 
     private void PonerSesion(SesionDto sesion)
@@ -231,6 +375,16 @@ public sealed class ClienteMovil
     }
 
     private static string Relativa(string ruta) => ruta.TrimStart('/');
+}
+
+internal interface IAlmacenMovil
+{
+    string? LeerServidor();
+    void GuardarServidor(string servidor);
+    void BorrarServidor();
+    Task<string?> LeerSesionAsync();
+    Task GuardarSesionAsync(string sesion);
+    void BorrarSesion();
 }
 
 /// <summary>Error que devolvió el servidor (o la red), con un mensaje para mostrar tal cual.</summary>

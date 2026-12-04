@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.Maui.Controls.Shapes;
 using Supermercado.Movil.Servicios;
@@ -20,6 +21,8 @@ internal static class Ui
     public static readonly Color Verde = Color.FromArgb("#16A34A");
 
     public static string Pesos(decimal valor) => valor.ToString("C0");
+
+    public static string Precio(decimal valor) => valor.ToString(valor == decimal.Truncate(valor) ? "C0" : "C2");
 
     /// <summary>Solo la primera letra en mayúscula: "jueves 3 de diciembre" → "Jueves 3 de diciembre".</summary>
     public static string Mayuscula(string texto) =>
@@ -65,6 +68,24 @@ internal static class Ui
         IsTextPredictionEnabled = false,
         HeightRequest = 54,
     };
+
+    public static Entry CampoDecimal(string ayuda)
+    {
+        var campo = Campo(ayuda, teclado: Keyboard.Numeric);
+        campo.HandlerChanged += (_, _) =>
+        {
+            if (campo.Handler?.PlatformView is Android.Widget.EditText entrada)
+            {
+                entrada.KeyListener = Android.Text.Method.DigitsKeyListener.GetInstance("0123456789,.");
+                entrada.SetRawInputType(Android.Text.InputTypes.ClassNumber | Android.Text.InputTypes.NumberFlagDecimal);
+            }
+        };
+        return campo;
+    }
+
+    public static bool LeerDecimal(string? texto, out decimal valor) =>
+        decimal.TryParse(texto?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out valor);
 
     public static Button BotonPrincipal(string texto) => new()
     {
@@ -182,16 +203,4 @@ internal static class Ui
         return true;
     }
 
-    /// <summary>El botón "Salir" de arriba a la derecha.</summary>
-    public static ToolbarItem BotonSalir(Page pagina)
-    {
-        var salir = new ToolbarItem { Text = "Salir", Order = ToolbarItemOrder.Primary };
-        salir.Clicked += async (_, _) =>
-        {
-            var usuario = App.Api.Usuario?.Nombre ?? "";
-            if (await pagina.DisplayAlertAsync("Salir", $"¿Salir del usuario {usuario}?", "Salir", "Cancelar"))
-                await App.SalirAsync();
-        };
-        return salir;
-    }
 }

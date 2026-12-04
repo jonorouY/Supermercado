@@ -35,8 +35,10 @@ Dónde queda cada cosa en el PC principal:
 | Registro de la instalación | `C:\ProgramData\SupermercadoPOS\instalacion.log` |
 
 - **Actualizar:** ejecute el instalador nuevo encima. Conserva la base de datos, la contraseña y la configuración.
-- **Desinstalar** (Configuración → Aplicaciones): quita los programas y los servicios, pero **nunca borra los
-  datos** de `C:\ProgramData\SupermercadoPOS`. Si vuelve a instalar, sigue todo donde estaba.
+- **Desinstalar** (Configuración → Aplicaciones): **Desinstalar y conservar los datos** deja la información lista
+  para una reinstalación. **Desinstalar y borrar los datos** requiere otra confirmación. En el PC principal borra
+  `C:\ProgramData\SupermercadoPOS`, que incluye la base y sus copias locales. Las copias guardadas en otras carpetas
+  se conservan. En una caja adicional solo borra los ajustes de impresora y los usuarios recientes de esa caja.
 
 **Fabricar el instalador** (en el PC de desarrollo, con PostgreSQL e Inno Setup 6 instalados —
 `winget install JRSoftware.InnoSetup`):

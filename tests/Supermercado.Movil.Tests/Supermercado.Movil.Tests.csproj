@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Supermercado.Contratos\Supermercado.Contratos.csproj" />
+    <!-- Compila los servicios que usa MAUI sin requerir el SDK de Android. -->
+    <Compile Include="..\..\src\Supermercado.Movil\Servicios\AccesoMovil.cs" Link="Servicios\AccesoMovil.cs" />
+    <Compile Include="..\..\src\Supermercado.Movil\Servicios\ClienteMovil.cs" Link="Servicios\ClienteMovil.cs" />
+  </ItemGroup>
+
+</Project>

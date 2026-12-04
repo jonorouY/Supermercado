@@ -1,5 +1,4 @@
-﻿using Supermercado.Contratos.Usuarios;
-using Supermercado.Movil.Paginas;
+﻿using Supermercado.Movil.Paginas;
 using Supermercado.Movil.Servicios;
 
 namespace Supermercado.Movil;
@@ -7,7 +6,7 @@ namespace Supermercado.Movil;
 public partial class App : Application
 {
     /// <summary>La conexión con el servidor (una sola para toda la app).</summary>
-    public static ClienteMovil Api { get; } = new();
+    public static ClienteMovil Api { get; } = new(new AlmacenMovil());
 
     public App()
     {
@@ -22,33 +21,24 @@ public partial class App : Application
     public static void Mostrar(Page pagina)
     {
         if (Current?.Windows.FirstOrDefault() is { } ventana)
+        {
             ventana.Page = pagina;
+            if (pagina is PaginaConexion or PaginaIngreso)
+                BarraMovil.AjustarBarraDeEstado(true);
+        }
     }
 
     /// <summary>
-    /// A dónde ir según lo que haya guardado: sin servidor → conectar; sin sesión → ingresar; con sesión → reportes.
+    /// A dónde ir según el servidor y la sesión guardados.
     /// </summary>
     public static async Task IrAlInicioAsync()
     {
         if (Api.Servidor is null && !await Api.CargarServidorAsync())
             Mostrar(new PaginaConexion());
-        else if (Api.Usuario is null || MotivoSinAcceso(Api.Usuario) is not null)
+        else if (Api.Usuario is not { } usuario || AccesoMovil.MotivoSinAcceso(usuario) is not null)
             Mostrar(new PaginaIngreso());
         else
-            Mostrar(new AppShell());
-    }
-
-    /// <summary>
-    /// Qué le impide a este usuario usar la app, o null si puede. Por ahora la app solo tiene reportes.
-    /// </summary>
-    public static string? MotivoSinAcceso(UsuarioDto usuario)
-    {
-        if (usuario.DebeCambiarClave)
-            return "Debe cambiar su contraseña antes de usar la app. Hágalo al ingresar en una caja.";
-        if (!usuario.Puede(Permiso.Reportes))
-            return "Por ahora la app tiene los reportes, y su usuario no tiene permiso para verlos.\n\n" +
-                   "Un administrador se lo puede dar en la caja: Usuarios → su usuario → permiso «Reportes».";
-        return null;
+            Mostrar(new AppShell(usuario));
     }
 
     /// <summary>Sale de la sesión y vuelve a la pantalla de ingreso.</summary>

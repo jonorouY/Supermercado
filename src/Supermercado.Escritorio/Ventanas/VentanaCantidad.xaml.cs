@@ -30,14 +30,15 @@ public partial class VentanaCantidad : Window
         _linea = linea;
         _otrasEnCarrito = otrasEnCarrito;
         // Los productos de balanza se venden por kilo: las cantidades rápidas son fracciones.
-        _porPeso = !string.IsNullOrEmpty(linea.Producto.CodigoBalanza) || linea.Cantidad != decimal.Truncate(linea.Cantidad);
+        _porPeso = linea.EsGranel || linea.Cantidad != decimal.Truncate(linea.Cantidad);
         _paso = _porPeso ? 0.25m : 1m;
 
         TextoSubtitulo.Text = subtitulo;
         TextoProducto.Text = linea.Nombre;
-        TextoDetalle.Text = $"Código {linea.CodigoBarras}" + (AjustesPrograma.CobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio {(_porPeso ? "kilo" : "unidad")} {Pesos(linea.PrecioUnitario)}";
+        TextoDetalle.Text = linea.Identificador + (AjustesPrograma.CobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio {(_porPeso ? "kilo" : "unidad")} {Pesos(linea.PrecioUnitario)}";
+        BloqueInventario.Visibility = linea.Comun is null ? Visibility.Visible : Visibility.Collapsed;
         TextoVale.Text = Pesos(linea.Total);
-        TextoRapidas.Text = _porPeso ? "Cantidades rápidas (kilos)" : "Cantidades rápidas (por peso: escriba 0,25 · 0,5 · 1 kg)";
+        TextoRapidas.Text = _porPeso ? "Cantidades rápidas (kilos)" : "Cantidades rápidas";
         AtajoMasMenos.Text = _porPeso ? " sumar o restar un cuarto      " : " sumar o restar uno      ";
 
         decimal[] rapidas = _porPeso ? [0.25m, 0.5m, 1m, 1.5m, 2m, 3m] : [1m, 2m, 3m, 6m, 12m, 24m];
@@ -142,6 +143,11 @@ public partial class VentanaCantidad : Window
             TextoError.Text = "Escriba una cantidad mayor que cero (máximo 3 decimales).";
             CajaCantidad.Focus();
             CajaCantidad.SelectAll();
+            return;
+        }
+        if (_linea.Comun is not null && cantidad != decimal.Truncate(cantidad))
+        {
+            TextoError.Text = "El producto común se vende por unidades enteras.";
             return;
         }
 

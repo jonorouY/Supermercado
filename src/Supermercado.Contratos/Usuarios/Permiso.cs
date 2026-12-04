@@ -16,7 +16,7 @@ public enum Permiso
     /// <summary>Anular ventas ya cobradas.</summary>
     AnularVentas = 2,
 
-    /// <summary>Dar descuentos por encima del tope del cajero sin pedir la clave de un administrador.</summary>
+    /// <summary>Dar descuentos por encima del tope del cajero y vender productos comunes sin pedir la clave de un administrador.</summary>
     Descuentos = 4,
 
     /// <summary>Fiar por encima del cupo y cambiar el cupo de crédito de los clientes.</summary>
@@ -39,7 +39,7 @@ public static class Permisos
     [
         (Permiso.Productos, "Productos e inventario", "Crear y modificar productos, precios, existencias y categorías"),
         (Permiso.AnularVentas, "Anular ventas", "Anular una venta ya cobrada del turno"),
-        (Permiso.Descuentos, "Descuentos sin tope", "Dar descuentos mayores al tope sin pedir clave"),
+        (Permiso.Descuentos, "Descuentos y productos comunes", "Dar descuentos mayores al tope y vender productos comunes sin pedir clave"),
         (Permiso.Fiar, "Fiar y cupos", "Fiar por encima del cupo y cambiar el cupo de los clientes"),
         (Permiso.DineroCaja, "Retiros y gastos", "Registrar retiros, gastos e ingresos de dinero"),
         (Permiso.Reportes, "Reportes", "Ver ventas, ganancia y cierres de caja"),

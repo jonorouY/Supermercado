@@ -7,8 +7,9 @@ namespace Supermercado.Contratos.Ventas;
 /// </summary>
 /// <param name="Nota">Para reconocerla en la lista, por ejemplo "señora del arroz" (opcional).</param>
 /// <param name="ClienteId">El cliente que tenía la venta (Ctrl+L), para recuperarlo con ella. Null si no tenía.</param>
+/// <param name="TokenAutorizacion">Sesión del administrador que autoriza los productos comunes, si hace falta.</param>
 public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IReadOnlyList<LineaVentaDto> Lineas,
-    int? ClienteId = null)
+    int? ClienteId = null, string? TokenAutorizacion = null)
 {
     public const int MaximoNota = 100;
 
@@ -22,13 +23,20 @@ public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IRead
         if (Nota?.Trim().Length > MaximoNota)
             errores[nameof(Nota)] = [$"La nota puede tener máximo {MaximoNota} caracteres."];
 
+        if (TokenAutorizacion?.Length > 200)
+            errores[nameof(TokenAutorizacion)] = ["Autorización no válida."];
+
         if (Lineas is null || Lineas.Count == 0)
             errores[nameof(Lineas)] = ["La venta no tiene productos."];
         else if (Lineas.Count > RegistrarVentaDto.MaximoLineas)
             errores[nameof(Lineas)] = [$"La venta no puede tener más de {RegistrarVentaDto.MaximoLineas} líneas."];
+        else if (Lineas.Any(l => l is null))
+            errores[nameof(Lineas)] = ["La venta contiene una línea vacía."];
         else if (Lineas.Any(l => l.Cantidad <= 0 || l.Cantidad > RegistrarVentaDto.MaximaCantidad
                                  || decimal.Round(l.Cantidad, 3) != l.Cantidad))
             errores[nameof(Lineas)] = ["Alguna cantidad no es válida."];
+        else if (Lineas.Select(l => l.RevisarProducto()).FirstOrDefault(e => e is not null) is { } errorProducto)
+            errores[nameof(Lineas)] = [errorProducto];
         else if (Lineas.Select(l => l.Descuento?.Revisar()).FirstOrDefault(e => e is not null) is { } errorDescuento)
             errores[nameof(Lineas)] = [errorDescuento];
 
@@ -52,4 +60,5 @@ public sealed record VentaEnEsperaDto(
 }
 
 /// <summary>Un producto de una venta en espera, con el nombre que tiene hoy (para la lista).</summary>
-public sealed record LineaEnEsperaDto(int ProductoId, string Nombre, decimal Cantidad, DescuentoDto? Descuento = null);
+public sealed record LineaEnEsperaDto(int ProductoId, string Nombre, decimal Cantidad, DescuentoDto? Descuento = null,
+    ProductoComunDto? Comun = null);
