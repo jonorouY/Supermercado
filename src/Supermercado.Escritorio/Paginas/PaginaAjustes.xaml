@@ -328,6 +328,13 @@
                                     <TextBlock Text="Más que esto necesita la clave de un administrador." Style="{StaticResource TextoEtiqueta}" FontSize="14"
                                                VerticalAlignment="Center" Margin="14,0,0,14" TextWrapping="Wrap" />
                                 </StackPanel>
+                                <TextBlock Text="Licencia" FontSize="17" FontWeight="SemiBold" Margin="0,24,0,0" />
+                                <TextBlock x:Name="TextoEstadoLicencia" Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" Margin="0,8,0,10" />
+                                <TextBlock Text="Código del equipo para solicitar la licencia Local" Style="{StaticResource TextoEtiqueta}" TextWrapping="Wrap" />
+                                <TextBox x:Name="CodigoEquipo" Style="{StaticResource Campo}" IsReadOnly="True" Margin="0,6,0,10" />
+                                <WrapPanel>
+                                    <Button x:Name="BotonLicenciaLocal" Content="Importar licencia Local" Click="ImportarLicencia_Click" Margin="0,0,0,8" />
+                                </WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
 

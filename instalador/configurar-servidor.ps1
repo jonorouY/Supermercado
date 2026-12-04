@@ -120,6 +120,9 @@ try {
 
     # ── 1. Carpeta de datos compartida: las cajas guardan ahí la impresora y los usuarios recientes.
     Ejecutar icacls.exe @($Datos, '/grant', '*S-1-5-32-545:(OI)(CI)M') | Out-Null
+    $DatosLicencia = Join-Path $Datos 'DatosLicencia'
+    New-Item -ItemType Directory -Path $DatosLicencia -Force | Out-Null
+    Ejecutar icacls.exe @($DatosLicencia, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', '*S-1-5-32-544:(OI)(CI)F') | Out-Null
 
     # ── 2. Base de datos: se crea solo la primera vez.
     if (Test-Path (Join-Path $BaseDeDatos 'PG_VERSION')) {

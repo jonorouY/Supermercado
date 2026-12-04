@@ -31,7 +31,7 @@ Dónde queda cada cosa en el PC principal:
 | Base de datos | `C:\ProgramData\SupermercadoPOS\BaseDeDatos` (PostgreSQL propio, puerto 5480, solo dentro del PC) |
 | Conexión y contraseña generada | `C:\ProgramData\SupermercadoPOS\servidor.json` (solo administradores) |
 | Copias de seguridad | `C:\ProgramData\SupermercadoPOS\Copias` |
-| Licencia | `C:\ProgramData\SupermercadoPOS\licencia.lic` (cópiela ahí y reinicie el servicio *Afin POS - Servidor*) |
+| Licencia Local | `C:\ProgramData\SupermercadoPOS\licencia.lic` (se guarda al importar en Ajustes del programa) |
 | Registro de la instalación | `C:\ProgramData\SupermercadoPOS\instalacion.log` |
 
 - **Actualizar:** ejecute el instalador nuevo encima. Conserva la base de datos, la contraseña y la configuración.
@@ -522,59 +522,27 @@ de Android.
 
 ---
 
-## Licencias y planes
+## Licencias de Afin POS
 
-Cada cliente recibe un archivo `licencia.lic` que dice qué **módulos** puede usar (Productos, Ventas,
-Inventario, Reportes, Varias cajas, App móvil, Facturación electrónica...). El archivo va **firmado
-digitalmente**: si alguien lo edita para darse más módulos, el programa lo detecta y lo rechaza.
+El administrador puede consultar el vencimiento de la prueba o importar la licencia Local en **F10 → Ajustes del programa → Licencia**.
 
-Sin licencia (o con una vencida) el programa sigue funcionando con los módulos básicos:
-Productos, Ventas y Caja, y una sola caja.
+- **Prueba de 30 días.** Empieza con el primer uso de la caja y funciona sin internet. Afin POS guarda la fecha en PostgreSQL y en la carpeta de datos protegida de Windows. Reinstalar el programa conservando los datos mantiene la fecha original. Para que empiece una prueba nueva se tendrían que perder ambos registros, por ejemplo al desinstalar y borrar todos los datos del negocio.
+- **Local.** Licencia permanente y firmada para el PC servidor del negocio. El administrador comparte el código de equipo que muestra la pantalla e importa el archivo `.lic` que emite Afin POS. Si se cambia el equipo servidor, hace falta emitir un archivo para el nuevo código.
 
-Los planes predefinidos están en `src/Supermercado.Licencias/Planes.cs` y los módulos en
-`src/Supermercado.Contratos/Licencias/Modulo.cs`.
+Al vencer la prueba se pueden consultar los datos, hacer copias y cerrar turnos abiertos. Para abrir turnos y registrar ventas, una prueba activa requiere que la hora UTC de Windows alcance la última hora registrada. Afin POS actualiza la referencia en PostgreSQL y en el archivo local al iniciar el servidor con una prueba existente, consultar el estado y aceptar operaciones de caja.
 
-### Paso único: crear sus claves
+### Preparar las claves de la licencia Local
 
-```
-cd herramientas/Supermercado.GeneradorLicencias
-dotnet run -- claves
-```
+1. Genere el par de claves con `dotnet run --project herramientas/Supermercado.GeneradorLicencias -- claves`.
+2. Antes de fabricar el instalador, establezca `Valor` en `src/Supermercado.Api/Licenciamiento/ClavePublica.cs` con la clave pública generada. Para pruebas o instalaciones existentes puede usar `Licencia__ClaveLocal` o su equivalente en `servidor.json`.
 
-Esto crea la carpeta `claves/` con:
-- `clave-privada.pem`: **la llave maestra para crear licencias.** Guárdela con copia de respaldo
-  (USB, nube personal). No la suba a GitHub (ya está excluida en `.gitignore`). Si la pierde, tendrá
-  que crear claves nuevas y volver a entregar todas las licencias.
-- `clave-publica.txt`: copie ese texto dentro de `src/Supermercado.Api/Licenciamiento/ClavePublica.cs`:
-  ```csharp
-  public const string Valor = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...";
-  ```
+La clave privada de **Local** se guarda en el equipo desde el que se emiten las licencias comerciales. Desde el directorio de trabajo de esa clave, use la ruta al proyecto y el código de equipo que le entregó el cliente.
 
-### Crear una licencia para un cliente
-
-```
-cd herramientas/Supermercado.GeneradorLicencias
-dotnet run -- emitir --cliente "Supermercado La Esquina" --nit 900123456 --plan Estandar --cajas 3 --vence 2027-12-31
+```powershell
+dotnet run --project C:\ruta\al\Supermercado\herramientas\Supermercado.GeneradorLicencias -- emitir --cliente "Supermercado La Esquina" --plan Local --equipo CODIGO --salida licencia.lic
 ```
 
-O escogiendo los módulos uno por uno:
-
-```
-dotnet run -- emitir --cliente "Tienda Don José" --modulos Productos,Ventas,Caja,Reportes
-```
-
-Copie el `licencia.lic` generado en la carpeta del servidor (`src/Supermercado.Api` mientras desarrolla,
-o junto a `Supermercado.Api.exe` cuando esté instalado). El servidor revisa la licencia cada hora,
-así que no hace falta reiniciarlo. Para ver lo que trae una licencia: `dotnet run -- ver licencia.lic`.
-
-### Bloquear una función según el plan (para programadores)
-
-```csharp
-app.MapGroup("/api/reportes").RequiereModulo(Modulo.Reportes);
-```
-
-Si la licencia no incluye ese módulo, el servidor responde *403 – Módulo no incluido en la licencia*.
-Las cajas consultan `GET /api/licencia` para saber qué opciones mostrar.
+El cliente importa el archivo y puede vender de inmediato. Guarde las claves privadas y sus copias fuera del repositorio y de los instaladores.
 
 ---
 
@@ -594,6 +562,8 @@ Las migraciones se aplican solas cuando arranca el servidor.
 |---|---|---|
 | GET | `/api/salud` | Responde si el servidor está encendido |
 | GET | `/api/licencia` | Plan y módulos activos |
+| GET | `/api/licencia/equipo` | Código del equipo servidor (administrador) |
+| POST | `/api/licencia/local` | Importar un archivo firmado (administrador) |
 | GET | `/api/sesion/estado` | Dice si ya hay usuarios (si no, la caja pide crear el administrador) |
 | POST | `/api/sesion/administrador-inicial` | Crea el primer administrador (solo si no hay usuarios, solo desde el PC principal) |
 | POST | `/api/sesion` | Ingresar: devuelve el *token* que la caja envía en cada petición (`Authorization: Bearer ...`) |
@@ -610,7 +580,7 @@ Las migraciones se aplican solas cuando arranca el servidor.
 | GET/POST | `/api/respaldos` | Estado de las copias de seguridad · sacar una copia ahora (solo administrador) |
 | GET/PUT | `/api/negocio` | Datos del negocio para el tiquete (cambiarlos: solo administrador) |
 
-Todo, menos salud, licencia y el ingreso, necesita haber ingresado. Crear, modificar y desactivar
+Todo, menos salud y el ingreso, requiere sesión. Crear, modificar y desactivar
 productos necesita un administrador.
 
 | GET | `/api/productos?buscar=arroz` | Lista productos activos (busca por nombre o código) |

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Supermercado.Api.Datos;
+using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
@@ -13,7 +14,8 @@ public static class ProveedoresEndpoints
 {
     public static void MapProveedores(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup(Rutas.Proveedores).WithTags("Proveedores").RequireAuthorization(Politicas.Con(Permiso.Proveedores));
+        var grupo = app.MapGroup(Rutas.Proveedores).WithTags("Proveedores").RequireAuthorization(Politicas.Con(Permiso.Proveedores))
+            .RequiereLicenciaParaCambios();
         grupo.MapGet("/", Listar);
         grupo.MapPost("/", Crear);
         grupo.MapPut("/{id:int}", Actualizar);

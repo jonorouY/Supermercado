@@ -6,6 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Win32;
+using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Negocio;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Respaldos;
@@ -46,6 +48,7 @@ public partial class PaginaAjustes : UserControl, IPagina
 
     /// <summary>Se presionó Cancelar: la ventana principal vuelve a la venta (preguntando si hay cambios).</summary>
     public event Action? Cancelado;
+    public event Action<EstadoLicenciaDto>? LicenciaActualizada;
 
     public PaginaAjustes(ClienteApi api, ServicioImpresion impresion, int numeroCaja, string cajero)
     {
@@ -60,7 +63,63 @@ public partial class PaginaAjustes : UserControl, IPagina
         _listo = true;
         ActualizarBalanza();
         ActualizarVistas();
-        Loaded += async (_, _) => await CargarAsync();
+        Loaded += async (_, _) =>
+        {
+            await CargarAsync();
+            await CargarLicenciaAsync();
+        };
+    }
+
+    private async Task CargarLicenciaAsync()
+    {
+        try
+        {
+            if (await _api.ObtenerLicenciaAsync(_consultas.Token) is { } estado)
+                MostrarLicencia(estado);
+            CodigoEquipo.Text = await _api.ObtenerEquipoLicenciaAsync(_consultas.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ErrorApiException)
+        {
+            if (!_consultas.Canceladas)
+                CodigoEquipo.Text = ex.Message;
+        }
+    }
+
+    private void MostrarLicencia(EstadoLicenciaDto estado)
+    {
+        TextoEstadoLicencia.Text = estado.VencePruebaUtc is { } vence
+            ? $"{estado.Mensaje} Fin de la prueba: {vence.ToLocalTime():dd/MM/yyyy HH:mm}."
+            : estado.Mensaje;
+        LicenciaActualizada?.Invoke(estado);
+    }
+
+    private async void ImportarLicencia_Click(object sender, RoutedEventArgs e)
+    {
+        var dialogo = new OpenFileDialog { Filter = "Licencia de Afin POS (*.lic)|*.lic" };
+        if (dialogo.ShowDialog(Window.GetWindow(this)) == true)
+            await ImportarLicenciaAsync(dialogo.FileName);
+    }
+
+    private async Task ImportarLicenciaAsync(string archivo)
+    {
+        BotonLicenciaLocal.IsEnabled = false;
+        try
+        {
+            if (new FileInfo(archivo).Length > 16 * 1024)
+                throw new IOException("El archivo supera el tamaño permitido.");
+            var contenido = await File.ReadAllTextAsync(archivo, _consultas.Token);
+            MostrarLicencia(await _api.ImportarLicenciaLocalAsync(contenido, _consultas.Token));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ErrorApiException
+                                   or IOException or UnauthorizedAccessException)
+        {
+            if (!_consultas.Canceladas)
+                TextoEstadoLicencia.Text = ex.Message;
+        }
+        finally
+        {
+            BotonLicenciaLocal.IsEnabled = true;
+        }
     }
 
     // ───────────────────────────── IPagina ─────────────────────────────

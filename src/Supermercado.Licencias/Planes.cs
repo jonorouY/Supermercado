@@ -8,6 +8,10 @@ namespace Supermercado.Licencias;
 /// </summary>
 public static class Planes
 {
+    public const string Local = "Local";
+    public const string Prueba = "Prueba";
+    public const int DiasDePrueba = 30;
+
     /// <summary>Lo que funciona cuando no hay licencia instalada (o está vencida / dañada).</summary>
     public static readonly IReadOnlyList<Modulo> SinLicencia =
         [Modulo.Productos, Modulo.Ventas, Modulo.Caja];
@@ -15,6 +19,7 @@ public static class Planes
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<Modulo>> Predefinidos =
         new Dictionary<string, IReadOnlyList<Modulo>>(StringComparer.OrdinalIgnoreCase)
         {
+            [Local] = Enum.GetValues<Modulo>().Where(modulo => modulo != Modulo.FacturacionElectronica).ToArray(),
             ["Basico"] = [Modulo.Productos, Modulo.Ventas, Modulo.Caja, Modulo.Inventario],
             ["Estandar"] =
             [

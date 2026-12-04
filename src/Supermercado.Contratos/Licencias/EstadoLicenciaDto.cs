@@ -8,4 +8,5 @@ public sealed record EstadoLicenciaDto(
     DateOnly? VenceEl,
     int MaxCajas,
     IReadOnlyList<Modulo> Modulos,
-    string Mensaje);
+    string Mensaje,
+    DateTimeOffset? VencePruebaUtc = null);

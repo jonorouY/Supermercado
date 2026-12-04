@@ -34,7 +34,8 @@ public static class VentasEndpoints
         grupo.MapPost("/", Registrar);
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar);
-        grupo.MapPost("/{id:long}/anular", Anular).RequireAuthorization(Politicas.Con(Permiso.AnularVentas));
+        grupo.MapPost("/{id:long}/anular", Anular).RequireAuthorization(Politicas.Con(Permiso.AnularVentas))
+            .RequiereLicenciaParaCambios();
     }
 
     /// <summary>
@@ -126,7 +127,7 @@ public static class VentasEndpoints
     /// La venta queda a nombre del cajero que ingresó y dentro de su turno abierto.
     /// </summary>
     private static async Task<IResult> Registrar(RegistrarVentaDto datos, ClaimsPrincipal yo, PosDbContext db,
-        TimeProvider reloj, CancellationToken ct)
+        ServicioLicencia licencia, TimeProvider reloj, CancellationToken ct)
     {
         var errores = datos.Validar();
         if (errores.Count > 0)
@@ -185,7 +186,9 @@ public static class VentasEndpoints
                 });
         }
 
-        var ahora = reloj.GetUtcNow();
+        var (estadoLicencia, ahora) = await licencia.ObservarAsync(db, ct);
+        if (RequiereModuloExtensions.ErrorOperacion(estadoLicencia) is { } rechazo)
+            return rechazo;
         var venta = new Venta
         {
             IdOperacion = datos.IdOperacion,

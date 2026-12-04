@@ -486,6 +486,7 @@ $RECYCLE.BIN/
 claves/
 *.pem
 *.lic
+estado-prueba.json
 
 # Configuración local con secretos (contraseña de PostgreSQL)
 appsettings.Local.json
