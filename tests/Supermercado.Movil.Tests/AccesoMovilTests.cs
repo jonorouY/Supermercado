@@ -10,14 +10,14 @@ public sealed class AccesoMovilTests
     [InlineData(Rol.Cajero, Permiso.Productos, false, true)]
     [InlineData(Rol.Cajero, Permiso.Reportes, true, false)]
     [InlineData(Rol.Administrador, Permiso.Ninguno, true, true)]
-    public void Reportes_y_recepcion_tienen_permisos_independientes(Rol rol, Permiso permisos, bool veReportes,
-        bool recibeMercancia)
+    public void Reportes_y_edicion_de_productos_tienen_permisos_independientes(Rol rol, Permiso permisos, bool veReportes,
+        bool editaProductos)
     {
         var usuario = new UsuarioDto(1, "Usuario", "usuario", rol, true, false, permisos);
 
         Assert.Null(AccesoMovil.MotivoSinAcceso(usuario));
         Assert.Equal(veReportes, AccesoMovil.PuedeVerReportes(usuario));
-        Assert.Equal(recibeMercancia, AccesoMovil.PuedeRecibirMercancia(usuario));
+        Assert.Equal(editaProductos, AccesoMovil.PuedeEditarProductos(usuario));
     }
 
     [Fact]

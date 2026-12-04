@@ -30,6 +30,9 @@ public enum Permiso
 
     /// <summary>Administrar los proveedores.</summary>
     Proveedores = 64,
+
+    /// <summary>Definir cuánto efectivo hay al abrir el turno.</summary>
+    DefinirBaseInicial = 128,
 }
 
 public static class Permisos
@@ -44,6 +47,7 @@ public static class Permisos
         (Permiso.DineroCaja, "Retiros y gastos", "Registrar retiros, gastos e ingresos de dinero"),
         (Permiso.Reportes, "Reportes", "Ver ventas, ganancia y cierres de caja"),
         (Permiso.Proveedores, "Proveedores", "Ver y modificar los proveedores"),
+        (Permiso.DefinirBaseInicial, "Base inicial de caja", "Indicar el efectivo al abrir un turno sin pedir la clave de un administrador"),
     ];
 
     /// <summary>Todos juntos.</summary>

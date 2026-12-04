@@ -13,7 +13,7 @@
     <RollForward>Major</RollForward>
     <!-- Solo los mensajes en español de las librerías: el resto de idiomas solo engorda el instalador. -->
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
-    <Version>1.0.0</Version>
+    <Version>1.0.3</Version>
     <Company>Supermercado POS</Company>
     <Product>Supermercado POS</Product>
   </PropertyGroup>

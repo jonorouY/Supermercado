@@ -12,8 +12,8 @@
 
 		<ApplicationTitle>Afin POS</ApplicationTitle>
 		<ApplicationId>com.afinpos.movil</ApplicationId>
-		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-		<ApplicationVersion>1</ApplicationVersion>
+		<ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+		<ApplicationVersion>2</ApplicationVersion>
 
 		<!-- Android 7 o más nuevo: cubre prácticamente todos los celulares que se usan hoy. -->
 		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>

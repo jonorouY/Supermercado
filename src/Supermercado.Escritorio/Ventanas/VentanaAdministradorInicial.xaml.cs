@@ -20,6 +20,7 @@ public partial class VentanaAdministradorInicial : Window
     {
         InitializeComponent();
         _api = api;
+        MaxHeight = Math.Min(670, SystemParameters.WorkArea.Height - 16);
     }
 
     /// <summary>La sesión del administrador recién creado (queda ingresado).</summary>
@@ -27,10 +28,18 @@ public partial class VentanaAdministradorInicial : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e) => CajaNombre.Focus();
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_ocupado)
+            e.Cancel = true;
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         // Enter pasa al siguiente campo; en el último, crea.
-        if (e.Key == Key.Enter && !CajaConfirmar.IsKeyboardFocusWithin && Keyboard.FocusedElement is UIElement actual and not Button)
+        if (Sesion is null && e.Key == Key.Enter && !CajaConfirmar.IsKeyboardFocusWithin
+            && Keyboard.FocusedElement is UIElement actual and not Button)
         {
             e.Handled = true;
             actual.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
@@ -43,6 +52,12 @@ public partial class VentanaAdministradorInicial : Window
     {
         if (_ocupado)
             return;
+
+        if (Sesion is not null)
+        {
+            DialogResult = true;
+            return;
+        }
 
         ErrorNombre.Text = ErrorUsuario.Text = ErrorClave.Text = ErrorGeneral.Text = "";
         var datos = new CrearAdministradorInicialDto(CajaNombre.Text.Trim(), CajaUsuario.Text.Trim(), CajaClave.Password);
@@ -61,10 +76,12 @@ public partial class VentanaAdministradorInicial : Window
         try
         {
             Sesion = await _api.CrearAdministradorInicialAsync(datos);
-            MessageBox.Show(this, $"Listo. El usuario administrador es: {Sesion.Usuario.NombreUsuario}\n\n" +
-                "Desde la caja, con Ctrl+U, puede crear los usuarios de los cajeros.",
-                "Administrador creado", MessageBoxButton.OK, MessageBoxImage.Information);
-            DialogResult = true;
+            TituloPrimerUso.Text = "Administrador creado";
+            TextoCuentaCreada.Text = $"Usuario para ingresar: {Sesion.Usuario.NombreUsuario}";
+            FormularioInicial.Visibility = Visibility.Collapsed;
+            PanelCuentaCreada.Visibility = Visibility.Visible;
+            BotonSalir.Visibility = Visibility.Collapsed;
+            BotonCrear.Content = "Continuar";
         }
         catch (ErrorApiException ex)
         {
@@ -81,6 +98,8 @@ public partial class VentanaAdministradorInicial : Window
         {
             _ocupado = false;
             BotonCrear.IsEnabled = true;
+            if (Sesion is not null)
+                BotonCrear.Focus();
         }
     }
 

@@ -286,7 +286,7 @@ public sealed class ClienteApi : IDisposable
     /// <param name="soloStockBajo">Solo los que llegaron a su mínimo (hay que pedir), del más urgente al menos.</param>
     /// <param name="categoriaId">Solo los de esa categoría; 0 = los que no tienen categoría; null = todos.</param>
     public async Task<IReadOnlyList<ProductoDto>> ListarProductosAsync(string? buscar, bool incluirInactivos = false,
-        bool soloStockBajo = false, int? categoriaId = null, CancellationToken ct = default, bool soloGranel = false)
+        bool soloStockBajo = false, int? categoriaId = null, CancellationToken ct = default, bool soloGranel = false, bool detallePedido = false)
     {
         var url = Relativa(Rutas.Productos) + $"?tamano={MaximoProductosPorBusqueda}";
         if (categoriaId is not null)
@@ -295,6 +295,8 @@ public sealed class ClienteApi : IDisposable
             url += "&incluirInactivos=true";
         if (soloStockBajo)
             url += "&stockBajo=true";
+        if (soloStockBajo && detallePedido)
+            url += "&detallePedido=true";
         if (soloGranel)
             url += "&granel=true";
         if (!string.IsNullOrWhiteSpace(buscar))
@@ -351,6 +353,9 @@ public sealed class ClienteApi : IDisposable
         await AsegurarExitoAsync(respuesta, ct);
         return await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ct);
     }
+
+    public async Task<IReadOnlyList<ProveedorOpcionDto>> ProveedoresParaProductoAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<ProveedorOpcionDto>>($"{Relativa(Rutas.Productos)}/proveedores", ct) ?? [];
 
     /// <summary>Crea un producto. Si el servidor lo rechaza (código repetido...) lanza <see cref="ErrorApiException"/>.</summary>
     public async Task<ProductoDto> CrearProductoAsync(GuardarProductoDto datos, CancellationToken ct = default)

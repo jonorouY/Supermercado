@@ -30,7 +30,14 @@ public partial class VentanaImportarProductos : Window
 
     private void Window_SourceInitialized(object? sender, EventArgs e) => Superpuesta.CubrirDueno(this);
 
-    private void Volver_Click(object sender, RoutedEventArgs e) { if (!_ocupado) Close(); }
+    private void Volver_Click(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_ocupado)
+            e.Cancel = true;
+    }
 
     /// <summary>True si se crearon o actualizaron productos.</summary>
     public bool HuboCambios { get; private set; }
@@ -70,6 +77,9 @@ public partial class VentanaImportarProductos : Window
     /// <summary>Guarda la plantilla vacía, o con todos los productos activos para editarlos y reimportarlos.</summary>
     private async Task DescargarAsync(bool conMisProductos)
     {
+        if (_ocupado)
+            return;
+
         var dialogo = new Microsoft.Win32.SaveFileDialog
         {
             Title = conMisProductos ? "Guardar mis productos en Excel" : "Guardar plantilla de productos",
@@ -115,6 +125,9 @@ public partial class VentanaImportarProductos : Window
 
     private async Task EscogerAsync()
     {
+        if (_ocupado)
+            return;
+
         var dialogo = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Escoger archivo de productos",
@@ -123,17 +136,25 @@ public partial class VentanaImportarProductos : Window
         if (dialogo.ShowDialog(this) != true)
             return;
 
+        await RevisarArchivoAsync(dialogo.FileName);
+    }
+
+    private async Task RevisarArchivoAsync(string ruta)
+    {
         _ocupado = true;
+        _revision = null;
+        _filas = [];
         BotonImportar.IsEnabled = false;
+        TextoBotonImportar.Text = "Importar";
         TablaFilas.ItemsSource = null;
         PanelVacio.Visibility = Visibility.Visible;
         TextoNuevos.Text = TextoActualizan.Text = TextoSinCambios.Text = TextoErrores.Text = "—";
-        TextoArchivo.Text = Path.GetFileName(dialogo.FileName);
-        TextoRuta.Text = dialogo.FileName;
+        TextoArchivo.Text = Path.GetFileName(ruta);
+        TextoRuta.Text = ruta;
         MostrarInfo("Leyendo el archivo...");
         try
         {
-            var planilla = await Task.Run(() => LectorPlanilla.Leer(dialogo.FileName));
+            var planilla = await Task.Run(() => LectorPlanilla.Leer(ruta));
             var (filas, problemas) = PlanillaProductos.Interpretar(planilla.Encabezados, planilla.Filas, planilla.PrimeraFila);
             if (problemas.Count > 0)
             {
@@ -189,7 +210,7 @@ public partial class VentanaImportarProductos : Window
 
     private async Task ImportarAsync()
     {
-        if (_revision is not { } r || r.Crear + r.Actualizar == 0)
+        if (_ocupado || _revision is not { } r || r.Crear + r.Actualizar == 0)
             return;
 
         var pregunta = $"Se van a crear {r.Crear:N0} productos y actualizar {r.Actualizar:N0}." +

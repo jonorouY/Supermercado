@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Proveedores;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Tests.Integracion;
@@ -46,19 +47,50 @@ public sealed class StockBajoTests(ServidorDePrueba servidor)
         Assert.Equal(HttpStatusCode.BadRequest, negativo.StatusCode);
     }
 
-    private async Task<List<ProductoDto>> StockBajoAsync() =>
-        (await Api.GetFromJsonAsync<List<ProductoDto>>($"{Rutas.Productos}?stockBajo=true&tamano=500"))!;
+    [FactConPostgres]
+    public async Task El_pedido_muestra_el_proveedor_y_el_promedio_sin_ventas_anuladas()
+    {
+        using var creado = await Api.PostAsJsonAsync(Rutas.Proveedores, new GuardarProveedorDto("Proveedor para pedido"));
+        creado.EnsureSuccessStatusCode();
+        var proveedor = (await creado.Content.ReadFromJsonAsync<ProveedorDto>())!;
+        var opciones = await Api.GetFromJsonAsync<List<ProveedorOpcionDto>>($"{Rutas.Productos}/proveedores");
+        Assert.Contains(opciones!, opcion => opcion.Id == proveedor.Id && opcion.Nombre == proveedor.Nombre);
 
-    private async Task<ProductoDto> CrearAsync(decimal stock, decimal? minimo)
+        var producto = await CrearAsync(stock: 85m, minimo: 60m, proveedor.Id);
+        await VenderAsync(producto, 30m);
+        var anulada = await VenderAsync(producto, 15m);
+        (await Api.PostAsJsonAsync($"{Rutas.Ventas}/{anulada.Id}/anular", new AnularVentaDto("Prueba de pedido"))).EnsureSuccessStatusCode();
+
+        var fila = Assert.Single(await StockBajoAsync(detallePedido: true), p => p.Id == producto.Id);
+        Assert.Equal(proveedor.Nombre, fila.Proveedor);
+        Assert.Equal(1m, fila.VentaDiaria);
+
+        var edicion = new GuardarProductoDto(producto.CodigoBarras, producto.Nombre, 1000m, 600m, 0m, 0m);
+        using var editado = await Api.PutAsJsonAsync($"{Rutas.Productos}/{producto.Id}", edicion);
+        editado.EnsureSuccessStatusCode();
+        Assert.Equal(proveedor.Id, (await editado.Content.ReadFromJsonAsync<ProductoDto>())!.ProveedorId);
+
+        using var eliminado = await Api.DeleteAsync($"{Rutas.Proveedores}/{proveedor.Id}");
+        eliminado.EnsureSuccessStatusCode();
+        fila = Assert.Single(await StockBajoAsync(detallePedido: true), p => p.Id == producto.Id);
+        Assert.Null(fila.ProveedorId);
+        Assert.Null(fila.Proveedor);
+        Assert.Equal(1m, fila.VentaDiaria);
+    }
+
+    private async Task<List<ProductoDto>> StockBajoAsync(bool detallePedido = false) =>
+        (await Api.GetFromJsonAsync<List<ProductoDto>>($"{Rutas.Productos}?stockBajo=true&tamano=500&detallePedido={detallePedido}"))!;
+
+    private async Task<ProductoDto> CrearAsync(decimal stock, decimal? minimo, int? proveedorId = null)
     {
         var codigo = "S" + Guid.NewGuid().ToString("N")[..12];
         var respuesta = await Api.PostAsJsonAsync(Rutas.Productos,
-            new GuardarProductoDto(codigo, "Producto " + codigo, 1000m, 600m, 0m, stock, StockMinimo: minimo));
+            new GuardarProductoDto(codigo, "Producto " + codigo, 1000m, 600m, 0m, stock, StockMinimo: minimo, ProveedorId: proveedorId));
         respuesta.EnsureSuccessStatusCode();
         return (await respuesta.Content.ReadFromJsonAsync<ProductoDto>())!;
     }
 
-    private async Task VenderAsync(ProductoDto producto, decimal cantidad)
+    private async Task<VentaDto> VenderAsync(ProductoDto producto, decimal cantidad)
     {
         var total = producto.PrecioVenta * cantidad;
         var respuesta = await Api.PostAsJsonAsync(Rutas.Ventas, new RegistrarVentaDto(
@@ -67,5 +99,6 @@ public sealed class StockBajoTests(ServidorDePrueba servidor)
             [new PagoDto(MetodoPago.Efectivo, total)],
             total));
         Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+        return (await respuesta.Content.ReadFromJsonAsync<VentaDto>())!;
     }
 }

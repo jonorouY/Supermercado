@@ -159,7 +159,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid SizeChanged="Distribucion_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -168,18 +168,22 @@
         </Grid.RowDefinitions>
 
         <!-- ─────────── Título ─────────── -->
-        <StackPanel>
-            <TextBlock Text="Ajustes" Style="{StaticResource TituloPagina}" />
-            <TextBlock Text="Configuración del negocio y de esta caja." Style="{StaticResource SubtituloPagina}" />
-        </StackPanel>
+        <DockPanel>
+            <Button x:Name="BotonVistaPrevia" DockPanel.Dock="Right" Visibility="Collapsed" Click="VistaPrevia_Click"
+                    Content="Vista previa" Padding="12,6" VerticalAlignment="Center" />
+            <StackPanel>
+                <TextBlock Text="Ajustes" Style="{StaticResource TituloPagina}" />
+                <TextBlock Text="Configuración del negocio y de esta caja." Style="{StaticResource SubtituloPagina}" />
+            </StackPanel>
+        </DockPanel>
 
         <Grid Grid.Row="1" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="270" />
+                <ColumnDefinition x:Name="ColumnaSecciones" Width="270" />
                 <ColumnDefinition Width="18" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="18" />
-                <ColumnDefinition Width="0.62*" MinWidth="380" />
+                <ColumnDefinition x:Name="SeparadorVista" Width="18" />
+                <ColumnDefinition x:Name="ColumnaVista" Width="0.62*" MinWidth="380" />
             </Grid.ColumnDefinitions>
 
             <!-- ─────────── Secciones ─────────── -->
@@ -187,43 +191,45 @@
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Bottom" Text="Solo el administrador puede cambiar los ajustes." TextWrapping="Wrap"
                                Style="{StaticResource TextoEtiqueta}" Margin="12,0,12,8" />
-                    <StackPanel>
-                        <RadioButton x:Name="SeccionNegocio" GroupName="Seccion" Style="{StaticResource Seccion}" IsChecked="True" Checked="Seccion_Checked">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE719;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Text="Datos del negocio" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="SeccionBalanza" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8EF;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Text="Balanza" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="SeccionImpresora" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE749;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Text="Impresora de esta caja" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="SeccionCopias" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xEA18;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Text="Copias de seguridad" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="SeccionPrograma" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Text="Ajustes del programa" />
-                            </StackPanel>
-                        </RadioButton>
-                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel>
+                            <RadioButton x:Name="SeccionNegocio" GroupName="Seccion" Style="{StaticResource Seccion}" IsChecked="True" Checked="Seccion_Checked">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE719;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Datos del negocio" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="SeccionBalanza" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE8EF;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Balanza" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="SeccionImpresora" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE749;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Impresora de esta caja" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="SeccionCopias" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xEA18;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Copias de seguridad" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="SeccionPrograma" GroupName="Seccion" Style="{StaticResource Seccion}" Checked="Seccion_Checked">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE713;" FontFamily="{StaticResource Iconos}" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="Ajustes del programa" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
             <!-- ─────────── Formulario de la sección ─────────── -->
-            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="30,26,30,22">
+            <Border x:Name="PanelFormulario" Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="30,26,30,22">
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Borde}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,12,0,0">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -249,7 +255,7 @@
                         <ScrollViewer x:Name="PanelNegocio" VerticalScrollBarVisibility="Auto">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="230" />
+                                    <ColumnDefinition x:Name="ColumnaEtiquetasNegocio" Width="230" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -390,17 +396,17 @@
                                     <TextBlock Text="letras" FontSize="16" VerticalAlignment="Center" Margin="10,0,0,0" />
                                 </StackPanel>
 
-                                <TextBlock Text="Imprimir el tiquete al cobrar" Style="{StaticResource EtiquetaCampo}" Margin="0,22,0,8" />
+                                <TextBlock Text="Opción de recibo con Enter" Style="{StaticResource EtiquetaCampo}" Margin="0,22,0,8" />
                                 <ComboBox x:Name="ListaCuando" Style="{StaticResource Lista}" Width="320" HorizontalAlignment="Left">
-                                    <ComboBoxItem Content="Siempre (casilla marcada)" />
-                                    <ComboBoxItem Content="El cajero decide (casilla sin marcar)" />
-                                    <ComboBoxItem Content="Nunca (solo con F5)" />
+                                    <ComboBoxItem Content="Cobrar con recibo" />
+                                    <ComboBoxItem Content="Elegir con o sin recibo" />
+                                    <ComboBoxItem Content="Cobrar sin recibo" />
                                 </ComboBox>
 
                                 <StackPanel Margin="0,22,0,0">
                                     <CheckBox x:Name="CasillaCortar" Style="{StaticResource Casilla}" Content="Cortar el papel al terminar (si la impresora tiene cuchilla)"
                                               Checked="Impresora_Marcada" Unchecked="Impresora_Marcada" />
-                                    <CheckBox x:Name="CasillaCajon" Style="{StaticResource Casilla}" Content="Abrir el cajón monedero al cobrar en efectivo" />
+                                    <CheckBox x:Name="CasillaCajon" Style="{StaticResource Casilla}" Content="Abrir el cajón monedero al confirmar un cobro" />
                                     <CheckBox x:Name="CasillaTildes" Style="{StaticResource Casilla}" Content="Quitar tildes y ñ (si salen símbolos raros en el tiquete)"
                                               Checked="Impresora_Marcada" Unchecked="Impresora_Marcada" />
                                 </StackPanel>
@@ -579,7 +585,7 @@
             </Border>
 
             <!-- ─────────── Panel de la derecha (depende de la sección) ─────────── -->
-            <Grid Grid.Column="4">
+            <Grid x:Name="PanelVistaPrevia" Grid.Column="4">
                 <!-- Negocio: vista previa del tiquete -->
                 <DockPanel x:Name="DerechaNegocio">
                     <TextBlock DockPanel.Dock="Top" Text="VISTA PREVIA DEL TIQUETE" Style="{StaticResource EtiquetaSeccion}" Margin="4,4,0,10" />

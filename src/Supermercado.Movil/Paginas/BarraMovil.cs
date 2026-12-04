@@ -12,17 +12,15 @@ internal sealed class BarraMovil
     private readonly Grid _estructura;
     private readonly Label _servidor = Ui.Etiqueta("", 11, color: EstiloReporte.TextoSobreOscuro);
     private readonly Label _punto = Ui.Etiqueta("●", 10, color: EstiloReporte.TextoSobreOscuro);
-    private readonly Func<Task>? _recibir;
     private readonly string _direccion;
     private DateTime? _actualizado;
     private bool? _conectado;
     private Grid? _capa;
 
-    public BarraMovil(ContentPage pagina, Grid raiz, View cuerpo, Func<Task> actualizar, Func<Task>? recibir = null)
+    public BarraMovil(ContentPage pagina, Grid raiz, View cuerpo, Func<Task> actualizar)
     {
         _pagina = pagina;
         _raiz = raiz;
-        _recibir = recibir;
         var servidor = App.Api.Servidor;
         _direccion = servidor?.Authority ?? "Servidor";
         var equipo = servidor?.Host ?? _direccion;
@@ -143,8 +141,6 @@ internal sealed class BarraMovil
         var datos = new VerticalStackLayout { Spacing = 2, Children =
             { Ui.Etiqueta("Servidor", 14, true), Ui.Etiqueta(_direccion, 13), Ui.Etiqueta(estado, 12, true, color) } };
         var opciones = new VerticalStackLayout { Spacing = 6, Children = { identidad, EstiloReporte.Separador(), datos } };
-        if (_recibir is { } recibir)
-            opciones.Add(Opcion("Recibir mercancía", async () => { CerrarMenu(); await recibir(); }));
         opciones.Add(Opcion("Cambiar de servidor", () =>
         {
             MostrarConfirmacion(true);

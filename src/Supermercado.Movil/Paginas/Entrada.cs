@@ -123,6 +123,10 @@ public sealed class PaginaIngreso : ContentPage
     private readonly CheckBox _recordar = new() { Color = Ui.AcentoFuerte, HeightRequest = 44 };
     private readonly string _preferencia;
 
+    /// <summary>
+    /// El usuario se escribe (o se recuerda solo en este celular). El servidor nunca entrega la lista de usuarios
+    /// a quien no ha iniciado sesión.
+    /// </summary>
     public PaginaIngreso()
     {
         BackgroundColor = Ui.Fondo;

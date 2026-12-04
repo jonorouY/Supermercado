@@ -1,6 +1,9 @@
+using System.IO;
 using System.Media;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -224,31 +227,56 @@ public partial class MainWindow : Window
     /// La pantalla de venta en portátiles: el recibo y la búsqueda por nombre se angostan para que el código de barras
     /// tenga espacio, y con poca altura el botón Cobrar se achica para que el TOTAL siempre se vea.
     /// </summary>
+    private void PaginaVender_SizeChanged(object sender, SizeChangedEventArgs e) => AjustarVender();
+
     private void AjustarVender()
     {
-        var ancho = ActualWidth;
-        ColumnaBuscarNombre.Width = new GridLength(ancho >= 1600 ? 340 : ancho >= 1250 ? 250 : 210);
-        var angosta = ancho < 1120;
-        TarjetasAcciones.Columns = angosta ? 3 : 6;
-        foreach (var tarjeta in TarjetasAcciones.Children.OfType<System.Windows.Controls.Button>())
+        var ancho = PaginaVender.ActualWidth;
+        var compacta = ActualHeight < 660 || ancho < 980;
+        var muyBaja = ActualHeight < 525;
+        var dosFilas = ancho < 670 && !muyBaja;
+        ColumnaBuscarNombre.Width = new GridLength(ancho >= 1450 ? 340 : ancho >= 1100 ? 250 : compacta ? 170 : 210);
+        CabeceraVentas.Margin = new Thickness(0, 0, 0, compacta ? 6 : 13);
+        FilaBusqueda.Height = compacta ? 42 : 60;
+        TarjetasAcciones.Columns = dosFilas ? 3 : 6;
+        TarjetasAcciones.Margin = new Thickness(-4, compacta ? 5 : 10, -4, 0);
+        foreach (var boton in TarjetasAcciones.Children.OfType<System.Windows.Controls.Button>())
         {
-            tarjeta.Margin = new Thickness(4, 0, 4, angosta ? 5 : 0);
-            tarjeta.Padding = new Thickness(8, angosta ? 4 : 8, 8, angosta ? 4 : 8);
+            boton.Margin = new Thickness(4, 0, 4, dosFilas ? 3 : 0);
+            boton.Padding = compacta ? new Thickness(4, 6, 4, 6) : new Thickness(20, 18, 20, 18);
+            // En una fila compacta se prioriza el nombre. El tooltip conserva la descripción y el atajo.
+            if (boton.Content is System.Windows.Controls.DockPanel panel)
+            {
+                panel.Children[0].Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+                panel.Children[1].Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+                if (panel.Children[2] is System.Windows.Controls.StackPanel textos)
+                    textos.Children[1].Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+            }
         }
-        BotonCobrar.MinHeight = ActualHeight < 780 ? 57 : 76;
-        var franjaEstrecha = ancho < 1500;
+
+        PanelCarrito.Margin = compacta ? new Thickness(0, 4, 0, 4) : new Thickness(0, 10, 0, 10);
+        AtajosCarrito.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+        CabeceraCarrito.Margin = muyBaja ? new Thickness(10, 3, 10, 2) : new Thickness(13, 10, 13, 8);
+        ColumnasCarrito.Padding = muyBaja ? new Thickness(13, 0, 13, 2) : new Thickness(13, 0, 13, 7);
+        EstadoCaja.Margin = new Thickness(0, muyBaja ? 2 : 7, 0, 0);
+        AtajosPieCaja.Visibility = muyBaja ? Visibility.Collapsed : Visibility.Visible;
+        TextoMensaje.TextWrapping = compacta ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        ImportesVenta.Tag = muyBaja;
+        TextoIvaTarifas.TextWrapping = muyBaja ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        TextoIvaTarifas.MaxWidth = muyBaja ? 92 : 245;
+        BotonCobrar.MinHeight = compacta ? 48 : ActualHeight < 780 ? 57 : 76;
+        var franjaEstrecha = ancho < 1340;
         Grid.SetColumnSpan(ImportesVenta, franjaEstrecha ? 2 : 1);
         Grid.SetRow(AccionesTotales, franjaEstrecha ? 1 : 0);
-        AccionesTotales.Margin = franjaEstrecha ? new Thickness(0, 5, 0, 0) : new Thickness(6, 0, 0, 0);
+        AccionesTotales.Margin = franjaEstrecha ? new Thickness(0, compacta ? 2 : 5, 0, 0) : new Thickness(6, 0, 0, 0);
     }
-
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        var entroConTurno = _turno is not null;
         AjustarVender();
         AjustarMenu();
         SizeChanged += (_, cambio) =>
         {
-            AjustarVender();
             if (cambio.HeightChanged)
                 AjustarMenu();
         };
@@ -279,7 +307,8 @@ public partial class MainWindow : Window
 
         await LeerNegocioAsync();
         await RestaurarVentasAsync();
-        await AvisarStockBajoAsync();
+        if (entroConTurno)
+            await AvisarStockBajoAsync();
     }
 
     /// <summary>Lee de la configuración del negocio cómo arma la balanza sus etiquetas y si se cobra IVA.</summary>
@@ -298,20 +327,44 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Al entrar, el administrador ve cuántos productos llegaron a su mínimo (hay que pedirlos).</summary>
+    /// <summary>Al entrar o abrir un turno, avisa al administrador de los productos que llegaron a su mínimo.</summary>
     private async Task AvisarStockBajoAsync()
     {
         if (!EsAdministrador || _turno is null) // sin turno ya se muestra otro aviso más importante
             return;
+        var clave = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{_api.Servidor}|{_configuracion.NumeroCaja}|{_usuario.Id}")));
+        var carpetaAvisos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supermercado", "AvisosStock");
+        var marca = Path.Combine(carpetaAvisos, clave);
         try
         {
-            var bajos = await _api.ListarProductosAsync(null, soloStockBajo: true);
+            if (File.GetLastWriteTime(marca).Date == DateTime.Today)
+                return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Si no se puede leer la preferencia, se muestra el aviso.
+        }
+        try
+        {
+            var bajos = await _api.ListarProductosAsync(null, soloStockBajo: true, detallePedido: true);
             if (bajos.Count == 0)
                 return;
 
             MostrarInfo($"Stock bajo: {bajos.Count} productos por pedir (F8 y luego F6 para verlos).");
-            var aviso = new VentanaAvisoStockBajo(bajos) { Owner = this };
+            var aviso = new VentanaAvisoStockBajo(bajos, _impresion) { Owner = this };
             aviso.ShowDialog();
+            if (aviso.OmitirPorHoy)
+            {
+                try
+                {
+                    Directory.CreateDirectory(carpetaAvisos);
+                    File.WriteAllText(marca, "");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MostrarError("No se pudo guardar la preferencia del aviso de stock.");
+                }
+            }
             if (aviso.VerEnProductos)
                 await GestionarProductosAsync(soloStockBajo: true);
         }
@@ -1281,6 +1334,7 @@ public partial class MainWindow : Window
                 _turno = abrir.Turno;
                 MostrarTurno();
                 MostrarInfo("Turno abierto. Ya puede vender.");
+                await AvisarStockBajoAsync();
             }
             return;
         }
@@ -1631,14 +1685,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        // La casilla "Imprimir tiquete": marcada (Siempre), sin marcar (el cajero decide) o no aparece (Nunca o sin impresora).
         var config = _impresion.Configuracion;
-        bool? imprimir = !config.HayImpresora || config.ImprimirTiquete == CuandoImprimir.Nunca
-            ? null
-            : config.ImprimirTiquete == CuandoImprimir.Siempre;
         var subtitulo = $"{_actual.Nombre} · Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · " +
                         CantidadesVenta(enCobro: true);
-        var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar, subtitulo, imprimir) { Owner = this };
+        var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar, subtitulo,
+            config.HayImpresora, config.ImprimirTiquete) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
 
@@ -1788,8 +1839,7 @@ public partial class MainWindow : Window
     // ───────────────────────────── Tiquete ─────────────────────────────
 
     /// <summary>
-    /// Después de cobrar: abre el cajón si se pagó con efectivo e imprime el tiquete si el cajero dejó marcada
-    /// la casilla "Imprimir tiquete" del cobro. Si la impresora falla, la venta ya quedó guardada.
+    /// Después de guardar el cobro, abre el cajón habilitado e imprime solo si se eligió cobrar con recibo.
     /// </summary>
     private async Task ImprimirDespuesDeCobrarAsync(VentaDto venta, bool imprimir)
     {
@@ -1797,7 +1847,7 @@ public partial class MainWindow : Window
         if (!config.HayImpresora)
             return;
 
-        var abrirCajon = config.AbrirCajon && venta.Pagos.Any(p => p.MetodoPago == MetodoPago.Efectivo);
+        var abrirCajon = config.AbrirCajon;
         try
         {
             if (imprimir)
@@ -1808,8 +1858,9 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
         {
             var cambio = venta.Cambio > 0 ? $" Entregue el cambio: {venta.Cambio:C0}." : "";
-            MostrarError($"Venta #{venta.Id} guardada.{cambio} No se pudo imprimir: {ex.Message} " +
-                         "Revise la impresora y presione F5 para reimprimir.");
+            var accion = imprimir ? "emitir el recibo" : "abrir el cajón";
+            var ayuda = imprimir ? " Revise la impresora y presione F5 para reimprimir." : " Revise la conexión del cajón.";
+            MostrarError($"Venta #{venta.Id} guardada.{cambio} No se pudo {accion}: {ex.Message}.{ayuda}");
         }
     }
 

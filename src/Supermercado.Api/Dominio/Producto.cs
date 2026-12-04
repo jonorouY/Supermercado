@@ -37,6 +37,8 @@ public class Producto
     public int? CategoriaId { get; set; }
 
     public Categoria? Categoria { get; set; }
+    public int? ProveedorId { get; set; }
+    public Proveedor? Proveedor { get; set; }
 
     /// <summary>Los productos no se borran: se desactivan, para no perder el historial de ventas.</summary>
     public bool Activo { get; set; } = true;

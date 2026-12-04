@@ -28,6 +28,7 @@ public partial class PaginaAjustes : UserControl, IPagina
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
     private readonly ClienteApi _api;
+    private readonly ConsultasPagina _consultas = new();
     private readonly ServicioImpresion _impresion;
     private readonly int _numeroCaja;
     private readonly string _cajero;
@@ -111,13 +112,11 @@ public partial class PaginaAjustes : UserControl, IPagina
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
-    public void AlSalir()
-    {
-    }
+    public void AlSalir() => _consultas.Cancelar();
 
     public void Enfocar()
     {
-        if (CampoInicial() is { } campo)
+        if (!_consultas.Canceladas && CampoInicial() is { } campo)
         {
             campo.Focus();
             if (campo is TextBox caja)
@@ -136,13 +135,27 @@ public partial class PaginaAjustes : UserControl, IPagina
 
     private async Task CargarAsync()
     {
+        if (_consultas.Canceladas)
+            return;
+
         try
         {
-            _negocioCargado = await _api.ObtenerNegocioAsync();
+            var negocio = await _api.ObtenerNegocioAsync(_consultas.Token);
+            if (_consultas.Canceladas)
+                return;
+
+            _negocioCargado = negocio;
             MostrarNegocio(_negocioCargado);
+        }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
+            if (_consultas.Canceladas)
+                return;
+
             MostrarError("No se pudieron traer los datos del negocio: " + ex.Message + " Puede configurar la impresora igual.");
         }
         Enfocar();
@@ -150,6 +163,42 @@ public partial class PaginaAjustes : UserControl, IPagina
     }
 
     // ───────────────────────────── Secciones ─────────────────────────────
+
+    private bool _ajustesCompactos;
+    private bool _verVistaPrevia;
+
+    private void Distribucion_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ajustesCompactos = e.NewSize.Width < 1110;
+        if (!_ajustesCompactos)
+            _verVistaPrevia = false;
+        ColumnaSecciones.Width = new GridLength(_ajustesCompactos ? 205 : 270);
+        SeparadorVista.Width = new GridLength(_ajustesCompactos ? 0 : 18);
+        ColumnaVista.MinWidth = _ajustesCompactos ? 0 : 380;
+        ColumnaVista.Width = _ajustesCompactos ? new GridLength(0) : new GridLength(0.62, GridUnitType.Star);
+        ColumnaEtiquetasNegocio.Width = new GridLength(_ajustesCompactos ? 0.9 : 1, GridUnitType.Star);
+        if (!_ajustesCompactos)
+            ColumnaEtiquetasNegocio.Width = new GridLength(230);
+        PanelFormulario.Padding = _ajustesCompactos ? new Thickness(16, 12, 16, 12) : new Thickness(30, 26, 30, 22);
+        Grid.SetColumn(PanelVistaPrevia, _ajustesCompactos ? 2 : 4);
+        ActualizarDistribucion();
+    }
+
+    private void VistaPrevia_Click(object sender, RoutedEventArgs e)
+    {
+        _verVistaPrevia = !_verVistaPrevia;
+        ActualizarDistribucion();
+        if (!_verVistaPrevia)
+            Enfocar();
+    }
+
+    private void ActualizarDistribucion()
+    {
+        BotonVistaPrevia.Visibility = _ajustesCompactos ? Visibility.Visible : Visibility.Collapsed;
+        BotonVistaPrevia.Content = _verVistaPrevia ? "Volver al formulario" : "Vista previa";
+        PanelFormulario.Visibility = _verVistaPrevia ? Visibility.Collapsed : Visibility.Visible;
+        PanelVistaPrevia.Visibility = !_ajustesCompactos || _verVistaPrevia ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void Seccion_Checked(object sender, RoutedEventArgs e)
     {
@@ -483,6 +532,9 @@ public partial class PaginaAjustes : UserControl, IPagina
     /// <summary>Lee la etiqueta escrita con el formato que está en pantalla y busca el producto.</summary>
     private async Task ProbarEtiquetaAsync()
     {
+        if (_consultas.Canceladas)
+            return;
+
         var numero = ++_lecturaActual;
         var codigo = CajaProbarEtiqueta.Text.Trim();
         var formato = BalanzaDelFormulario();
@@ -515,15 +567,19 @@ public partial class PaginaAjustes : UserControl, IPagina
         ProductoDto? producto;
         try
         {
-            producto = await _api.ObtenerPorCodigoBalanzaAsync(lectura.CodigoProducto);
+            producto = await _api.ObtenerPorCodigoBalanzaAsync(lectura.CodigoProducto, _consultas.Token);
+        }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            if (numero == _lecturaActual)
+            if (!_consultas.Canceladas && numero == _lecturaActual)
                 MostrarLectura(false, "No se pudo buscar el producto: " + ex.Message);
             return;
         }
-        if (numero != _lecturaActual)
+        if (_consultas.Canceladas || numero != _lecturaActual)
             return;
 
         var peso = lectura.Peso.ToString("0.000", Colombia) + " kg";
@@ -769,12 +825,24 @@ public partial class PaginaAjustes : UserControl, IPagina
 
     private async Task CargarRespaldosAsync()
     {
+        if (_consultas.Canceladas)
+            return;
+
         try
         {
-            MostrarRespaldos(await _api.EstadoRespaldosAsync());
+            var estado = await _api.EstadoRespaldosAsync(_consultas.Token);
+            if (!_consultas.Canceladas)
+                MostrarRespaldos(estado);
+        }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
+            if (_consultas.Canceladas)
+                return;
+
             PintarAvisoRespaldos(false);
             TextoRespaldos.Text = "No se pudo consultar el estado de las copias: " + ex.Message;
             TituloEstadoCopias.Text = "Sin datos";

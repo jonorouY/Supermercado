@@ -294,8 +294,10 @@ internal sealed class PaginaEditarProducto : ContentPage
             };
             if (cambio == 0)
                 return;
-            var datos = new AjusteStockDto(cambio, modo == MovimientoFicha.Llegada ? TipoMovimiento.Compra : TipoMovimiento.Ajuste, nota);
-            _stockActual = (await App.Api.AjustarStockAsync(producto.Id, datos)).Stock;
+            var actualizado = modo == MovimientoFicha.Llegada
+                ? await App.Api.RecibirMercanciaAsync(producto.Id, cambio, nota)
+                : await App.Api.AjustarStockAsync(producto.Id, new AjusteStockDto(cambio, TipoMovimiento.Ajuste, nota));
+            _stockActual = actualizado.Stock;
             MostrarStock();
         }
         catch (ErrorApiException ex)

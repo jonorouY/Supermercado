@@ -12,7 +12,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Raya" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="20,10" Background="Transparent">
+                        <Border x:Name="Raya" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="12,7" Background="Transparent">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -95,7 +95,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid SizeChanged="Distribucion_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -107,14 +107,14 @@
 
         <!-- ─────────── Título ─────────── -->
         <StackPanel>
-            <TextBlock Text="Reportes" Style="{StaticResource TituloPagina}" />
+            <TextBlock x:Name="TituloReportes" Text="Reportes" Style="{StaticResource TituloPagina}" />
             <TextBlock x:Name="TextoSubtitulo" Style="{StaticResource SubtituloPagina}" />
         </StackPanel>
 
         <!-- ─────────── Fechas ─────────── -->
-        <Border Grid.Row="1" Style="{StaticResource Tarjeta}" Padding="12" Margin="0,16,0,0">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Exportar_Click"
+        <Border Grid.Row="1" Style="{StaticResource Tarjeta}" Padding="6" Margin="0,8,0,0">
+            <WrapPanel VerticalAlignment="Center">
+                <Button Margin="4,2,8,2" Height="44" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Exportar_Click"
                         ToolTip="Guardar todo el reporte en un archivo de Excel (Ctrl+E)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE896;" FontFamily="{StaticResource Iconos}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -122,91 +122,91 @@
                         <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Ctrl+E" FontSize="11" /></Border>
                     </StackPanel>
                 </Button>
-                <WrapPanel VerticalAlignment="Center">
-                    <Border Style="{StaticResource CajaFecha}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Desde" Style="{StaticResource TextoEtiqueta}" FontSize="14" VerticalAlignment="Center" />
-                            <DatePicker x:Name="FechaDesde" SelectedDateChanged="Fecha_Changed" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CajaFecha}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Hasta" Style="{StaticResource TextoEtiqueta}" FontSize="14" VerticalAlignment="Center" />
-                            <DatePicker x:Name="FechaHasta" SelectedDateChanged="Fecha_Changed" />
-                        </StackPanel>
-                    </Border>
-                    <Button Style="{StaticResource BotonOscuro}" Height="44" Click="Ver_Click" ToolTip="Calcular el reporte (Enter)">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Ver" FontSize="16" FontWeight="SemiBold" />
-                            <Border Background="#40FFFFFF" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="Enter" FontSize="11" />
-                            </Border>
-                        </StackPanel>
-                    </Button>
-                    <Border Width="1" Height="30" Background="{StaticResource Borde}" Margin="14,0,6,0" />
-                    <RadioButton x:Name="RangoHoy" GroupName="Rango" Style="{StaticResource Rango}" Content="Hoy" Tag="hoy" Checked="Rango_Checked" />
-                    <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Ayer" Tag="ayer" Checked="Rango_Checked" />
-                    <RadioButton x:Name="Rango7" GroupName="Rango" Style="{StaticResource Rango}" Content="Últimos 7 días" Tag="7dias" Checked="Rango_Checked" />
-                    <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Este mes" Tag="mes" Checked="Rango_Checked" />
-                    <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Mes pasado" Tag="mespasado" Checked="Rango_Checked" />
-                    <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Este año" Tag="anio" Checked="Rango_Checked" />
-                    <RadioButton x:Name="RangoOtro" GroupName="Rango" Visibility="Collapsed" />
-                </WrapPanel>
-            </DockPanel>
+                <Border Style="{StaticResource CajaFecha}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Desde" Style="{StaticResource TextoEtiqueta}" FontSize="14" VerticalAlignment="Center" />
+                        <DatePicker x:Name="FechaDesde" SelectedDateChanged="Fecha_Changed" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CajaFecha}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Hasta" Style="{StaticResource TextoEtiqueta}" FontSize="14" VerticalAlignment="Center" />
+                        <DatePicker x:Name="FechaHasta" SelectedDateChanged="Fecha_Changed" />
+                    </StackPanel>
+                </Border>
+                <Button Style="{StaticResource BotonOscuro}" Height="44" Click="Ver_Click" ToolTip="Calcular el reporte (Enter)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Ver" FontSize="16" FontWeight="SemiBold" />
+                        <Border Background="#40FFFFFF" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Enter" FontSize="11" />
+                        </Border>
+                    </StackPanel>
+                </Button>
+                <Border Width="1" Height="30" Background="{StaticResource Borde}" Margin="14,0,6,0" />
+                <RadioButton x:Name="RangoHoy" GroupName="Rango" Style="{StaticResource Rango}" Content="Hoy" Tag="hoy" Checked="Rango_Checked" />
+                <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Ayer" Tag="ayer" Checked="Rango_Checked" />
+                <RadioButton x:Name="Rango7" GroupName="Rango" Style="{StaticResource Rango}" Content="Últimos 7 días" Tag="7dias" Checked="Rango_Checked" />
+                <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Este mes" Tag="mes" Checked="Rango_Checked" />
+                <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Mes pasado" Tag="mespasado" Checked="Rango_Checked" />
+                <RadioButton GroupName="Rango" Style="{StaticResource Rango}" Content="Este año" Tag="anio" Checked="Rango_Checked" />
+                <RadioButton x:Name="RangoOtro" GroupName="Rango" Visibility="Collapsed" />
+            </WrapPanel>
         </Border>
 
         <!-- ─────────── Pestañas ─────────── -->
-        <Border Grid.Row="2" BorderBrush="{StaticResource BordeFuerte}" BorderThickness="0,0,0,1" Margin="0,14,0,0">
-            <StackPanel Orientation="Horizontal">
+        <Border Grid.Row="2" BorderBrush="{StaticResource BordeFuerte}" BorderThickness="0,0,0,1" Margin="0,6,0,0">
+            <WrapPanel>
                 <RadioButton x:Name="PestanaResumen" GroupName="Pestana" Style="{StaticResource Pestana}" Content="Resumen" IsChecked="True" Checked="Pestana_Checked" />
                 <RadioButton x:Name="PestanaProductos" GroupName="Pestana" Style="{StaticResource Pestana}" Content="Productos" Checked="Pestana_Checked" />
                 <RadioButton x:Name="PestanaCategorias" GroupName="Pestana" Style="{StaticResource Pestana}" Content="Categorías" Checked="Pestana_Checked" />
                 <RadioButton x:Name="PestanaMedios" GroupName="Pestana" Style="{StaticResource Pestana}" Content="Medios de pago y cajeros" Checked="Pestana_Checked" />
                 <RadioButton x:Name="PestanaIva" GroupName="Pestana" Style="{StaticResource Pestana}" Content="IVA" Checked="Pestana_Checked" />
                 <RadioButton x:Name="PestanaCierres" GroupName="Pestana" Style="{StaticResource Pestana}" Content="Cierres de caja" Checked="Pestana_Checked" />
-            </StackPanel>
+            </WrapPanel>
         </Border>
 
-        <Grid Grid.Row="3" Margin="0,18,0,0">
+        <Grid Grid.Row="3" Margin="0,8,0,0">
             <!-- ═══════════ Resumen ═══════════ -->
-            <Grid x:Name="PanelResumen">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="260" />
-                </Grid.RowDefinitions>
-                <UniformGrid x:Name="FilaDatos1" Columns="5" Margin="-7,0" />
-                <UniformGrid x:Name="FilaDatos2" Grid.Row="1" Columns="5" Margin="-7,14,-7,0" />
-                <Grid Grid.Row="2" Margin="0,14,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.15*" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="1.15*" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="1*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Tarjeta}" Padding="22,18">
-                        <DockPanel>
-                            <TextBlock x:Name="TituloTendencia" DockPanel.Dock="Top" Text="TENDENCIA POR DÍA" Style="{StaticResource EtiquetaSeccion}" />
-                            <TextBlock x:Name="TextoMejorDia" DockPanel.Dock="Bottom" Style="{StaticResource TextoEtiqueta}" FontSize="14" Margin="0,8,0,0" TextWrapping="Wrap" />
-                            <ContentControl x:Name="GraficoDias" Margin="0,12,0,0" Focusable="False" />
-                        </DockPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="22,18">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="VENTAS POR HORA" Style="{StaticResource EtiquetaSeccion}" />
-                            <TextBlock x:Name="TextoHoraPico" DockPanel.Dock="Bottom" Style="{StaticResource TextoEtiqueta}" FontSize="14" Margin="0,8,0,0" TextWrapping="Wrap" />
-                            <ContentControl x:Name="GraficoHoras" Margin="0,12,0,0" Focusable="False" />
-                        </DockPanel>
-                    </Border>
-                    <Border Grid.Column="4" Style="{StaticResource Tarjeta}" Padding="0,18,0,0">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="POR DÍA" Style="{StaticResource EtiquetaSeccion}" Margin="16,0,0,6" />
-                            <ContentControl x:Name="TablaDias" Focusable="False" />
-                        </DockPanel>
-                    </Border>
+            <ScrollViewer x:Name="PanelResumen" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <Grid MinHeight="{Binding ViewportHeight, ElementName=PanelResumen}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="260" />
+                    </Grid.RowDefinitions>
+                    <UniformGrid x:Name="FilaDatos1" Columns="5" Margin="-7,0" />
+                    <UniformGrid x:Name="FilaDatos2" Grid.Row="1" Columns="5" Margin="-7,14,-7,0" />
+                    <Grid Grid.Row="2" Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.15*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="1.15*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Tarjeta}" Padding="22,18">
+                            <DockPanel>
+                                <TextBlock x:Name="TituloTendencia" DockPanel.Dock="Top" Text="TENDENCIA POR DÍA" Style="{StaticResource EtiquetaSeccion}" />
+                                <TextBlock x:Name="TextoMejorDia" DockPanel.Dock="Bottom" Style="{StaticResource TextoEtiqueta}" FontSize="14" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                <ContentControl x:Name="GraficoDias" Margin="0,12,0,0" Focusable="False" />
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="22,18">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="VENTAS POR HORA" Style="{StaticResource EtiquetaSeccion}" />
+                                <TextBlock x:Name="TextoHoraPico" DockPanel.Dock="Bottom" Style="{StaticResource TextoEtiqueta}" FontSize="14" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                <ContentControl x:Name="GraficoHoras" Margin="0,12,0,0" Focusable="False" />
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="4" Style="{StaticResource Tarjeta}" Padding="0,18,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="POR DÍA" Style="{StaticResource EtiquetaSeccion}" Margin="16,0,0,6" />
+                                <ContentControl x:Name="TablaDias" Focusable="False" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
-            </Grid>
+            </ScrollViewer>
 
             <!-- ═══════════ Productos ═══════════ -->
             <Grid x:Name="PanelProductos" Visibility="Collapsed">
@@ -500,7 +500,7 @@
         </Border>
 
         <!-- ─────────── Atajos ─────────── -->
-        <Border Grid.Row="5" Style="{StaticResource BarraAtajos}" Margin="0,14,0,0">
+        <Border x:Name="AyudaReportes" Grid.Row="5" Style="{StaticResource BarraAtajos}" Margin="0,14,0,0">
             <TextBlock Style="{StaticResource TextoAtajos}">
                 <Run Text="Escoja las fechas y presione " /><Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" (o Ver)      " />
                 <Run x:Name="TextoAtajoPestanas" Text="Ctrl+1…6" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" cambiar de pestaña      " />

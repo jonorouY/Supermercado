@@ -19,6 +19,7 @@ public partial class VentanaProductoComun : Window
     {
         _cobraIva = cobraIva;
         InitializeComponent();
+        FormatoMonto.AlEditar(Precio);
         PanelIva.Visibility = cobraIva ? Visibility.Visible : Visibility.Collapsed;
         EtiquetaPrecio.Text = cobraIva ? "Precio con IVA" : "Precio";
         PanelRecientes.Visibility = recientes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

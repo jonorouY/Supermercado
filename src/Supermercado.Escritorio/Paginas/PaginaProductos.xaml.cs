@@ -30,6 +30,7 @@ public partial class PaginaProductos : UserControl, IPagina
 
     private readonly ClienteApi _api;
     private readonly DispatcherTimer _temporizador;
+    private readonly ConsultasPagina _consultas = new();
     private string? _codigoNuevo;
 
     private IReadOnlyList<ProductoDto> _productos = [];
@@ -53,6 +54,8 @@ public partial class PaginaProductos : UserControl, IPagina
     public PaginaProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaPrecio);
+        FormatoMonto.AlEditar(CajaCosto);
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
         if (soloStockBajo)
@@ -72,13 +75,37 @@ public partial class PaginaProductos : UserControl, IPagina
     private async Task AlCargarAsync()
     {
         await CargarCategoriasAsync();
+        await CargarProveedoresAsync();
         await BuscarAsync();
+        if (_consultas.Canceladas)
+            return;
+
         _temporizador.Start();
 
         if (_codigoNuevo is not null)
             NuevoProducto(_codigoNuevo);
         else
             CajaBusqueda.Focus();
+    }
+
+    private async Task CargarProveedoresAsync()
+    {
+        if (_consultas.Canceladas)
+            return;
+        try
+        {
+            var proveedores = await _api.ProveedoresParaProductoAsync(_consultas.Token);
+            if (_consultas.Canceladas)
+                return;
+
+            ListaProveedores.ItemsSource = new[] { new ProveedorOpcionDto(0, "Sin proveedor") }.Concat(proveedores).ToArray();
+            ListaProveedores.IsEnabled = true;
+            ListaProveedores.ToolTip = "Los proveedores se crean desde Más opciones → Proveedores.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            ListaProveedores.ToolTip = "La lista de proveedores no está disponible. Vuelva a abrir Productos para reintentar.";
+        }
     }
 
     // ───────────────────────────── IPagina ─────────────────────────────
@@ -178,10 +205,17 @@ public partial class PaginaProductos : UserControl, IPagina
 
     public bool PuedeSalir() => !_ocupado && ConfirmarDescartar();
 
-    public void AlSalir() => _temporizador.Stop();
+    public void AlSalir()
+    {
+        _temporizador.Stop();
+        _consultas.Cancelar();
+    }
 
     public void Enfocar()
     {
+        if (_consultas.Canceladas)
+            return;
+
         CajaBusqueda.Focus();
         CajaBusqueda.SelectAll();
     }
@@ -289,18 +323,29 @@ public partial class PaginaProductos : UserControl, IPagina
     /// </summary>
     private async Task CargarCategoriasAsync()
     {
+        if (_consultas.Canceladas)
+            return;
+
         IReadOnlyList<CategoriaDto> categorias;
         int? sinCategoria = null, stockBajo = null;
         try
         {
-            categorias = await _api.ListarCategoriasAsync();
-            sinCategoria = (await _api.ListarProductosAsync(null, categoriaId: 0)).Count;
-            stockBajo = (await _api.ListarProductosAsync(null, soloStockBajo: true)).Count;
+            categorias = await _api.ListarCategoriasAsync(_consultas.Token);
+            _consultas.Token.ThrowIfCancellationRequested();
+            sinCategoria = (await _api.ListarProductosAsync(null, categoriaId: 0, ct: _consultas.Token)).Count;
+            _consultas.Token.ThrowIfCancellationRequested();
+            stockBajo = (await _api.ListarProductosAsync(null, soloStockBajo: true, ct: _consultas.Token)).Count;
+        }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
             categorias = [];
         }
+        if (_consultas.Canceladas)
+            return;
 
         // La búsqueda trae máximo 200: si llega al tope, se muestra "200+".
         static string Contar(int? n) => n is not { } valor ? "" : valor >= ClienteApi.MaximoProductosPorBusqueda ? $"{valor}+" : valor.ToString(Colombia);
@@ -377,19 +422,31 @@ public partial class PaginaProductos : UserControl, IPagina
 
     private async Task BuscarAsync(int? seleccionarId = null)
     {
+        if (_consultas.Canceladas)
+            return;
+
         _ultimaBusqueda = CajaBusqueda.Text;
         seleccionarId ??= _enFormulario?.Id;
         _cargando = true;
         try
         {
             _ultimoFiltroServidor = FiltroStockBajo.IsChecked == true;
-            _productos = await _api.ListarProductosAsync(CajaBusqueda.Text, _verDesactivados, _ultimoFiltroServidor, CategoriaFiltrada);
+            var productos = await _api.ListarProductosAsync(CajaBusqueda.Text, _verDesactivados,
+                _ultimoFiltroServidor, CategoriaFiltrada, ct: _consultas.Token);
+            if (_consultas.Canceladas)
+                return;
+
+            _productos = productos;
             _sinConexion = false;
             MostrarProductos(seleccionarId);
         }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            MostrarError("No se pudo cargar la lista: " + ex.Message);
+            if (!_consultas.Canceladas)
+                MostrarError("No se pudo cargar la lista: " + ex.Message);
         }
         finally
         {
@@ -403,13 +460,17 @@ public partial class PaginaProductos : UserControl, IPagina
     /// </summary>
     private async Task ActualizarEnSilencioAsync()
     {
-        if (_cargando || _ocupado || !IsLoaded || !IsVisible)
+        if (_consultas.Canceladas || _cargando || _ocupado || !IsLoaded || !IsVisible)
             return;
 
         _cargando = true;
         try
         {
-            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, _verDesactivados, _ultimoFiltroServidor, CategoriaFiltrada);
+            var productos = await _api.ListarProductosAsync(_ultimaBusqueda, _verDesactivados,
+                _ultimoFiltroServidor, CategoriaFiltrada, ct: _consultas.Token);
+            if (_consultas.Canceladas)
+                return;
+
             if (!_productos.SequenceEqual(productos))
             {
                 _productos = productos;
@@ -421,9 +482,12 @@ public partial class PaginaProductos : UserControl, IPagina
                 MostrarInfo("Se recuperó la conexión con el servidor.");
             }
         }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            if (!_sinConexion)
+            if (!_consultas.Canceladas && !_sinConexion)
             {
                 _sinConexion = true;
                 MostrarError("Se perdió la conexión con el servidor. La lista puede no estar al día; se reintentará sola.");
@@ -609,6 +673,7 @@ public partial class PaginaProductos : UserControl, IPagina
                 BotonActivar.Foreground = (Brush)FindResource(producto.Activo ? "Rojo" : "Exito");
             }
             var nuevo = producto is null;
+            ListaProveedores.SelectedValue = producto?.ProveedorId ?? 0;
             Grid.SetColumn(BotonGuardar, nuevo ? 0 : 2);
             Grid.SetColumnSpan(BotonGuardar, nuevo ? 3 : 1);
             CajaStock.IsReadOnly = !nuevo;
@@ -790,7 +855,8 @@ public partial class PaginaProductos : UserControl, IPagina
             Version: _enFormulario?.Version,
             StockMinimo: minimo,
             EsGranel: CasillaGranel.IsChecked == true,
-            Categoria: CategoriaEscrita());      // vacío = sin categoría; si es nueva, se crea
+            Categoria: CategoriaEscrita(),       // vacío = sin categoría; si es nueva, se crea
+            ProveedorId: ListaProveedores.SelectedValue as int?);
 
         foreach (var (campo, mensajes) in datos.Validar(precioAnterior: _enFormulario?.PrecioVenta))
             errores.TryAdd(campo, mensajes);
@@ -859,6 +925,9 @@ public partial class PaginaProductos : UserControl, IPagina
         {
             HuboCambios = true;
             await BuscarAsync(producto.Id);
+            if (_consultas.Canceladas)
+                return;
+
             if (_productos.FirstOrDefault(p => p.Id == producto.Id) is { } actual)
                 Llenar(actual);
             MostrarInfo($"Se actualizó el inventario de «{producto.Nombre}».");
@@ -877,7 +946,8 @@ public partial class PaginaProductos : UserControl, IPagina
             HuboCambios = true;
             await CargarCategoriasAsync();
             await BuscarAsync();
-            MostrarInfo("Productos importados. La lista está al día.");
+            if (!_consultas.Canceladas)
+                MostrarInfo("Productos importados. La lista está al día.");
         }
     }
 

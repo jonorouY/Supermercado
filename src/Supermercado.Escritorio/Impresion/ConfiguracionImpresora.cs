@@ -27,7 +27,7 @@ public sealed record ConfiguracionImpresora
 
     public bool CortarPapel { get; init; } = true;
 
-    /// <summary>Abrir el cajón monedero (conectado a la impresora) al cobrar en efectivo.</summary>
+    /// <summary>Abrir el cajón monedero (conectado a la impresora) al confirmar un cobro.</summary>
     public bool AbrirCajon { get; init; } = true;
 
     /// <summary>Para impresoras genéricas que imprimen mal las tildes y la ñ.</summary>

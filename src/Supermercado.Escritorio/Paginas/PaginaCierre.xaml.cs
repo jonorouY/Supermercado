@@ -33,6 +33,7 @@ public partial class PaginaCierre : UserControl, IPagina
     public PaginaCierre(ClienteApi api, ServicioImpresion impresion, TurnoDto turno)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaContado);
         _api = api;
         _impresion = impresion;
         _turno = turno;

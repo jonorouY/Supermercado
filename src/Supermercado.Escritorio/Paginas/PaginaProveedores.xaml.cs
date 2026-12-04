@@ -16,6 +16,7 @@ namespace Supermercado.Escritorio.Paginas;
 public partial class PaginaProveedores : UserControl, IPagina
 {
     private readonly ClienteApi _api;
+    private readonly ConsultasPagina _consultas = new();
 
     private IReadOnlyList<ProveedorDto> _proveedores = [];
     private string? _ultimaBusqueda;
@@ -34,7 +35,8 @@ public partial class PaginaProveedores : UserControl, IPagina
         {
             NuevoProveedor(null);
             await BuscarAsync();
-            CajaBusqueda.Focus();
+            if (!_consultas.Canceladas)
+                CajaBusqueda.Focus();
         };
     }
 
@@ -87,12 +89,13 @@ public partial class PaginaProveedores : UserControl, IPagina
 
     public bool PuedeSalir() => !_ocupado && ConfirmarDescartar();
 
-    public void AlSalir()
-    {
-    }
+    public void AlSalir() => _consultas.Cancelar();
 
     public void Enfocar()
     {
+        if (_consultas.Canceladas)
+            return;
+
         CajaBusqueda.Focus();
         CajaBusqueda.SelectAll();
     }
@@ -101,15 +104,27 @@ public partial class PaginaProveedores : UserControl, IPagina
 
     private async Task BuscarAsync(int? seleccionarId = null)
     {
+        if (_consultas.Canceladas)
+            return;
+
         _ultimaBusqueda = CajaBusqueda.Text;
         seleccionarId ??= _enFormulario?.Id;
         try
         {
-            _proveedores = await _api.ListarProveedoresAsync(CajaBusqueda.Text);
+            var proveedores = await _api.ListarProveedoresAsync(CajaBusqueda.Text, _consultas.Token);
+            if (_consultas.Canceladas)
+                return;
+
+            _proveedores = proveedores;
+        }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            MostrarError("No se pudo cargar la lista: " + ex.Message);
+            if (!_consultas.Canceladas)
+                MostrarError("No se pudo cargar la lista: " + ex.Message);
             return;
         }
 

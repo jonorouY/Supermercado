@@ -39,40 +39,10 @@
             </Setter>
         </Style>
 
-        <!-- Casilla "Imprimir tiquete" sobre fondo oscuro -->
-        <Style x:Key="CasillaOscura" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Border Background="#2E2925" CornerRadius="10" Padding="14,10">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Cuadro" Width="22" Height="22" CornerRadius="5" BorderThickness="2"
-                                        BorderBrush="{StaticResource TextoClaro}" Background="Transparent">
-                                    <TextBlock x:Name="Marca" Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="12"
-                                               Foreground="{StaticResource Oscuro}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Visibility="Collapsed" />
-                                </Border>
-                                <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Cuadro" Property="Background" Value="{StaticResource Acento}" />
-                                <Setter TargetName="Cuadro" Property="BorderBrush" Value="{StaticResource Acento}" />
-                                <Setter TargetName="Marca" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </Window.Resources>
 
     <!-- Tarjeta sobre la caja oscurecida -->
-    <Border Background="{StaticResource Superficie}" CornerRadius="22" MaxWidth="1340" MaxHeight="860" Margin="60,40">
+    <Border Background="{StaticResource Superficie}" CornerRadius="22" MaxWidth="1340" MaxHeight="860" Margin="18" SizeChanged="Tarjeta_SizeChanged">
         <Border.Effect>
             <DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.25" />
         </Border.Effect>
@@ -80,14 +50,15 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="440" />
+                <ColumnDefinition x:Name="ColumnaResumen" Width="420" />
             </Grid.ColumnDefinitions>
 
             <!-- ─────────── Título ─────────── -->
-            <Border Grid.ColumnSpan="2" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="28,18">
+            <Border x:Name="CabeceraCobro" Grid.ColumnSpan="2" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="28,18">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Focusable="False" Click="Volver_Click" Padding="16,9">
                         <StackPanel Orientation="Horizontal">
@@ -96,19 +67,19 @@
                             <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
                         </StackPanel>
                     </Button>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="22" VerticalAlignment="Center" Margin="0,0,14,0" />
-                        <TextBlock Text="Cobrar" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
-                        <TextBlock x:Name="TextoSubtitulo" Style="{StaticResource TextoEtiqueta}" FontSize="15" VerticalAlignment="Center" Margin="14,4,0,0" />
-                    </StackPanel>
+                    <DockPanel VerticalAlignment="Center">
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="22" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <TextBlock DockPanel.Dock="Left" Text="Cobrar" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TextoSubtitulo" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Style="{StaticResource TextoEtiqueta}" FontSize="15" VerticalAlignment="Center" Margin="14,4,8,0" />
+                    </DockPanel>
                 </DockPanel>
             </Border>
 
             <!-- ─────────── Izquierda: medios de pago ─────────── -->
-            <DockPanel Grid.Row="1">
-                <Border DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,0,22" Padding="28,13">
+            <DockPanel x:Name="ZonaPagos" Grid.Row="1">
+                <Border x:Name="AtajosCobro" DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,0,22" Padding="28,13">
                     <TextBlock Foreground="White" FontSize="14" TextWrapping="Wrap">
-                        <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" cobrar (si el efectivo es exacto)     " />
+                        <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" confirmar o elegir recibo     " />
                         <Run Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" tarjeta     " />
                         <Run Text="F3" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" Nequi     " />
                         <Run Text="F4" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" transferencia     " />
@@ -117,23 +88,14 @@
                     </TextBlock>
                 </Border>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="28,22,28,16">
+                <TextBlock x:Name="TextoError" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" Margin="14,0,14,4" FontSize="15" />
+                <ScrollViewer x:Name="DesplazarPagos" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="28,18,28,16">
                     <StackPanel>
                         <TextBlock FontSize="15" TextWrapping="Wrap" Foreground="{StaticResource TextoSuave}">
                             <Run Text="Escriba cuánto paga el cliente con cada medio. El efectivo ya trae el total: si paga exacto, presione" /><Run Text=" Enter" FontWeight="Bold" Foreground="{StaticResource Texto}" /><Run Text="; si entrega más, escriba cuánto y se calcula el cambio." /><Run Text=" F2 a F5" FontWeight="Bold" Foreground="{StaticResource Texto}" /><Run Text=" ponen lo que falta en ese medio." />
                         </TextBlock>
 
-                        <Grid Margin="0,16,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="210" />
-                                <ColumnDefinition Width="190" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="MEDIO DE PAGO" Style="{StaticResource EncabezadoColumna}" Margin="74,0,0,0" />
-                            <TextBlock Grid.Column="1" Text="VALOR" Style="{StaticResource EncabezadoColumna}" HorizontalAlignment="Right" Margin="0,0,14,0" />
-                            <TextBlock Grid.Column="2" Text="N° APROBACIÓN (OPCIONAL)" Style="{StaticResource EncabezadoColumna}" Margin="22,0,0,0" />
-                        </Grid>
-
+                        <Separator Margin="0,8" />
                         <!-- Una fila por medio de pago (se arman desde el código) -->
                         <StackPanel x:Name="PanelFilas" />
 
@@ -150,54 +112,74 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="TextoError" Style="{StaticResource TextoErrorCampo}" FontSize="15" />
+
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
 
             <!-- ─────────── Derecha: total, pagado y cambio ─────────── -->
-            <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource Oscuro}" CornerRadius="0,0,22,0" Padding="32,30,32,30">
-                <DockPanel>
-                    <Button x:Name="BotonCobrar" DockPanel.Dock="Bottom" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Cobrar_Click"
-                            Height="76" Margin="0,20,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="20" VerticalAlignment="Center" Margin="0,0,14,0" />
-                            <TextBlock Text="COBRAR" FontSize="26" />
-                            <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
-                        </StackPanel>
-                    </Button>
-
-                    <StackPanel>
+            <Border x:Name="ResumenCobro" Grid.Row="1" Grid.Column="1" Background="{StaticResource Oscuro}"
+                    CornerRadius="0,0,22,0" Padding="30,22">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="ColumnaResultado" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition x:Name="FilaDetallePago" Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="TOTAL A PAGAR" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextoClaro}" />
-                        <TextBlock x:Name="TextoTotal" FontSize="64" FontWeight="Bold" Foreground="{StaticResource Acento}" Margin="0,2,0,0" />
-                        <Line X2="1" Stretch="Fill" Stroke="#4A433D" StrokeDashArray="3 3" Margin="0,14,0,10" />
-
-                        <!-- Lo que se va pagando con cada medio -->
-                        <StackPanel x:Name="ListaPagado" />
-                        <Border Height="1" Background="#4A433D" Margin="0,8" />
-                        <DockPanel Margin="0,2">
-                            <TextBlock x:Name="TextoPagado" DockPanel.Dock="Right" Foreground="White" FontSize="17" FontWeight="Bold" />
-                            <TextBlock Text="Pagado" Foreground="White" FontSize="17" />
-                        </DockPanel>
-                        <DockPanel Margin="0,6,0,0">
-                            <TextBlock x:Name="TextoFalta" DockPanel.Dock="Right" FontSize="17" FontWeight="Bold" />
-                            <TextBlock Text="Falta por pagar" Foreground="White" FontSize="17" />
-                        </DockPanel>
-
-                        <!-- Cambio (verde) o lo que falta (rojo) -->
-                        <Border x:Name="CuadroResultado" CornerRadius="14" Padding="22,16" Margin="0,18,0,0" Background="{StaticResource VerdeCambio}">
-                            <StackPanel>
-                                <TextBlock x:Name="EtiquetaResultado" Text="CAMBIO" FontSize="13" FontWeight="Bold" Foreground="#9BE3B8" />
-                                <TextBlock x:Name="TextoResultado" FontSize="50" FontWeight="Bold" Foreground="White" />
-                                <TextBlock x:Name="DetalleResultado" FontSize="14" Foreground="#D8F1E2" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
-                        <CheckBox x:Name="CasillaImprimir" Style="{StaticResource CasillaOscura}" Margin="0,14,0,0">
-                            <TextBlock Text="Imprimir tiquete" FontSize="16" Foreground="White" />
-                        </CheckBox>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <TextBlock x:Name="TextoTotal" FontSize="56" FontWeight="Bold" Foreground="{StaticResource Acento}" />
+                        </Viewbox>
                     </StackPanel>
-                </DockPanel>
+                    <ScrollViewer x:Name="DetallePagos" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel>
+                            <Line X2="1" Stretch="Fill" Stroke="#4A433D" StrokeDashArray="3 3" Margin="0,10" />
+                            <StackPanel x:Name="ListaPagado" />
+                            <Border Height="1" Background="#4A433D" Margin="0,8" />
+                            <DockPanel Margin="0,2">
+                                <TextBlock x:Name="TextoPagado" DockPanel.Dock="Right" Foreground="White" FontSize="17" FontWeight="Bold" />
+                                <TextBlock Text="Pagado" Foreground="White" FontSize="17" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock x:Name="TextoFalta" DockPanel.Dock="Right" FontSize="17" FontWeight="Bold" />
+                                <TextBlock Text="Falta por pagar" Foreground="White" FontSize="17" />
+                            </DockPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border x:Name="CuadroResultado" Grid.Row="2" CornerRadius="12" Padding="18,10" Margin="0,8,0,0"
+                            Background="{StaticResource VerdeCambio}" ToolTip="{Binding Text, ElementName=DetalleResultado}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="EtiquetaResultado" Text="CAMBIO" FontSize="13" FontWeight="Bold" Foreground="#9BE3B8" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock x:Name="TextoResultado" FontSize="40" FontWeight="Bold" Foreground="White" />
+                            </Viewbox>
+                            <TextBlock x:Name="DetalleResultado" FontSize="14" Foreground="#D8F1E2" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Grid x:Name="AccionesCobro" Grid.Row="3" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BotonConRecibo" Style="{StaticResource BotonNaranja}" Click="CobrarConRecibo_Click"
+                                MinHeight="42" Padding="8,6" AutomationProperties.Name="Cobrar con recibo"
+                                ToolTipService.ShowOnDisabled="True" ToolTip="Guardar la venta y emitir el recibo">
+                            <TextBlock Text="Con recibo" FontSize="17" TextWrapping="Wrap" TextAlignment="Center" />
+                        </Button>
+                        <Button x:Name="BotonSinRecibo" Grid.Column="2" Click="CobrarSinRecibo_Click"
+                                MinHeight="42" Padding="8,6" AutomationProperties.Name="Cobrar sin recibo"
+                                ToolTip="Guardar la venta sin imprimir">
+                            <TextBlock Text="Sin recibo" FontSize="17" TextWrapping="Wrap" TextAlignment="Center" />
+                        </Button>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
     </Border>

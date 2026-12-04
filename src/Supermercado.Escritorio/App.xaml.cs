@@ -22,13 +22,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // Precios y fechas en formato colombiano ($ 2.800, 30/11/2026) en todas las ventanas.
-        var cultura = new CultureInfo("es-CO");
-        CultureInfo.DefaultThreadCurrentCulture = cultura;
-        CultureInfo.DefaultThreadCurrentUICulture = cultura;
-        FrameworkElement.LanguageProperty.OverrideMetadata(
-            typeof(FrameworkElement),
-            new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
+        AplicarCulturaColombiana();
 
         // Todas las ventanas con el ícono de Afin POS y el fondo del tema (las que no tienen uno propio).
         var icono = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Recursos/afin-pos.png"));
@@ -89,6 +83,17 @@ public partial class App : Application
 
         base.OnStartup(e);
         Dispatcher.InvokeAsync(IniciarAsync);
+    }
+
+    private static void AplicarCulturaColombiana()
+    {
+        // GetCultureInfo devuelve la cultura sin las personalizaciones regionales de Windows.
+        var cultura = CultureInfo.GetCultureInfo("es-CO");
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = cultura;
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = cultura;
+        FrameworkElement.LanguageProperty.OverrideMetadata(
+            typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
     }
 
     private static readonly TimeSpan VentanaErrores = TimeSpan.FromSeconds(10);

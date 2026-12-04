@@ -31,6 +31,7 @@ public partial class PaginaMovimientos : UserControl, IPagina
         Func<string, Func<ClienteApi, Task>, Task<bool>> conAdministrador)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaValor);
         _api = api;
         _turno = turno;
         _impresion = impresion;

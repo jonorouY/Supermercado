@@ -43,10 +43,13 @@ public partial class PaginaClientes : UserControl, IPagina
     private bool _llenando;
     private bool _sucio;
     private bool _cambiandoSeleccion;
+    private bool _clientesCompactos;
+    private bool _verFicha;
 
     public PaginaClientes(ClienteApi api, int numeroCaja, bool esAdministrador, bool puedeCambiarCupo)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaCupo);
         _api = api;
         _numeroCaja = numeroCaja;
         _esAdministrador = esAdministrador;
@@ -63,7 +66,7 @@ public partial class PaginaClientes : UserControl, IPagina
         {
             NuevoCliente(null);
             await BuscarAsync();
-            CajaBusqueda.Focus();
+            Enfocar();
         };
     }
 
@@ -84,6 +87,7 @@ public partial class PaginaClientes : UserControl, IPagina
                 return true;
 
             case Key.Enter when enBusqueda:
+                MostrarFicha(true);
                 CajaNombre.Focus();
                 CajaNombre.SelectAll();
                 return true;
@@ -94,6 +98,11 @@ public partial class PaginaClientes : UserControl, IPagina
 
             case Key.Escape when _sucio:
                 Deshacer();
+                return true;
+
+            case Key.Escape when _clientesCompactos && _verFicha:
+                MostrarFicha(false);
+                CajaBusqueda.Focus();
                 return true;
 
             case Key.F2:
@@ -134,11 +143,45 @@ public partial class PaginaClientes : UserControl, IPagina
 
     public void Enfocar()
     {
+        MostrarFicha(false);
         CajaBusqueda.Focus();
         CajaBusqueda.SelectAll();
     }
 
     // ───────────────────────────── Lista ─────────────────────────────
+
+    private void Distribucion_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _clientesCompactos = e.NewSize.Width < 990;
+        ColumnaFicha.Width = new GridLength(_clientesCompactos ? 0 : 500);
+        SeparadorClientes.Width = new GridLength(_clientesCompactos ? 0 : 18);
+        Grid.SetColumn(PanelFichaCliente, _clientesCompactos ? 0 : 2);
+        MostrarFicha(_verFicha);
+    }
+
+    private void MostrarFicha(bool mostrar)
+    {
+        _verFicha = _clientesCompactos && mostrar;
+        PanelListaClientes.Visibility = _verFicha ? Visibility.Collapsed : Visibility.Visible;
+        PanelFichaCliente.Visibility = !_clientesCompactos || _verFicha ? Visibility.Visible : Visibility.Collapsed;
+        BotonVistaCliente.Visibility = _clientesCompactos ? Visibility.Visible : Visibility.Collapsed;
+        BotonVistaCliente.Content = _verFicha ? "Ver lista" : "Ver ficha";
+    }
+
+    private void VistaCliente_Click(object sender, RoutedEventArgs e)
+    {
+        MostrarFicha(!_verFicha);
+        if (_verFicha)
+            CajaNombre.Focus();
+        else
+            CajaBusqueda.Focus();
+    }
+
+    private void ListaClientes_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_clientesCompactos && ListaClientes.SelectedItem is FilaCliente)
+            VistaCliente_Click(sender, e);
+    }
 
     private async Task BuscarAsync(int? seleccionarId = null)
     {
@@ -236,6 +279,7 @@ public partial class PaginaClientes : UserControl, IPagina
 
         if (IsLoaded)
         {
+            MostrarFicha(true);
             var primero = esDocumento ? CajaNombre : CajaNumero;
             primero.Focus();
             primero.SelectAll();

@@ -28,6 +28,7 @@ public partial class VentanaDescuento : Window
     public VentanaDescuento(LineaCarrito linea, decimal? tope, string? subtitulo = null)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaValor, () => Tipo == TipoDescuento.Valor);
         _valorSinDescuento = linea.ValorSinDescuento;
         _costo = Math.Round(linea.Producto.Costo * linea.Cantidad, 0);
         _tope = tope;
@@ -93,6 +94,11 @@ public partial class VentanaDescuento : Window
         if (!IsInitialized)
             return;
         MostrarTipo();
+        if (Tipo == TipoDescuento.Porcentaje && Numeros.IntentarLeerPrecio(CajaValor.Text, out var pesos))
+            CajaValor.Text = pesos.ToString("0.##", Colombia);
+        else if (Tipo == TipoDescuento.Valor && decimal.TryParse(CajaValor.Text.Replace("%", "").Trim().Replace('.', ','),
+            NumberStyles.AllowDecimalPoint, Colombia, out pesos))
+            CajaValor.Text = Numeros.MostrarPrecio(pesos);
         Recalcular();
         CajaValor.Focus();
         CajaValor.SelectAll();
