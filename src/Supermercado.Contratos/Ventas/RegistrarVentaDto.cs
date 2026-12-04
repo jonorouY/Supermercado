@@ -50,7 +50,7 @@ public sealed record ProductoComunDto(string? Descripcion, decimal Precio, decim
 /// calcula el cambio.
 /// </param>
 /// <param name="TokenAutorizacion">
-/// Sesión del administrador que autorizó descuentos por encima del tope del cajero (null si no hizo falta).
+/// Sesión del administrador que autorizó productos comunes, descuentos por encima del tope o fiado por encima del cupo.
 /// El servidor revisa que sea de verdad de un administrador activo.
 /// </param>
 public sealed record RegistrarVentaDto(

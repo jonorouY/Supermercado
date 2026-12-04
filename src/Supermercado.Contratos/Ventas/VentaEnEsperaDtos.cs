@@ -7,8 +7,9 @@ namespace Supermercado.Contratos.Ventas;
 /// </summary>
 /// <param name="Nota">Para reconocerla en la lista, por ejemplo "señora del arroz" (opcional).</param>
 /// <param name="ClienteId">El cliente que tenía la venta (Ctrl+L), para recuperarlo con ella. Null si no tenía.</param>
+/// <param name="TokenAutorizacion">Sesión del administrador que autoriza los productos comunes, si hace falta.</param>
 public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IReadOnlyList<LineaVentaDto> Lineas,
-    int? ClienteId = null)
+    int? ClienteId = null, string? TokenAutorizacion = null)
 {
     public const int MaximoNota = 100;
 
@@ -21,6 +22,9 @@ public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IRead
 
         if (Nota?.Trim().Length > MaximoNota)
             errores[nameof(Nota)] = [$"La nota puede tener máximo {MaximoNota} caracteres."];
+
+        if (TokenAutorizacion?.Length > 200)
+            errores[nameof(TokenAutorizacion)] = ["Autorización no válida."];
 
         if (Lineas is null || Lineas.Count == 0)
             errores[nameof(Lineas)] = ["La venta no tiene productos."];

@@ -247,7 +247,7 @@
                         <StackPanel><TextBlock Text="Granel" FontWeight="SemiBold"/><TextBlock Text="Por peso" Style="{StaticResource TextoEtiqueta}"/></StackPanel>
                     </DockPanel>
                 </Button>
-                <Button Style="{StaticResource BotonTarjeta}" Click="Comun_Click" ToolTip="Agregar un producto común (Insert)">
+                <Button x:Name="BotonComun" Style="{StaticResource BotonTarjeta}" Click="Comun_Click" ToolTip="Agregar un producto común (Insert)">
                     <DockPanel>
                         <Border DockPanel.Dock="Right" Style="{StaticResource ChipTecla}"><TextBlock Text="Ins" Style="{StaticResource TextoChip}"/></Border>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE70F;" FontFamily="{StaticResource Iconos}" Foreground="{StaticResource Exito}" Margin="0,0,8,0" VerticalAlignment="Center"/>

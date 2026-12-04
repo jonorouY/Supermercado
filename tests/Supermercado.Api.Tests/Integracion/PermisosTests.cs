@@ -5,6 +5,7 @@ using Supermercado.Contratos;
 using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
+using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Tests.Integracion;
 
@@ -111,6 +112,63 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
     }
 
     [FactConPostgres]
+    public async Task Un_cajero_sin_permiso_recibe_403_al_cobrar_o_guardar_un_producto_comun()
+    {
+        const int numeroCaja = 96;
+        var (_, cliente) = await CajeroAsync(Permiso.Ninguno, numeroCaja);
+        using var cajero = cliente;
+        using var turno = await cajero.PostAsJsonAsync(Rutas.Turnos, new AbrirTurnoDto(numeroCaja, 0m));
+        turno.EnsureSuccessStatusCode();
+        var venta = VentaConComun(numeroCaja);
+        var espera = new GuardarVentaEnEsperaDto(numeroCaja, null, venta.Lineas);
+
+        foreach (var token in new[] { null, cajero.DefaultRequestHeaders.Authorization!.Parameter })
+        {
+            using var cobro = await cajero.PostAsJsonAsync(Rutas.Ventas, venta with { TokenAutorizacion = token });
+            using var respaldo = await cajero.PostAsJsonAsync(Rutas.VentasEnEspera, espera with { TokenAutorizacion = token });
+            Assert.Equal(HttpStatusCode.Forbidden, cobro.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, respaldo.StatusCode);
+        }
+    }
+
+    [FactConPostgres]
+    public async Task Un_cajero_puede_cobrar_y_guardar_un_producto_comun_con_autorizacion()
+    {
+        const int numeroCaja = 97;
+        var (usuario, cliente) = await CajeroAsync(Permiso.Ninguno, numeroCaja);
+        using var cajero = cliente;
+        using var turno = await cajero.PostAsJsonAsync(Rutas.Turnos, new AbrirTurnoDto(numeroCaja, 0m));
+        turno.EnsureSuccessStatusCode();
+        var venta = VentaConComun(numeroCaja);
+        var token = Admin.DefaultRequestHeaders.Authorization!.Parameter;
+        var espera = new GuardarVentaEnEsperaDto(numeroCaja, null, venta.Lineas, TokenAutorizacion: token);
+
+        using var respaldo = await cajero.PostAsJsonAsync(Rutas.VentasEnEspera, espera);
+        Assert.Equal(HttpStatusCode.Created, respaldo.StatusCode);
+        var guardada = (await respaldo.Content.ReadFromJsonAsync<VentaEnEsperaDto>())!;
+        Assert.Equal(venta.Lineas[0].Comun, Assert.Single(guardada.Lineas).Comun);
+        using var borrado = await cajero.DeleteAsync($"{Rutas.VentasEnEspera}/{guardada.Id}");
+        borrado.EnsureSuccessStatusCode();
+
+        using var cobro = await cajero.PostAsJsonAsync(Rutas.Ventas, venta with { TokenAutorizacion = token });
+        Assert.Equal(HttpStatusCode.Created, cobro.StatusCode);
+        var registrada = (await cobro.Content.ReadFromJsonAsync<VentaDto>())!;
+        Assert.Equal(venta.Lineas[0].Comun!.Nombre, Assert.Single(registrada.Lineas).Nombre);
+
+        using var cambio = await Admin.PutAsJsonAsync($"{Rutas.Usuarios}/{usuario.Id}",
+            new GuardarUsuarioDto(usuario.Nombre, usuario.NombreUsuario, Rol.Cajero, true, Permisos: Permiso.Descuentos));
+        cambio.EnsureSuccessStatusCode();
+        using var cobroConPermiso = await cajero.PostAsJsonAsync(Rutas.Ventas, venta with { IdOperacion = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.Created, cobroConPermiso.StatusCode);
+
+        using var respaldoConPermiso = await cajero.PostAsJsonAsync(Rutas.VentasEnEspera, espera with { TokenAutorizacion = null });
+        Assert.Equal(HttpStatusCode.Created, respaldoConPermiso.StatusCode);
+        var conPermiso = (await respaldoConPermiso.Content.ReadFromJsonAsync<VentaEnEsperaDto>())!;
+        using var borradoConPermiso = await cajero.DeleteAsync($"{Rutas.VentasEnEspera}/{conPermiso.Id}");
+        borradoConPermiso.EnsureSuccessStatusCode();
+    }
+
+    [FactConPostgres]
     public async Task Con_permiso_de_reportes_se_ven_los_turnos_de_otros()
     {
         var actual = await Admin.GetFromJsonAsync<TurnoActualDto>($"{Rutas.Turnos}/actual?numeroCaja={ServidorDePrueba.NumeroCaja}");
@@ -124,6 +182,10 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
         Assert.Equal(HttpStatusCode.OK, (await conReportes.GetAsync($"{Rutas.Turnos}/{turnoAjeno}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await conReportes.GetAsync($"{Rutas.Turnos}/{turnoAjeno}/movimientos")).StatusCode);
     }
+
+    private static RegistrarVentaDto VentaConComun(int numeroCaja) => new(Guid.NewGuid(), numeroCaja,
+        [new(0, 1m, Comun: new ProductoComunDto("Domicilio", 3000m, 0m))],
+        [new PagoDto(MetodoPago.Efectivo, 3000m)], 3000m);
 
     private static GuardarProductoDto Producto()
     {

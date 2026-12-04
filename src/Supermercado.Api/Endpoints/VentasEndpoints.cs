@@ -132,6 +132,15 @@ public static class VentasEndpoints
         if (errores.Count > 0)
             return Results.ValidationProblem(errores);
 
+        var tienePermiso = yo.Puede(Permiso.Descuentos);
+        int? autorizadorId = null;
+        if (!tienePermiso && datos.Lineas.Any(l => l.Comun is not null))
+        {
+            autorizadorId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
+            if (autorizadorId is null)
+                return ComunSinAutorizacion();
+        }
+
         // ¿La caja ya había enviado esta venta (por ejemplo, se cortó la red antes de recibir respuesta)?
         var yaGuardada = await BuscarPorOperacionAsync(db, datos.IdOperacion, ct);
         if (yaGuardada is not null)
@@ -235,15 +244,15 @@ public static class VentasEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(datos.Lineas)] = [.. problemas] });
 
         // Un cajero que pasó del tope necesita la sesión de un administrador que lo autorice.
-        if (pasaDelTope && !yo.Puede(Permiso.Descuentos))
+        if (pasaDelTope && !tienePermiso)
         {
-            var adminId = await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
-            if (adminId is null)
+            autorizadorId ??= await AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct);
+            if (autorizadorId is null)
                 return Results.Problem(title: Problemas.DescuentoSinAutorizacion,
                     detail: string.Create(Colombia, $"Hay descuentos de más del {topeDescuento:0.##} %. ") +
                             "Un administrador debe autorizarlos con su usuario y contraseña.",
                     statusCode: StatusCodes.Status409Conflict);
-            venta.DescuentoAutorizadoPorId = adminId;
+            venta.DescuentoAutorizadoPorId = autorizadorId;
         }
         else if (pasaDelTope && !yo.EsAdministrador())
         {
@@ -448,11 +457,15 @@ public static class VentasEndpoints
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zona), TimeSpan.Zero);
     }
 
+    internal static IResult ComunSinAutorizacion() => Results.Problem(title: Problemas.ComunSinAutorizacion,
+        detail: "Un administrador debe autorizar los productos comunes con su usuario y contraseña.",
+        statusCode: StatusCodes.Status403Forbidden);
+
     /// <summary>
     /// Id del administrador dueño de la sesión <paramref name="token"/>, si la sesión sigue vigente y el usuario es un
     /// administrador activo sin contraseña temporal pendiente. Null si no sirve para autorizar.
     /// </summary>
-    private static async Task<int?> AdministradorQueAutorizaAsync(PosDbContext db, string? token, DateTimeOffset ahora,
+    internal static async Task<int?> AdministradorQueAutorizaAsync(PosDbContext db, string? token, DateTimeOffset ahora,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(token))

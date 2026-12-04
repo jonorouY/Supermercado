@@ -121,7 +121,7 @@ public sealed class Carrito
         IdOperacion = Guid.NewGuid();
     }
 
-    /// <param name="tokenAutorizacion">Sesión del administrador que autorizó descuentos por encima del tope (o null).</param>
+    /// <param name="tokenAutorizacion">Sesión del administrador que autorizó la venta, si hizo falta.</param>
     public RegistrarVentaDto CrearVenta(int numeroCaja, IReadOnlyList<PagoDto> pagos, string? tokenAutorizacion = null) => new(
         IdOperacion,
         numeroCaja,

@@ -7,6 +7,7 @@ using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Licencias;
+using Supermercado.Contratos.Usuarios;
 using Supermercado.Contratos.Ventas;
 
 namespace Supermercado.Api.Endpoints;
@@ -61,6 +62,10 @@ public static class VentasEsperaEndpoints
         var errores = datos.Validar();
         if (errores.Count > 0)
             return Results.ValidationProblem(errores);
+
+        if (!yo.Puede(Permiso.Descuentos) && datos.Lineas.Any(l => l.Comun is not null)
+            && await VentasEndpoints.AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, reloj.GetUtcNow(), ct) is null)
+            return VentasEndpoints.ComunSinAutorizacion();
 
         var ids = datos.Lineas.Where(l => l.Comun is null).Select(l => l.ProductoId).Distinct().ToList();
         var productos = await db.Productos.AsNoTracking()

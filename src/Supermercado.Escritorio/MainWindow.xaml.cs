@@ -78,9 +78,8 @@ public partial class MainWindow : Window
     // para crearlo y, al guardarlo, lo agrega a la venta.
     private (string Codigo, decimal Cantidad)? _noEncontrado;
 
-    // Sesión del administrador que autorizó descuentos por encima del tope del cajero en la venta en curso.
-    // Se envía al cobrar y se cierra al terminar la venta (cobrada o cancelada).
-    private AutorizacionAdmin? _autorizacionDescuento;
+    // Sesión del administrador que autorizó descuentos o productos comunes en la venta en curso.
+    private AutorizacionAdmin? _autorizacionVenta;
 
     public MainWindow(ClienteApi api, ConfiguracionCliente configuracion, UsuarioDto usuario, TurnoDto? turno)
     {
@@ -88,6 +87,7 @@ public partial class MainWindow : Window
         _configuracion = configuracion;
         _api = api;
         _usuario = usuario;
+        BotonComun.IsEnabled = Puede(Permiso.Descuentos);
         _turno = turno;
         _impresion = new ServicioImpresion(api);
         Title = $"Afin POS - Caja {_configuracion.NumeroCaja} - {usuario.Nombre}";
@@ -157,7 +157,10 @@ public partial class MainWindow : Window
         {
             var alDia = await _api.UsuarioActualAsync();
             if (alDia.Id == _usuario.Id)
+            {
                 _usuario = alDia;
+                BotonComun.IsEnabled = Puede(Permiso.Descuentos);
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
@@ -738,7 +741,7 @@ public partial class MainWindow : Window
             await BorrarRespaldoAsync(anterior);
         else
             await GuardarRespaldoAsync(anterior);
-        await TerminarAutorizacionDescuentoAsync(); // la autorización era para la venta que se dejó
+        await TerminarAutorizacionVentaAsync(); // la autorización era para la venta que se dejó
 
         _actual = destino;
         _carrito = destino.Carrito;
@@ -756,11 +759,35 @@ public partial class MainWindow : Window
     {
         try
         {
-            await BorrarRespaldoAsync(venta);
             var datos = new GuardarVentaEnEsperaDto(_configuracion.NumeroCaja, venta.Nombre,
                 venta.Carrito.Lineas.Select(l => l.ParaVenta()).ToList(),
-                venta.Carrito.Cliente?.Id);
-            venta.RespaldoId = (await _api.PonerEnEsperaAsync(datos)).Id;
+                venta.Carrito.Cliente?.Id,
+                venta == _actual && venta.Carrito.Lineas.Any(l => l.Comun is not null) ? _autorizacionVenta?.Api.Token : null);
+            VentaEnEsperaDto respaldo;
+            try
+            {
+                respaldo = await _api.PonerEnEsperaAsync(datos);
+            }
+            catch (ErrorApiException ex) when (EsFaltaAutorizacionComun(ex))
+            {
+                await RefrescarPermisosAsync();
+                var admin = PedirAdministrador($"Autorizar los productos comunes para guardar {venta.Nombre} en espera.");
+                if (admin is null)
+                {
+                    MostrarError($"No se guardó {venta.Nombre} en espera. {ex.Message}");
+                    return false;
+                }
+                try
+                {
+                    respaldo = await _api.PonerEnEsperaAsync(datos with { TokenAutorizacion = admin.Api.Token });
+                }
+                finally
+                {
+                    await admin.TerminarAsync();
+                }
+            }
+            await BorrarRespaldoAsync(venta);
+            venta.RespaldoId = respaldo.Id;
             return true;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
@@ -937,6 +964,12 @@ public partial class MainWindow : Window
 
     private void AgregarComun()
     {
+        if (!Puede(Permiso.Descuentos))
+        {
+            MostrarError("Su usuario no tiene permiso para vender productos comunes. Pida a un administrador que lo active.");
+            return;
+        }
+
         var ventana = new VentanaProductoComun(_cobraIva, _comunesRecientes) { Owner = this };
         if (ventana.ShowDialog() != true || ventana.Producto is not { } comun)
             return;
@@ -1451,7 +1484,7 @@ public partial class MainWindow : Window
         var anterior = linea.Descuento;
         _carrito.PonerDescuento(linea, descuento);
 
-        if (tope is { } t && linea.PorcentajeDescontado > t && _autorizacionDescuento is null)
+        if (tope is { } t && linea.PorcentajeDescontado > t && _autorizacionVenta is null)
         {
             var admin = PedirAdministrador(
                 $"Autorizar descuento del {linea.PorcentajeDescontado:0.#} % a {linea.Nombre} (el tope del cajero es {t:0.##} %).");
@@ -1462,7 +1495,7 @@ public partial class MainWindow : Window
                 ActualizarTotales();
                 return;
             }
-            _autorizacionDescuento = admin;
+            _autorizacionVenta = admin;
         }
 
         MostrarInfo($"{linea.Nombre}: descuento {descuento} (-{linea.DescuentoPesos:C0}). Queda en {linea.Total:C0}.");
@@ -1492,12 +1525,12 @@ public partial class MainWindow : Window
         ActualizarTotales();
     }
 
-    /// <summary>Cierra la sesión del administrador que autorizó descuentos (al terminar o cancelar la venta).</summary>
-    private async Task TerminarAutorizacionDescuentoAsync()
+    /// <summary>Cierra la sesión del administrador que autorizó la venta.</summary>
+    private async Task TerminarAutorizacionVentaAsync()
     {
-        if (_autorizacionDescuento is not { } admin)
+        if (_autorizacionVenta is not { } admin)
             return;
-        _autorizacionDescuento = null;
+        _autorizacionVenta = null;
         try
         {
             await admin.TerminarAsync();
@@ -1550,7 +1583,7 @@ public partial class MainWindow : Window
 
         var cancelada = _actual;
         _carrito.Nueva();
-        await TerminarAutorizacionDescuentoAsync();
+        await TerminarAutorizacionVentaAsync();
 
         var cerrada = await CerrarVentaActualAsync();
         ActualizarTotales();
@@ -1626,11 +1659,11 @@ public partial class MainWindow : Window
         try
         {
             var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos,
-                _autorizacionDescuento?.Api.Token ?? autorizacionCredito?.Admin?.Api.Token));
+                _autorizacionVenta?.Api.Token ?? autorizacionCredito?.Admin?.Api.Token));
 
             _ultimaVenta = venta;
             _carrito.Nueva();
-            await TerminarAutorizacionDescuentoAsync();
+            await TerminarAutorizacionVentaAsync();
             // Si hay otras ventas abiertas, el botón de la cobrada se cierra y se pasa a otra.
             var cerrada = await CerrarVentaActualAsync();
             ActualizarTotales();
@@ -1653,22 +1686,26 @@ public partial class MainWindow : Window
             await ActualizarPreciosAsync();
             MostrarError("Algunos precios cambiaron y ya se actualizaron. Revise el nuevo total con el cliente y cobre otra vez (F12).");
         }
-        catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.DescuentoSinAutorizacion)
+        catch (ErrorApiException ex) when (EsFaltaAutorizacionComun(ex)
+            || (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.DescuentoSinAutorizacion))
         {
-            // El tope bajó o la autorización venció: se pide de nuevo a un administrador.
+            var comun = EsFaltaAutorizacionComun(ex);
+            var motivo = comun ? "los productos comunes" : "los descuentos";
             TextoEstado.Text = "Conectado";
-            await TerminarAutorizacionDescuentoAsync();
+            await TerminarAutorizacionVentaAsync();
             _cobrando = false;
             // El servidor no aceptó la autorización (o el permiso que se creía tener): se pide la clave de un administrador.
             await RefrescarPermisosAsync();
-            var admin = PedirAdministrador("Autorizar los descuentos de esta venta. " + ex.Message);
+            var admin = PedirAdministrador($"Autorizar {motivo} de esta venta. {ex.Message}");
             if (admin is null)
             {
-                MostrarError(ex.Message + " Sin autorización, quite o baje los descuentos (Ctrl+D) para poder cobrar.");
+                MostrarError(ex.Message + (comun
+                    ? " Quite los productos comunes para poder cobrar sin autorización."
+                    : " Sin autorización, quite o baje los descuentos (Ctrl+D) para poder cobrar."));
                 return;
             }
-            _autorizacionDescuento = admin;
-            MostrarInfo("Descuentos autorizados. Presione F12 para cobrar.");
+            _autorizacionVenta = admin;
+            MostrarInfo("Autorización concedida. Presione F12 para cobrar.");
         }
         catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.CreditoSinAutorizacion)
         {
@@ -1697,6 +1734,9 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool EsFaltaAutorizacionComun(ErrorApiException ex) =>
+        ex.Estado == HttpStatusCode.Forbidden && ex.Titulo == Problemas.ComunSinAutorizacion;
+
     /// <summary>Resultado de revisar el cupo al fiar: el administrador que autorizó (si hizo falta) o si se negó.</summary>
     private sealed record AutorizacionCredito(AutorizacionAdmin? Admin, bool Denegada);
 
@@ -1707,8 +1747,8 @@ public partial class MainWindow : Window
     private async Task<AutorizacionCredito?> AutorizarCreditoAsync(IReadOnlyList<PagoDto> pagos)
     {
         var credito = pagos.Where(p => p.MetodoPago == MetodoPago.Credito).Sum(p => p.Valor);
-        // Un administrador (o uno que ya autorizó descuentos en esta venta) no necesita otra clave.
-        if (credito <= 0 || _carrito.Cliente is not { } cliente || Puede(Permiso.Fiar) || _autorizacionDescuento is not null)
+        // La sesión de un administrador que ya autorizó esta venta también sirve para fiar.
+        if (credito <= 0 || _carrito.Cliente is not { } cliente || Puede(Permiso.Fiar) || _autorizacionVenta is not null)
             return null;
 
         try
@@ -1953,7 +1993,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _ = TerminarAutorizacionDescuentoAsync();
+        _ = TerminarAutorizacionVentaAsync();
         base.OnClosing(e);
     }
 

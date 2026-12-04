@@ -4,8 +4,7 @@
 ; Dos formas de instalar:
 ;   - PC principal: base de datos (PostgreSQL incluido), servidor (servicio de Windows) y caja.
 ;   - Caja adicional: solo la caja; pregunta la IP del PC principal.
-; Los datos (base de datos, copias, configuración) quedan en C:\ProgramData\SupermercadoPOS y NUNCA se borran
-; al desinstalar.
+; La desinstalación conserva los datos por defecto y ofrece borrarlos con confirmación.
 
 #ifndef Version
   #define Version "1.0.0"
@@ -60,7 +59,7 @@ Source: "{#Archivos}\Servidor\*"; DestDir: "{app}\Servidor"; Components: servido
 Source: "{#Archivos}\PostgreSQL\*"; DestDir: "{app}\PostgreSQL"; Components: servidor; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Archivos}\vcredist_x64.exe"; DestDir: "{tmp}"; Components: servidor; Flags: deleteafterinstall
 Source: "configurar-servidor.ps1"; DestDir: "{app}\Instalacion"; Components: servidor; Flags: ignoreversion
-Source: "quitar-servidor.ps1"; DestDir: "{app}\Instalacion"; Components: servidor; Flags: ignoreversion
+Source: "quitar-servidor.ps1"; DestDir: "{app}\Instalacion"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Afin POS"; Filename: "{app}\Caja\{#Caja}"; WorkingDir: "{app}\Caja"
@@ -68,12 +67,7 @@ Name: "{group}\Desinstalar Afin POS"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Afin POS"; Filename: "{app}\Caja\{#Caja}"; WorkingDir: "{app}\Caja"; Tasks: escritorio
 
 [Run]
-Filename: "{app}\Caja\{#Caja}"; Description: "Abrir Afin POS"; WorkingDir: "{app}\Caja"; Flags: nowait postinstall skipifsilent
-
-[UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Instalacion\quitar-servidor.ps1"""; \
-  Components: servidor; Flags: runhidden waituntilterminated; RunOnceId: "QuitarServidor"
+Filename: "{app}\Caja\{#Caja}"; Description: "Abrir Afin POS"; WorkingDir: "{app}\Caja"; Flags: nowait postinstall skipifsilent; Check: PuedeAbrirCaja
 
 [UninstallDelete]
 Type: files; Name: "{app}\Caja\config.json"
@@ -83,10 +77,18 @@ var
   PaginaCaja: TInputQueryWizardPage;
   PaginaAdministrador: TInputQueryWizardPage;
   BaseDeDatosNueva: Boolean;
+  ServidorListo: Boolean;
+  DesinstalaServidor: Boolean;
+  BorrarDatosAlDesinstalar: Boolean;
 
 function EsPrincipal: Boolean;
 begin
   Result := WizardIsComponentSelected('servidor');
+end;
+
+function PuedeAbrirCaja: Boolean;
+begin
+  Result := (not EsPrincipal) or ServidorListo;
 end;
 
 // Si ya existe la configuración del servidor, la base de datos ya fue creada (es una actualización): el
@@ -235,9 +237,21 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Codigo: Integer;
 begin
-  Exec(ExpandConstant('{sys}\net.exe'), 'stop AfinPOS-Servidor', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
-  Exec(ExpandConstant('{sys}\net.exe'), 'stop AfinPOS-BaseDeDatos', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
   Result := '';
+  if EsPrincipal then
+  begin
+    Exec(ExpandConstant('{sys}\net.exe'), 'stop AfinPOS-Servidor', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+    Exec(ExpandConstant('{sys}\net.exe'), 'stop AfinPOS-BaseDeDatos', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+        '-NoProfile -Command "$ErrorActionPreference = ''Stop''; ' +
+        'if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 5080) { exit 3 }"',
+        '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+      Codigo := 1;
+    if Codigo = 3 then
+      Result := 'Otro programa usa el puerto 5080. Cierre el servidor de desarrollo si está abierto y vuelva a intentar.'
+    else if Codigo <> 0 then
+      Result := 'No se pudo comprobar si el puerto 5080 está libre. Vuelva a ejecutar el instalador.';
+  end;
 end;
 
 // El administrador va en un archivo temporal (y no en la línea de comandos, donde cualquiera vería la contraseña).
@@ -286,7 +300,13 @@ begin
 
   WizardForm.StatusLabel.Caption := 'Preparando la base de datos, el servidor y el administrador (puede tardar un minuto)...';
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parametros,
-      '', SW_HIDE, ewWaitUntilTerminated, Codigo) or (Codigo = 1) then
+      '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+    Codigo := 1;
+  ServidorListo := (Codigo = 0) or (Codigo = 2);
+  if Codigo = 3 then
+    MsgBox('Otro programa usa el puerto 5080. Si tiene abierto el servidor de desarrollo de Afin POS, ciérrelo ' +
+           'y vuelva a ejecutar este instalador. Así la caja se conectará a la base de esta instalación.', mbError, MB_OK)
+  else if not ServidorListo then
     MsgBox('No se pudo dejar listo el servidor. Los detalles están en' + #13#10 +
            ExpandConstant('{commonappdata}') + '\SupermercadoPOS\instalacion.log' + #13#10#13#10 +
            'Puede volver a correr el instalador para intentarlo de nuevo.', mbError, MB_OK)
@@ -297,4 +317,58 @@ begin
   // Por si el script no alcanzó a borrarlo.
   if Administrador <> '' then
     DeleteFile(Administrador);
+end;
+
+function InitializeUninstall: Boolean;
+var
+  Opcion: Integer;
+  Detalle: String;
+begin
+  Result := True;
+  DesinstalaServidor := FileExists(ExpandConstant('{app}\Instalacion\configurar-servidor.ps1')) or
+                        FileExists(ExpandConstant('{app}\Servidor\Supermercado.Api.exe'));
+  if UninstallSilent then
+    Exit;
+
+  if DesinstalaServidor then
+    Detalle := 'Borra de este equipo la base de datos con usuarios, ventas y turnos, las copias en la carpeta de Afin POS, la licencia y los ajustes.'
+  else
+    Detalle := 'Borra la configuración de impresora y los usuarios recientes de esta caja. La base del PC principal se conserva.';
+  Opcion := TaskDialogMsgBox('¿Qué desea hacer con los datos de Afin POS?',
+    'Conserve los datos si va a reinstalar. El borrado es permanente.', mbConfirmation, MB_YESNOCANCEL, [
+      'Desinstalar y conservar los datos', 'Desinstalar y borrar los datos'#13#10 + Detalle], 0);
+  case Opcion of
+    IDYES: Result := True;
+    IDNO:
+      begin
+        BorrarDatosAlDesinstalar := MsgBox(Detalle + #13#10#13#10 + '¿Confirma el borrado permanente?',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+        Result := BorrarDatosAlDesinstalar;
+      end;
+  else
+    Result := False;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Codigo: Integer;
+  Parametros, Mensaje: String;
+begin
+  if (CurUninstallStep <> usUninstall) or (not DesinstalaServidor and not BorrarDatosAlDesinstalar) then
+    Exit;
+
+  Parametros := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\Instalacion\quitar-servidor.ps1') + '"';
+  if DesinstalaServidor then
+    Parametros := Parametros + ' -Servidor';
+  if BorrarDatosAlDesinstalar then
+    Parametros := Parametros + ' -BorrarDatos';
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parametros,
+      '', SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0) then
+    Exit;
+
+  Mensaje := 'No se completó la retirada de los servicios o el borrado de los datos de Afin POS.';
+  Log(Mensaje);
+  SuppressibleMsgBox(Mensaje, mbError, MB_OK, IDOK);
+  Abort;
 end;
