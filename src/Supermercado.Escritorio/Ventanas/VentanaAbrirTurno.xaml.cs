@@ -14,7 +14,7 @@ namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
 /// Al empezar, el cajero escribe con cuánto dinero (base) arranca la caja: a mano, con una base rápida,
-/// o la misma del último cierre de esta caja (F2).
+/// o con el efectivo contado en el último cierre de esta caja (F2).
 /// </summary>
 public partial class VentanaAbrirTurno : Window
 {
@@ -24,14 +24,19 @@ public partial class VentanaAbrirTurno : Window
     private readonly ClienteApi _api;
     private readonly int _numeroCaja;
     private readonly DispatcherTimer _reloj = new() { Interval = TimeSpan.FromSeconds(20) };
+    private bool _puedeDefinirBase;
+    private ClienteApi? _autorizacionBase;
     private UltimoCierreDto? _ultimo;
     private bool _ocupado;
+    private bool PuedeEscribirBase => _puedeDefinirBase || _autorizacionBase?.Token is not null;
 
     public VentanaAbrirTurno(ClienteApi api, int numeroCaja, UsuarioDto usuario)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaBase);
         _api = api;
         _numeroCaja = numeroCaja;
+        _puedeDefinirBase = usuario.Puede(Permiso.DefinirBaseInicial);
 
         TextoCaja.Text = $"Caja {numeroCaja}";
         TextoUsuario.Text = usuario.Nombre;
@@ -48,8 +53,12 @@ public partial class VentanaAbrirTurno : Window
         MostrarFecha();
         _reloj.Tick += (_, _) => MostrarFecha();
         _reloj.Start();
-        Closed += (_, _) => _reloj.Stop();
-        MostrarUltimo();
+        Closed += async (_, _) =>
+        {
+            _reloj.Stop();
+            await CerrarAutorizacionAsync(_autorizacionBase);
+        };
+        ActualizarAccesoBase();
     }
 
     public TurnoDto? Turno { get; private set; }
@@ -58,10 +67,20 @@ public partial class VentanaAbrirTurno : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        CajaBase.Focus();
+        if (PuedeEscribirBase)
+            CajaBase.Focus();
+        else
+            BotonAutorizarBase.Focus();
+        await CargarUltimoCierreAsync(_autorizacionBase ?? _api);
+    }
+
+    private async Task CargarUltimoCierreAsync(ClienteApi api)
+    {
         try
         {
-            _ultimo = (await _api.TurnoActualAsync(_numeroCaja)).UltimoCierreDeEstaCaja;
+            var cierre = (await api.TurnoActualAsync(_numeroCaja)).UltimoCierreDeEstaCaja;
+            if (api == (_autorizacionBase ?? _api))
+                _ultimo = cierre;
             MostrarUltimo();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
@@ -76,18 +95,18 @@ public partial class VentanaAbrirTurno : Window
 
     private void MostrarUltimo()
     {
-        var hay = _ultimo is not null;
+        var hay = PuedeEscribirBase && _ultimo?.EfectivoContado is not null;
         PanelUltimo.Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
         AtajoMismaBase.Text = hay ? "F2" : "";
-        AtajoMismaBaseTexto.Text = hay ? " misma base del último cierre      " : "";
-        if (_ultimo is not { } u)
+        AtajoMismaBaseTexto.Text = hay ? " usar efectivo del último cierre      " : "";
+        if (!hay || _ultimo is not { EfectivoContado: { } contado } u)
             return;
 
         var cuando = u.CerradoEl.ToLocalTime();
         var dia = cuando.Date == DateTime.Today ? "hoy"
             : cuando.Date == DateTime.Today.AddDays(-1) ? "ayer"
             : cuando.ToString("dd/MM/yyyy", Colombia);
-        TextoUltimo.Text = $"{u.Cajero} · {dia} {cuando.ToString("h:mm tt", Colombia)} · Base {Pesos(u.BaseInicial)}";
+        TextoUltimo.Text = $"{u.Cajero} · {dia} {cuando.ToString("h:mm tt", Colombia)} · Efectivo contado {Pesos(contado)}";
 
         var diferencia = u.Diferencia ?? 0;
         TextoUltimoDiferencia.Text = u.Diferencia is null ? ""
@@ -121,7 +140,10 @@ public partial class VentanaAbrirTurno : Window
 
     private void PonerBase(decimal valor, bool enfocar = true)
     {
-        CajaBase.Text = valor.ToString("N0", Colombia);
+        if (_ocupado || !PuedeEscribirBase)
+            return;
+
+        CajaBase.Text = Numeros.MostrarPrecio(valor);
         TextoError.Text = "";
         if (enfocar)
         {
@@ -135,7 +157,61 @@ public partial class VentanaAbrirTurno : Window
 
     private void CajaBase_TextChanged(object sender, TextChangedEventArgs e) => MarcarBaseRapida();
 
-    private static string Pesos(decimal valor) => "$ " + valor.ToString("N0", Colombia);
+    private static string Pesos(decimal valor) => "$ " + Numeros.MostrarPrecio(valor);
+
+    private void ActualizarAccesoBase()
+    {
+        CajaBase.IsReadOnly = !PuedeEscribirBase;
+        if (!PuedeEscribirBase)
+            CajaBase.Text = "0";
+        InstruccionBase.Text = PuedeEscribirBase ? "Escriba la base y presione " : "Para abrir con $0, presione ";
+        BloqueBasesRapidas.Visibility = PuedeEscribirBase ? Visibility.Visible : Visibility.Collapsed;
+        BotonAutorizarBase.Visibility = _puedeDefinirBase ? Visibility.Collapsed : Visibility.Visible;
+        BotonAutorizarBase.Content = PuedeEscribirBase ? "Renovar autorización" : "Autorizar base";
+        TextoBase.Text = PuedeEscribirBase
+            ? "Base: dinero en efectivo con el que empieza la caja"
+            : "Si hay efectivo inicial, pida autorización. Si la caja está vacía, puede abrir con $0.";
+        MostrarUltimo();
+    }
+
+    private async void AutorizarBase_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ocupado || _puedeDefinirBase)
+            return;
+
+        var api = new ClienteApi(new ConfiguracionCliente { ServidorUrl = _api.Servidor.ToString(), NumeroCaja = _numeroCaja });
+        var ingreso = new VentanaIngreso(api, _numeroCaja, soloAdministrador: true,
+            motivo: "Autorizar la base inicial de este turno.") { Owner = this };
+        if (ingreso.ShowDialog() != true)
+        {
+            api.Dispose();
+            return;
+        }
+
+        var anterior = _autorizacionBase;
+        _autorizacionBase = api;
+        ActualizarAccesoBase();
+        CajaBase.Focus();
+        CajaBase.SelectAll();
+        await CargarUltimoCierreAsync(api);
+        await CerrarAutorizacionAsync(anterior);
+    }
+
+    private static async Task CerrarAutorizacionAsync(ClienteApi? api)
+    {
+        if (api is null)
+            return;
+
+        using (api)
+            await api.CerrarSesionAsync();
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_ocupado)
+            e.Cancel = true;
+    }
 
     // ───────────────────────────── Teclas y botones ─────────────────────────────
 
@@ -148,20 +224,25 @@ public partial class VentanaAbrirTurno : Window
         }
         switch (e.Key)
         {
+            case Key.Enter when BotonAutorizarBase.IsKeyboardFocusWithin: return;
             case Key.Enter: Abrir(); break;
             case Key.Escape: DialogResult = false; break;
-            case Key.F2 when _ultimo is { } u: PonerBase(u.BaseInicial); break;
+            case Key.F2 when PuedeEscribirBase && _ultimo?.EfectivoContado is { } contado: PonerBase(contado); break;
             default: return;
         }
         e.Handled = true;
     }
 
-    private void Salir_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Salir_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ocupado)
+            DialogResult = false;
+    }
 
     private void MismaBase_Click(object sender, RoutedEventArgs e)
     {
-        if (_ultimo is { } u)
-            PonerBase(u.BaseInicial);
+        if (_ultimo?.EfectivoContado is { } contado)
+            PonerBase(contado);
     }
 
     private void Abrir_Click(object sender, RoutedEventArgs e) => Abrir();
@@ -172,13 +253,13 @@ public partial class VentanaAbrirTurno : Window
             return;
 
         TextoError.Text = "";
-        if (LeerBase() is not { } baseInicial)
+        if ((PuedeEscribirBase ? LeerBase() : 0m) is not { } baseInicial)
         {
             Error("Escriba la base, por ejemplo 100000 o 100.000. Si no hay dinero, escriba 0.");
             return;
         }
 
-        var datos = new AbrirTurnoDto(_numeroCaja, baseInicial);
+        var datos = new AbrirTurnoDto(_numeroCaja, baseInicial, _autorizacionBase?.Token);
         var errores = datos.Validar();
         if (errores.Count > 0)
         {
@@ -191,7 +272,17 @@ public partial class VentanaAbrirTurno : Window
         try
         {
             Turno = await _api.AbrirTurnoAsync(datos);
+            _ocupado = false;
             DialogResult = true;
+        }
+        catch (ErrorApiException ex) when (ex.Estado == System.Net.HttpStatusCode.Forbidden && baseInicial > 0)
+        {
+            var anterior = _autorizacionBase;
+            _autorizacionBase = null;
+            _puedeDefinirBase = false;
+            ActualizarAccesoBase();
+            Error(ex.Message);
+            await CerrarAutorizacionAsync(anterior);
         }
         catch (ErrorApiException ex)
         {
@@ -212,7 +303,12 @@ public partial class VentanaAbrirTurno : Window
     {
         System.Media.SystemSounds.Beep.Play();
         TextoError.Text = mensaje;
-        CajaBase.Focus();
-        CajaBase.SelectAll();
+        if (PuedeEscribirBase)
+        {
+            CajaBase.Focus();
+            CajaBase.SelectAll();
+        }
+        else
+            BotonAutorizarBase.Focus();
     }
 }

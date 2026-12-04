@@ -3,7 +3,7 @@
 Programa de punto de venta (POS) para supermercados, hecho en C# con .NET 10, para Windows 10/11.
 
 Ya tiene el servidor, la base de datos, los productos, la **pantalla de venta de la caja** (lector de
-código de barras, carrito, IVA, cobro en efectivo, tarjeta, Nequi, Daviplata, transferencia o pago mixto), **usuarios** (administrador y cajeros),
+código de barras, carrito, IVA, cobro en efectivo, tarjeta, Nequi, transferencia, crédito o pago mixto), **usuarios** (administrador y cajeros),
 **turnos de caja con cierre y cuadre**, y el sistema de licencias por planes.
 El inventario, los reportes, etc. se irán agregando encima de esto.
 
@@ -163,16 +163,18 @@ dotnet run
 
 Se abre la **pantalla de venta**. Todo se hace con el teclado; el lector de código de barras funciona
 como un teclado que escribe el código y presiona Enter, así que no hay que configurar nada.
+Los importes usan pesos colombianos y se escriben con el formato `800.000,25` en todas las cajas.
 
 | Tecla | Qué hace |
 |---|---|
 | Pasar el lector, o escribir el código + **Enter** | Agrega 1 unidad. Si el producto ya está en la lista, le suma 1. |
 | `3*código` + **Enter** | Agrega 3 unidades. Para productos por peso: `0,5*código` (medio kilo). |
-| **F3** | Buscar un producto por nombre (Enter para agregarlo, Esc para volver). |
+| **F2** | Buscar un producto por nombre (Enter para agregarlo, Esc para volver). |
 | **↑ ↓** | Escoger un producto de la lista. |
-| **F4** | Cambiar la cantidad del producto escogido. |
+| **F3** | Cambiar la cantidad del producto escogido. |
+| **F4** | Aplicar un descuento al producto escogido. |
 | **Supr** | Quitar el producto escogido. |
-| **F12** | Cobrar (ver abajo *Medios de pago*). Si paga exacto en efectivo: F12 y Enter. |
+| **F12** | Cobrar (ver abajo *Medios de pago*). Al terminar elija Con recibo o Sin recibo. |
 | **F8** | Administrar productos: crear, modificar, desactivar (ver abajo). |
 | **Esc** | Cancelar la venta (pide confirmación). |
 
@@ -181,12 +183,11 @@ A la derecha se ven el total, el subtotal sin IVA y el IVA separado por tarifa (
 ### Medios de pago
 
 Al presionar **F12** sale la ventana de cobro con una casilla por medio de pago: **Efectivo**,
-**Tarjeta** (débito/crédito), **Nequi**, **Daviplata** y **Transferencia** bancaria.
+**Tarjeta** (débito/crédito), **Nequi**, **Transferencia** bancaria y **Crédito** (fiado). Registre los pagos por Daviplata como transferencia.
 
-- **Todo en efectivo**: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y Enter. Muestra el cambio.
-- **Todo con tarjeta / Nequi / Daviplata / transferencia**: presione **F2** (tarjeta), **F3** (Nequi),
-  **F4** (Daviplata) o **F5** (transferencia): se llena con el total. Si quiere, escriba el número de
-  aprobación al lado. Enter para cobrar.
+- **Todo en efectivo**: escriba cuánto le dieron (o déjelo vacío si pagó exacto) y elija cómo cobrar. Se muestra el cambio.
+- **Tarjeta, Nequi o transferencia**. Presione **F2**, **F3** o **F4**, respectivamente, para asignar al medio el importe pendiente. Puede escribir un número de aprobación. Elija **Con recibo** o **Sin recibo** para cobrar.
+- **Crédito (fiado)**. Presione **F5** para asignar el importe pendiente a crédito. La venta debe quedar a nombre de un cliente.
 - **Pago mixto**: escriba en cada casilla cuánto paga con ese medio. Por ejemplo, total $50.000:
   F3 y escriba 20.000 en Nequi, y en Efectivo el billete que le dieron (50.000). La ventana va
   mostrando cuánto **falta** o el **cambio**.
@@ -200,27 +201,29 @@ ninguna contraseña "de fábrica". Esto solo se puede hacer desde la caja del PC
 
 Después, cada vez que se abre la caja:
 
-1. **Ingresar** con usuario y contraseña. Tras 5 contraseñas equivocadas el usuario se bloquea 5 minutos.
+1. **Ingresar** eligiendo el usuario de la lista y escribiendo la contraseña. Si la lista no está disponible,
+   puede escribir el usuario en la misma casilla. Tras 5 contraseñas equivocadas la cuenta se bloquea 5 minutos.
 2. **Abrir turno**: escriba la **base** (el dinero con el que empieza la caja). Si el cajero ya tenía un
    turno abierto en esa caja (por ejemplo, se cerró el programa), sigue en el mismo turno.
+   En Usuarios (Ctrl+U), el permiso **Base inicial de caja** controla si un cajero puede definir el monto. Sin el permiso, un administrador puede autorizar la base para ese turno, o el cajero puede abrir con $0 si la caja está vacía.
 3. Vender normalmente. Cada venta queda guardada con el cajero y el turno.
 
 | Tecla | Qué hace |
 |---|---|
-| **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base, sin vouchers) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que entró por **otros medios** (tarjeta, Nequi, Daviplata, transferencias, para revisar contra el datáfono y las apps), lo que *debería haber* en efectivo (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
+| **F6** | **Cierre de caja**: cuente todo el efectivo (incluida la base, sin vouchers) y escríbalo. El programa muestra el resumen: ventas, total vendido, IVA, lo que entró por **otros medios** (tarjeta, Nequi, transferencias, para revisar contra el datáfono y las apps), lo que *debería haber* en efectivo (base + ventas en efectivo) y si la caja **cuadra, sobra o falta** dinero. Luego vuelve a la ventana de ingreso. |
 | **F7** | Cambiar de usuario (salir). El turno **no** se cierra: el mismo cajero puede volver a ingresar y seguir. |
 | **F8** | Administrar productos. **Solo administrador**: si quien está en la caja es cajero, sale una ventana para que un administrador escriba su usuario y contraseña (solo para esa vez). |
-| **F2** | **Ventas del turno**: ver cada venta con sus productos, reimprimir cualquiera (F5) o **anularla** (Supr, ver abajo). |
+| **F11** | **Ventas del turno**: ver cada venta con sus productos, reimprimir cualquiera (F5) o **anularla** (Supr, ver abajo). |
 | **F5** | **Reimprimir** el tiquete de la última venta de esta caja. |
-| **F11** | **Retiros, gastos e ingresos** de dinero en el turno (ver abajo). |
+| **F9** | **Retiros, gastos e ingresos** de dinero en el turno (ver abajo). |
 | **Ctrl + R** | **Reportes**: ventas, ganancia, productos más vendidos, medios de pago, cajeros, IVA y cierres. Solo administrador. |
-| **F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
-| **F9** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
+| **Ctrl + F10** | **Configuración**: datos del negocio para el tiquete e impresora de esta caja. Solo administrador, igual que F8. |
+| **Ctrl + U** | Administrar usuarios (crear cajeros, cambiar rol, poner contraseña nueva, desactivar). Solo administrador, igual que F8. |
 
 - **Roles:** *Cajero* vende y cierra su propio turno. *Administrador* además administra productos y
   usuarios, y puede cerrar el turno de cualquier cajero.
 - Al crear un cajero, el administrador le pone una **contraseña temporal** (puede ser un PIN de 4 números);
-  el cajero la debe cambiar la primera vez que ingresa. Si la olvida, el administrador le pone otra (F9).
+  el cajero la debe cambiar la primera vez que ingresa. Si la olvida, el administrador le pone otra (Ctrl + U).
 - **Un turno abierto por caja y por cajero.** Si otro cajero quiere usar una caja que tiene un turno abierto,
   primero hay que hacer el cierre de ese turno (el dueño del turno, o un administrador al ingresar).
 - El cierre se hace **"a ciegas"**: el cajero cuenta el dinero sin ver cuánto debería haber, para que el
@@ -251,15 +254,17 @@ tal como estaba (y si cambió algún precio, la venta se actualiza sola).
 - **Stock mínimo:** en el formulario del producto, al lado del inventario. Cuando el inventario llega a ese
   número, el producto sale **en rojo** con estado *Pedir*, aparece con **F6**, y al entrar a la caja el
   administrador ve un aviso con cuántos hay por pedir. 0 o vacío: no avisar.
+- **Proveedor:** créelo desde **F8 → Más opciones → Proveedores** y selecciónelo en la ficha del producto.
+  El aviso de stock muestra su nombre y el promedio diario vendido en los últimos 30 días, excluidas las ventas anuladas.
 - Los productos **no se borran**, se desactivan: así no se pierde el historial de ventas.
 - Si escribe un código que ya tiene otro producto, el programa avisa y no lo deja guardar.
 - Precios: `2800`, `2.800` o `$ 2.800` sirven igual. Para centavos use coma: `2800,50`.
   Inventario: use coma para productos por peso, por ejemplo `12,5` (kg).
 - Si el costo es mayor que el precio, o el precio es $ 0, el programa pregunta antes de guardar.
 
-### Anular una venta (F2 → Supr)
+### Anular una venta (F11 → Supr)
 
-Si el cliente se arrepiente o se cobró mal: **F2**, escoja la venta con las flechas y presione **Supr**.
+Si el cliente se arrepiente o se cobró mal: **F11**, escoja la venta con las flechas y presione **Supr**.
 Escriba el motivo y confirme. Si quien está en la caja es cajero, un administrador debe autorizar con su
 usuario y contraseña.
 
@@ -291,7 +296,7 @@ presione **Enter**. Si quien está en la caja es cajero, un administrador debe a
 - **Exportar a Excel** (o **Ctrl + E**) guarda un archivo `.csv` que Excel abre directo, con todas las pestañas.
 - Un reporte puede abarcar hasta un año.
 
-### Retiros, gastos e ingresos de caja (F11)
+### Retiros, gastos e ingresos de caja (F9)
 
 Para el dinero que entra o sale de la caja sin ser una venta:
 
@@ -308,15 +313,15 @@ comprobante con espacio para dos firmas (**F5** lo reimprime).
 En el cierre: **efectivo esperado = base + ventas en efectivo + ingresos − retiros − gastos**. El resumen
 del cierre (pantalla y tiquete) muestra cada uno por separado.
 
-### Tiquete, impresora y datos del negocio (F10)
+### Tiquete, impresora y datos del negocio (Ctrl + F10)
 
-Presione **F10** (administrador). Tiene dos pestañas:
+Presione **Ctrl + F10** para abrir Ajustes como administrador. Para el tiquete, use estas dos secciones.
 
 **Datos del negocio** (iguales para todas las cajas, se guardan en el servidor): nombre, razón social,
 NIT, dirección, ciudad, teléfono, renglones extra arriba (régimen, horario, WhatsApp...) y el mensaje
 del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada tiquete.
 
-**Ajustes del programa** (Ctrl+5 dentro de F10, para todas las cajas):
+**Ajustes del programa** (Ctrl + 5 dentro de Ajustes, para todas las cajas):
 
 - **IVA:** la casilla *El negocio cobra IVA* viene marcada. Si el negocio **no es responsable de IVA**, desmárquela:
   el IVA desaparece de todo el programa (productos, búsqueda, venta, tiquete, cierre, reportes, Excel y la app del
@@ -330,9 +335,9 @@ del final ("¡Gracias por su compra!"). Así sale el encabezado y el pie de cada
 |---|---|
 | Impresora | Cualquier impresora térmica instalada en Windows. |
 | Ancho del papel | **80 mm** = 48 letras (Epson TM-T20, TM-T88IV, TM-T88V...), **58 mm** = 32 letras (genéricas). "Otro" para casos raros (algunas de 80 mm usan 42). |
-| Imprimir el tiquete al cobrar | Siempre, preguntar cada vez, o nunca (solo con F5). |
+| Opción de recibo con Enter | Con recibo, elegir al cobrar o sin recibo. Los dos botones siguen disponibles cuando hay impresora. |
 | Cortar el papel | Si la impresora tiene cuchilla. Las de 58 mm normalmente no: se rasga. |
-| Abrir el cajón | El cajón monedero conectado a la impresora se abre al cobrar en efectivo. |
+| Abrir el cajón | El cajón monedero conectado a la impresora se abre al confirmar un cobro con o sin recibo. |
 | Quitar tildes | Si en el tiquete salen símbolos raros en lugar de á, é, ñ (pasa con algunas genéricas). |
 | Renglones al final | Papel en blanco al final para que el tiquete salga completo. |
 
@@ -407,13 +412,13 @@ inventario...) **todos los días a las 10:00 p. m.** Si el PC estaba apagado a e
 arrancar el servidor. Se guardan las **últimas 30** en `C:\ProgramData\SupermercadoPOS\Copias`
 (archivos `supermercado_AAAAMMDD_HHMMSS.backup`); las más viejas se borran solas.
 
-En la caja: **F10 → Copias de seguridad** muestra la última copia, la lista y el botón **Hacer copia ahora**
+En la caja: **Ctrl + F10 → Copias de seguridad** muestra la última copia, la lista y el botón **Hacer copia ahora**
 (úselo antes de cambios grandes, por ejemplo antes de actualizar el programa).
 
 > **Importante:** una copia en el mismo computador no sirve si el disco se daña o roban el PC.
 > Configure también una **carpeta extra** en una USB o en OneDrive / Google Drive.
 
-**Todo se configura desde F10 → Copias de seguridad** (administrador): la carpeta (con **Examinar…** y
+**Todo se configura desde Ctrl + F10 → Copias de seguridad** (administrador): la carpeta (con **Examinar…** y
 **Abrir carpeta**), la carpeta extra, la hora y cuántas copias guardar. Se aplica en el momento, sin
 reiniciar, y queda guardado en `C:\ProgramData\SupermercadoPOS\respaldos.json`. Las carpetas son del
 computador del servidor.
@@ -421,7 +426,7 @@ computador del servidor.
 > ¿Por qué no en la carpeta del programa? Cuando el programa esté instalado, Windows no deja escribir en
 > `C:\Program Files`, y al desinstalar o actualizar se borraría todo, copias incluidas.
 
-También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (lo de F10 tiene prioridad):
+También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (los ajustes de la caja tienen prioridad):
 
 ```json
 {
@@ -437,14 +442,14 @@ También se puede configurar en `src/Supermercado.Api/appsettings.Local.json` (l
 | Opción | Qué es |
 |---|---|
 | `Carpeta` | Dónde se guardan. Vacío: `C:\ProgramData\SupermercadoPOS\Copias`. |
-| `CarpetaExtra` | Otra carpeta donde también se copia cada respaldo (USB, OneDrive, Google Drive). Si la USB no está conectada, la copia principal se guarda igual y F10 muestra un aviso. |
+| `CarpetaExtra` | Otra carpeta donde también se copia cada respaldo (USB, OneDrive, Google Drive). Si la USB no está conectada, la copia principal se guarda igual y Ajustes muestra un aviso. |
 | `HoraDiaria` | Hora de la copia automática (24 horas: `"21:30"`). |
 | `Conservar` | Cuántas copias guardar. |
 | `RutaPgDump` | Solo si el programa no encuentra `pg_dump.exe` solo. Normalmente `C:\\Program Files\\PostgreSQL\\17\\bin\\pg_dump.exe`. |
 
 ### Restaurar una copia (si se dañó el PC o se borró información)
 
-Lo normal: **F10 → Copias de seguridad → Restaurar** en la copia que quiere. Antes de restaurar se guarda
+Lo normal: **Ctrl + F10 → Copias de seguridad → Restaurar** en la copia que quiere. Antes de restaurar se guarda
 una copia de cómo está todo ahora (por si se arrepiente); las cajas deben volver a ingresar.
 
 A mano (por ejemplo en un PC nuevo, sin el programa funcionando):
@@ -491,11 +496,12 @@ La app **Afin POS** para celular muestra los **reportes** en el celular: lo vend
 7 días, este mes, mes pasado), medios de pago, ventas por hora o por día, cajeros, lo más vendido, categorías y
 los **cierres de caja** (si cuadró, faltó o sobró plata). Se actualiza deslizando hacia abajo.
 
-- Se ingresa con el **mismo usuario y contraseña de la caja**. Por ahora solo entran usuarios con permiso de
-  **Reportes** (los administradores lo tienen siempre).
+- Elija su usuario en la lista y use la **misma contraseña de la caja**. El acceso a los reportes y a la edición
+  de productos depende de los permisos de la cuenta. Las entradas, los conteos y las pérdidas se registran
+  desde la ficha del producto, en **Inventario**.
 - Funciona con el celular conectado al **WiFi del negocio**: la primera vez pide la IP del PC principal
   (`cmd` → `ipconfig` → *Dirección IPv4*). Recuerda el servidor y la sesión.
-- **Instalar:** pase el archivo `com.afinpos.movil-Signed.apk` al celular (WhatsApp, cable o Drive), ábralo y
+- **Instalar:** pase el archivo `AfinPOS-Celular-<versión>.apk` al celular (WhatsApp, cable o Drive), ábralo y
   permita "instalar apps de orígenes desconocidos". Para actualizar, instale el nuevo encima.
 
 **Fabricar el .apk** (en el PC de desarrollo). La primera vez instale las herramientas de Android:

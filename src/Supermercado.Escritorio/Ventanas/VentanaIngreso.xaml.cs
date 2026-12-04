@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Media;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -11,8 +12,8 @@ using Supermercado.Escritorio.Servicios;
 namespace Supermercado.Escritorio.Ventanas;
 
 /// <summary>
-/// Pide usuario y contraseña. Se usa al abrir la caja (pantalla completa, con la marca a la izquierda y los
-/// usuarios recientes) y también para que un administrador autorice algo en la caja de un cajero (solo la
+/// Pide usuario y contraseña. Se usa al abrir la caja (pantalla completa, con la marca a la izquierda)
+/// y también para que un administrador autorice algo en la caja de un cajero (solo la
 /// tarjeta, en una ventana pequeña).
 /// </summary>
 public partial class VentanaIngreso : Window
@@ -36,7 +37,7 @@ public partial class VentanaIngreso : Window
 
         if (soloAdministrador)
         {
-            // Ventana pequeña: solo la tarjeta, sin la marca ni los usuarios recientes.
+            // Ventana pequeña: solo la tarjeta, sin la marca.
             Title = "Autorización de administrador";
             WindowState = WindowState.Normal;
             SizeToContent = SizeToContent.WidthAndHeight;
@@ -46,6 +47,7 @@ public partial class VentanaIngreso : Window
             ShowInTaskbar = false;
             PanelMarca.Visibility = Visibility.Collapsed;
             ColumnaMarca.Width = new GridLength(0);
+            Tarjeta.Width = 500;
             Tarjeta.Margin = new Thickness(20);
             Tarjeta.Effect = null;
 
@@ -60,23 +62,32 @@ public partial class VentanaIngreso : Window
             TextoDetalle.Text = $"Caja {numeroCaja} · Servidor {api.Servidor.Authority}";
             TextoCaja.Text = $"Caja {numeroCaja}";
             TextoServidor.Text = $"Servidor {api.Servidor.Authority}";
-            MostrarRecientes();
 
             _reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             _reloj.Tick += async (_, _) => await ActualizarEstadoAsync();
 
-            // Portátil de poca altura: tarjeta más compacta para que el botón Ingresar se vea sin desplazar.
-            SizeChanged += (_, _) =>
-            {
-                var bajo = ActualHeight < 800;
-                Tarjeta.Padding = bajo ? new Thickness(44, 26, 44, 26) : new Thickness(48, 44, 48, 44);
-                Tarjeta.Margin = bajo ? new Thickness(32, 16, 32, 16) : new Thickness(40);
-                BotonIngresar.Height = bajo ? 54 : 66;
-                BotonCancelar.Height = bajo ? 44 : 54;
-            };
         }
     }
 
+    private void DistribucionIngreso_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_soloAdministrador)
+            return;
+
+        var bajo = e.NewSize.Height < 650;
+        var mostrarMarca = e.NewSize.Width >= 1050;
+        PanelMarca.Visibility = mostrarMarca ? Visibility.Visible : Visibility.Collapsed;
+        ColumnaMarca.Width = mostrarMarca ? new GridLength(0.75, GridUnitType.Star) : new GridLength(0);
+        Tarjeta.Padding = bajo ? new Thickness(28, 18, 28, 18) : new Thickness(48, 38, 48, 38);
+        Tarjeta.Margin = bajo ? new Thickness(20, 8, 20, 8) : new Thickness(24);
+        TextoTitulo.FontSize = bajo ? 28 : 36;
+        EtiquetaUsuario.Margin = EtiquetaClave.Margin = new Thickness(0, bajo ? 9 : 20, 0, bajo ? 4 : 8);
+        CajaUsuario.Height = CajaClave.Height = CajaClaveVisible.Height = bajo ? 40 : 58;
+        BotonIngresar.Height = bajo ? 44 : 66;
+        BotonIngresar.Margin = new Thickness(0, bajo ? 12 : 22, 0, 0);
+        BotonCancelar.Height = bajo ? 36 : 54;
+        BotonCancelar.Margin = new Thickness(0, bajo ? 6 : 16, 0, 0);
+    }
     /// <summary>La sesión del usuario que ingresó.</summary>
     public SesionDto? Sesion { get; private set; }
 
@@ -87,7 +98,10 @@ public partial class VentanaIngreso : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        // Si hay un usuario reciente, queda escrito y el cursor va a la contraseña.
+        CajaUsuario.ApplyTemplate();
+        if (CajaUsuario.Template.FindName("PART_EditableTextBox", CajaUsuario) is TextBox entrada)
+            entrada.MaxLength = 30;
+        MostrarRecientes();
         if (CajaUsuario.Text.Length > 0)
             EnfocarClave();
         else
@@ -116,42 +130,32 @@ public partial class VentanaIngreso : Window
         TextoConexion.Text = conectado ? "Conectado" : "Sin conexión";
     }
 
-    // ───────────────────────────── Usuarios recientes ─────────────────────────────
-
-    private sealed record Reciente(string Nombre, bool Escogido)
-    {
-        public string Inicial => Nombre[..1].ToUpper(Colombia);
-    }
-
+    /// <summary>
+    /// La lista solo trae los usuarios que ya ingresaron en esta caja (se guardan en este PC). El servidor nunca
+    /// entrega la lista de usuarios a quien no ha iniciado sesión. Al autorizar no se muestra ninguno.
+    /// </summary>
     private void MostrarRecientes()
     {
-        var nombres = UsuariosRecientes.Leer();
-        PanelRecientes.Visibility = nombres.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (nombres.Count > 0 && CajaUsuario.Text.Length == 0)
-            CajaUsuario.Text = nombres[0]; // también vuelve a pintar la lista (Usuario_TextChanged)
-        else
-            PintarRecientes();
+        var recientes = _soloAdministrador ? [] : UsuariosRecientes.Leer();
+        CajaUsuario.ItemsSource = recientes;
+        if (recientes.Count > 0 && CajaUsuario.Text.Length == 0)
+            CajaUsuario.Text = recientes[0];
     }
 
-    private void PintarRecientes()
+    private void Usuario_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_soloAdministrador)
+        if (e.RemovedItems.Count == 0 && e.AddedItems.Count == 0)
             return;
-        var escrito = CajaUsuario.Text.Trim();
-        ListaRecientes.ItemsSource = UsuariosRecientes.Leer()
-            .Select(n => new Reciente(n, string.Equals(n, escrito, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+        CajaClave?.Clear();
+        CajaClaveVisible?.Clear();
+        if (TextoError is not null)
+            TextoError.Text = "";
     }
 
-    private void Usuario_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => PintarRecientes();
-
-    private void Reciente_Click(object sender, RoutedEventArgs e)
+    private void Usuario_DropDownClosed(object? sender, EventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not Reciente reciente)
-            return;
-        CajaUsuario.Text = reciente.Nombre;
-        LimpiarClave();
-        TextoError.Text = "";
+        if (CajaUsuario.SelectedItem is not null)
+            EnfocarClave();
     }
 
     // ───────────────────────────── Contraseña ─────────────────────────────
@@ -215,7 +219,7 @@ public partial class VentanaIngreso : Window
     {
         RevisarMayusculas();
         // Enter en el usuario pasa a la contraseña.
-        if (e.Key == Key.Enter && CajaUsuario.IsKeyboardFocusWithin)
+        if (e.Key == Key.Enter && CajaUsuario.IsKeyboardFocusWithin && !CajaUsuario.IsDropDownOpen)
         {
             e.Handled = true;
             EnfocarClave();
@@ -234,7 +238,7 @@ public partial class VentanaIngreso : Window
         TextoError.Text = "";
         if (string.IsNullOrWhiteSpace(CajaUsuario.Text))
         {
-            MostrarError("Escriba su usuario.");
+            MostrarError("Elija o escriba su usuario.");
             CajaUsuario.Focus();
             return;
         }

@@ -26,7 +26,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $Raiz     = Split-Path $PSScriptRoot -Parent
 $Salida   = Join-Path $PSScriptRoot 'salida'
-$Archivos = Join-Path $Salida 'archivos'
 
 function Revisar([string] $Paso) {
     if ($LASTEXITCODE -ne 0) { throw "$Paso falló (código $LASTEXITCODE)." }
@@ -34,6 +33,10 @@ function Revisar([string] $Paso) {
 
 if (-not $Version) {
     $Version = ([xml](Get-Content (Join-Path $Raiz 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+}
+$Archivos = Join-Path $Salida "archivos-$Version"
+if (Test-Path -LiteralPath $Archivos) {
+    $Archivos += '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 }
 $Iscc = @(
     (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
@@ -44,7 +47,6 @@ if (-not $Iscc) { throw 'No se encontró Inno Setup 6. Instálelo con: winget in
 if (-not (Test-Path (Join-Path $PostgreSQL 'bin\initdb.exe'))) { throw "No se encontró PostgreSQL en $PostgreSQL (use -PostgreSQL)." }
 
 Write-Host "Fabricando el instalador de Afin POS $Version..." -ForegroundColor Cyan
-if (Test-Path $Archivos) { Remove-Item $Archivos -Recurse -Force }
 New-Item -ItemType Directory -Force $Archivos | Out-Null
 
 # ── 1. Programa: servidor y caja (la caja precompilada para que abra más rápido en PCs lentos).
@@ -81,9 +83,10 @@ Copy-Item (Join-Path $PostgreSQL 'installer\vcredist_x64.exe') (Join-Path $Archi
 
 # ── 3. Instalador.
 Write-Host '3/3 Compilando el instalador con Inno Setup...'
-& $Iscc /Q "/DVersion=$Version" (Join-Path $PSScriptRoot 'AfinPOS.iss')
+& $Iscc /Q "/DVersion=$Version" "/DArchivos=$Archivos" (Join-Path $PSScriptRoot 'AfinPOS.iss')
 Revisar 'Inno Setup'
 
 $instalador = Join-Path $Salida "AfinPOS-Instalador-$Version.exe"
 $tamano = [math]::Round((Get-Item $instalador).Length / 1MB)
 Write-Host "Listo: $instalador ($tamano MB)" -ForegroundColor Green
+Write-Host "Ejecutables publicados: $Archivos"

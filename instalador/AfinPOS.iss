@@ -1,5 +1,5 @@
 ﻿; Instalador de Afin POS (Inno Setup 6). No se compila a mano: use construir.ps1, que primero publica el
-; programa y prepara PostgreSQL en salida\archivos\.
+; programa y prepara PostgreSQL en una carpeta de salida.
 ;
 ; Dos formas de instalar:
 ;   - PC principal: base de datos (PostgreSQL incluido), servidor (servicio de Windows) y caja.
@@ -9,7 +9,9 @@
 #ifndef Version
   #define Version "1.0.0"
 #endif
-#define Archivos "salida\archivos"
+#ifndef Archivos
+  #define Archivos "salida\archivos"
+#endif
 #define Caja "Supermercado.Escritorio.exe"
 
 [Setup]

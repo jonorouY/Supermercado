@@ -128,8 +128,7 @@ public sealed class PaginaProductos : ContentPage
         _refrescar.Refreshing += async (_, _) => await CargarAsync(_pagina);
         pagina.Add(_refrescar, 0, 1);
         pagina.Add(_paginacion, 0, 2);
-        _barra = new BarraMovil(this, _pantalla, pagina, () => CargarAsync(_pagina),
-            usuario is not null && AccesoMovil.PuedeRecibirMercancia(usuario) ? () => AbrirFichaAsync(new PaginaRecepcion()) : null);
+        _barra = new BarraMovil(this, _pantalla, pagina, () => CargarAsync(_pagina));
         Content = _pantalla;
         MarcarFiltro();
         MostrarAviso("");

@@ -19,6 +19,24 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
     private HttpClient Admin => servidor.Admin;
 
     [FactConPostgres]
+    public async Task Sin_sesion_nadie_puede_conocer_los_usuarios()
+    {
+        var usuario = "oculto" + Guid.NewGuid().ToString("N")[..8];
+        using (var creada = await Admin.PostAsJsonAsync(Rutas.Usuarios,
+                   new GuardarUsuarioDto("Nombre privado", usuario, Rol.Cajero, true, "clave-pruebas")))
+            creada.EnsureSuccessStatusCode();
+
+        // Saber qué usuarios existen facilita adivinar contraseñas o bloquear cuentas a propósito.
+        using var invitado = servidor.CrearClienteSinSesion();
+        foreach (var ruta in new[] { $"{Rutas.Sesion}/cuentas", Rutas.Usuarios, Rutas.Sesion })
+        {
+            using var respuesta = await invitado.GetAsync(ruta);
+            Assert.False(respuesta.IsSuccessStatusCode, $"{ruta} respondió {respuesta.StatusCode} sin sesión.");
+            Assert.DoesNotContain(usuario, await respuesta.Content.ReadAsStringAsync());
+        }
+    }
+
+    [FactConPostgres]
     public async Task Un_cajero_con_permiso_de_productos_puede_crearlos()
     {
         var (usuario, cajero) = await CajeroAsync(Permiso.Ninguno);
@@ -109,6 +127,49 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
 
         var lista = (await Admin.GetFromJsonAsync<List<UsuarioDto>>(Rutas.Usuarios))!;
         Assert.Equal(Permiso.Reportes | Permiso.AnularVentas, lista.Single(u => u.Id == usuario.Id).Permisos);
+    }
+
+    [FactConPostgres]
+    public async Task La_base_requiere_permiso_o_autorizacion_y_el_turno_sigue_a_nombre_del_cajero()
+    {
+        const int numeroCaja = 98;
+        var (usuario, cliente) = await CajeroAsync(Permiso.Ninguno, numeroCaja);
+        using var cajero = cliente;
+        var apertura = new AbrirTurnoDto(numeroCaja, 25_000m);
+
+        foreach (var token in new[] { null, cajero.DefaultRequestHeaders.Authorization!.Parameter })
+        {
+            using var rechazado = await cajero.PostAsJsonAsync(Rutas.Turnos, apertura with { TokenAutorizacion = token });
+            Assert.Equal(HttpStatusCode.Forbidden, rechazado.StatusCode);
+        }
+
+        using (var autorizado = await cajero.PostAsJsonAsync(Rutas.Turnos,
+                   apertura with { TokenAutorizacion = Admin.DefaultRequestHeaders.Authorization!.Parameter }))
+        {
+            Assert.Equal(HttpStatusCode.Created, autorizado.StatusCode);
+            var turno = (await autorizado.Content.ReadFromJsonAsync<TurnoDto>())!;
+            Assert.Equal((usuario.Id, 25_000m), (turno.UsuarioId, turno.BaseInicial));
+            using var cerrado = await cajero.PostAsJsonAsync($"{Rutas.Turnos}/{turno.Id}/cerrar", new CerrarTurnoDto(25_000m));
+            cerrado.EnsureSuccessStatusCode();
+        }
+
+        var datos = new GuardarUsuarioDto(usuario.Nombre, usuario.NombreUsuario, Rol.Cajero, true,
+            Permisos: Permiso.DefinirBaseInicial);
+        (await Admin.PutAsJsonAsync($"{Rutas.Usuarios}/{usuario.Id}", datos)).EnsureSuccessStatusCode();
+        using (var conPermiso = await cajero.PostAsJsonAsync(Rutas.Turnos, apertura))
+        {
+            Assert.Equal(HttpStatusCode.Created, conPermiso.StatusCode);
+            var turno = (await conPermiso.Content.ReadFromJsonAsync<TurnoDto>())!;
+            Assert.Equal(25_000m, turno.BaseInicial);
+            using var cerrado = await cajero.PostAsJsonAsync($"{Rutas.Turnos}/{turno.Id}/cerrar", new CerrarTurnoDto(25_000m));
+            cerrado.EnsureSuccessStatusCode();
+        }
+
+        (await Admin.PutAsJsonAsync($"{Rutas.Usuarios}/{usuario.Id}", datos with { Permisos = Permiso.Ninguno })).EnsureSuccessStatusCode();
+        using var sinPermiso = await cajero.PostAsJsonAsync(Rutas.Turnos, apertura);
+        Assert.Equal(HttpStatusCode.Forbidden, sinPermiso.StatusCode);
+        using var sinEfectivo = await cajero.PostAsJsonAsync(Rutas.Turnos, apertura with { BaseInicial = 0m });
+        Assert.Equal(HttpStatusCode.Created, sinEfectivo.StatusCode);
     }
 
     [FactConPostgres]

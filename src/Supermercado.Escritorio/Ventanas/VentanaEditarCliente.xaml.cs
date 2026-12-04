@@ -23,6 +23,7 @@ public partial class VentanaEditarCliente : Window
     public VentanaEditarCliente(ClienteApi api, ClienteDto? existente, string? textoInicial = null, bool puedeCambiarCupo = false)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaCupo);
         _api = api;
         _existente = existente;
         _puedeCambiarCupo = puedeCambiarCupo;

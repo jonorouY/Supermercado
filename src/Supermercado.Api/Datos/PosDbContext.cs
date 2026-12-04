@@ -97,6 +97,7 @@ public class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(op
 
             // Al eliminar una categoría, sus productos quedan sin categoría (no se borran).
             producto.HasOne(p => p.Categoria).WithMany().HasForeignKey(p => p.CategoriaId).OnDelete(DeleteBehavior.SetNull);
+            producto.HasOne(p => p.Proveedor).WithMany().HasForeignKey(p => p.ProveedorId).OnDelete(DeleteBehavior.SetNull);
 
             // Dos administradores editando el mismo producto: el segundo recibe 409 (ver Producto.Version).
             producto.Property(p => p.Version).IsConcurrencyToken();

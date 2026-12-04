@@ -112,10 +112,11 @@ public static class TurnosEndpoints
         var cierre = deLaCaja is not null ? null : await db.Turnos.AsNoTracking()
             .Where(t => t.NumeroCaja == numeroCaja && t.CerradoEl != null)
             .OrderByDescending(t => t.CerradoEl)
-            .Select(t => new { t.UsuarioId, Cajero = t.Usuario!.Nombre, CerradoEl = t.CerradoEl!.Value, t.BaseInicial, t.Diferencia })
+            .Select(t => new { t.UsuarioId, Cajero = t.Usuario!.Nombre, CerradoEl = t.CerradoEl!.Value, t.BaseInicial, t.Diferencia, t.EfectivoContado })
             .FirstOrDefaultAsync(ct);
         var ultimo = cierre is null ? null : new UltimoCierreDto(cierre.Cajero, cierre.CerradoEl, cierre.BaseInicial,
-            cierre.UsuarioId == usuarioId || yo.Puede(Permiso.Reportes) ? cierre.Diferencia : null);
+            cierre.UsuarioId == usuarioId || yo.Puede(Permiso.Reportes) ? cierre.Diferencia : null,
+            yo.Puede(Permiso.DefinirBaseInicial) ? cierre.EfectivoContado : null);
 
         return Results.Ok(new TurnoActualDto(
             deLaCaja is null ? null : ADto(deLaCaja, null, []),
@@ -130,6 +131,13 @@ public static class TurnosEndpoints
         if (errores.Count > 0)
             return Results.ValidationProblem(errores);
 
+        var ahora = reloj.GetUtcNow();
+        if (datos.BaseInicial > 0 && !yo.Puede(Permiso.DefinirBaseInicial)
+            && await VentasEndpoints.AdministradorQueAutorizaAsync(db, datos.TokenAutorizacion, ahora, ct) is null)
+            return Results.Problem(title: "Base inicial sin autorización",
+                detail: "Para indicar una base mayor que cero, pida autorización de un administrador.",
+                statusCode: StatusCodes.Status403Forbidden);
+
         var usuarioId = yo.UsuarioId();
         var conflicto = await BuscarConflictoAsync(db, datos.NumeroCaja, usuarioId, ct);
         if (conflicto is not null)
@@ -139,7 +147,7 @@ public static class TurnosEndpoints
         {
             NumeroCaja = datos.NumeroCaja,
             UsuarioId = usuarioId,
-            AbiertoEl = reloj.GetUtcNow(),
+            AbiertoEl = ahora,
             BaseInicial = datos.BaseInicial,
         };
         db.Turnos.Add(turno);

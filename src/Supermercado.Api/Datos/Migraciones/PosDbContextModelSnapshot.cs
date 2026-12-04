@@ -339,6 +339,9 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int?>("ProveedorId")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("Stock")
                         .HasPrecision(14, 3)
                         .HasColumnType("numeric(14,3)");
@@ -363,6 +366,8 @@ namespace Supermercado.Api.Datos.Migraciones
                         .IsUnique();
 
                     b.HasIndex("Nombre");
+
+                    b.HasIndex("ProveedorId");
 
                     b.ToTable("productos", (string)null);
                 });
@@ -899,7 +904,14 @@ namespace Supermercado.Api.Datos.Migraciones
                         .HasForeignKey("CategoriaId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Supermercado.Api.Dominio.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Categoria");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("Supermercado.Api.Dominio.Sesion", b =>

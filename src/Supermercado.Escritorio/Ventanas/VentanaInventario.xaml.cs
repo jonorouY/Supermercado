@@ -31,6 +31,7 @@ public partial class VentanaInventario : Window
     public VentanaInventario(ClienteApi api, ProductoDto producto)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaCosto);
         _api = api;
         _producto = producto;
         MostrarProducto();

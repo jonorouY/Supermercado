@@ -25,6 +25,7 @@ public partial class VentanaAbono : Window
     public VentanaAbono(ClienteApi api, ClienteDto cliente, int numeroCaja)
     {
         InitializeComponent();
+        FormatoMonto.AlEditar(CajaValor);
         _api = api;
         _cliente = cliente;
         _numeroCaja = numeroCaja;

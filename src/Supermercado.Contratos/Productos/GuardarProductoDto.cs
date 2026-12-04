@@ -25,6 +25,7 @@ namespace Supermercado.Contratos.Productos;
 /// Nombre de la categoría. Si no existe, se crea (sin importar mayúsculas: "aseo" usa "Aseo").
 /// Null = dejar la que tenía; vacío = sin categoría.
 /// </param>
+/// <param name="ProveedorId">Null = conservar el proveedor en una edición; 0 = quitar la asignación.</param>
 public sealed record GuardarProductoDto(
     string CodigoBarras,
     string Nombre,
@@ -38,7 +39,8 @@ public sealed record GuardarProductoDto(
     decimal? StockMinimo = null,
     string? CodigoBalanza = null,
     string? Categoria = null,
-    bool? EsGranel = null)
+    bool? EsGranel = null,
+    int? ProveedorId = null)
 {
     /// <summary>Precio o costo más alto que se acepta (evita errores de digitación, como un cero de más).</summary>
     public const decimal MaximoPrecio = 100_000_000m;
@@ -105,6 +107,8 @@ public sealed record GuardarProductoDto(
 
         if (GuardarCategoriaDto.Limpiar(Categoria).Length > GuardarCategoriaDto.MaximoNombre)
             errores[nameof(Categoria)] = [$"El nombre de la categoría puede tener máximo {GuardarCategoriaDto.MaximoNombre} letras."];
+        if (ProveedorId < 0)
+            errores[nameof(ProveedorId)] = ["Seleccione un proveedor válido."];
 
         return errores;
     }

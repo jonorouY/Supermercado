@@ -24,6 +24,7 @@ public partial class PaginaReportes : UserControl, IPagina
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
     private readonly ClienteApi _api;
+    private readonly ConsultasPagina _consultas = new();
     private ReporteVentasDto? _reporte;
     private ReporteVentasDto? _anterior; // el periodo de igual duración justo antes, para comparar
     private IReadOnlyList<CierreResumenDto> _cierres = [];
@@ -32,6 +33,14 @@ public partial class PaginaReportes : UserControl, IPagina
 
     // Orden de la tabla de productos.
     private string _ordenProductos = "vendido";
+
+    private void Distribucion_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        FilaDatos1.Columns = FilaDatos2.Columns = e.NewSize.Width < 850 ? 3 : 5;
+        var bajo = e.NewSize.Height < 470;
+        TituloReportes.FontSize = bajo ? 28 : 38;
+        AyudaReportes.Visibility = bajo ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     public PaginaReportes(ClienteApi api)
     {
@@ -87,11 +96,13 @@ public partial class PaginaReportes : UserControl, IPagina
 
     public bool PuedeSalir() => true;
 
-    public void AlSalir()
-    {
-    }
+    public void AlSalir() => _consultas.Cancelar();
 
-    public void Enfocar() => Focus();
+    public void Enfocar()
+    {
+        if (!_consultas.Canceladas)
+            Focus();
+    }
 
     // ───────────────────────────── Fechas ─────────────────────────────
 
@@ -153,7 +164,7 @@ public partial class PaginaReportes : UserControl, IPagina
 
     private async Task VerAsync()
     {
-        if (_ocupado)
+        if (_ocupado || _consultas.Canceladas)
             return;
         if (FechaDesde.SelectedDate is not { } d || FechaHasta.SelectedDate is not { } h)
         {
@@ -173,29 +184,42 @@ public partial class PaginaReportes : UserControl, IPagina
         TextoCargando.Visibility = Visibility.Visible;
         try
         {
-            _reporte = await _api.ReporteVentasAsync(desde, hasta);
-            _cierres = await _api.ReporteCierresAsync(desde, hasta);
+            var reporte = await _api.ReporteVentasAsync(desde, hasta, _consultas.Token);
+            _consultas.Token.ThrowIfCancellationRequested();
+            var cierres = await _api.ReporteCierresAsync(desde, hasta, _consultas.Token);
+            _consultas.Token.ThrowIfCancellationRequested();
 
             // El periodo anterior de la misma duración (para "▲ 8 % vs. 7 días anteriores"). Si falla, no se compara.
             var dias = hasta.DayNumber - desde.DayNumber + 1;
+            ReporteVentasDto? anterior;
             try
             {
-                _anterior = await _api.ReporteVentasAsync(desde.AddDays(-dias), desde.AddDays(-1));
+                anterior = await _api.ReporteVentasAsync(desde.AddDays(-dias), desde.AddDays(-1), _consultas.Token);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
             {
-                _anterior = null;
+                anterior = null;
             }
 
+            if (_consultas.Canceladas)
+                return;
+
+            _reporte = reporte;
+            _cierres = cierres;
+            _anterior = anterior;
             TextoSubtitulo.Text = (desde == hasta
                     ? "El " + desde.ToString("dddd d 'de' MMMM 'de' yyyy", Colombia)
                     : $"Del {desde.ToString("dddd d 'de' MMMM", Colombia)} al {hasta.ToString("dddd d 'de' MMMM 'de' yyyy", Colombia)}")
                 + " · todas las cajas";
             MostrarTodo();
         }
+        catch (OperationCanceledException) when (_consultas.Canceladas)
+        {
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
         {
-            MostrarError("No se pudo traer el reporte: " + ex.Message);
+            if (!_consultas.Canceladas)
+                MostrarError("No se pudo traer el reporte: " + ex.Message);
         }
         finally
         {

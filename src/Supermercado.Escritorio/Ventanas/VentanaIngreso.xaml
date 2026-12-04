@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Afin POS - Ingresar"
         Icon="/Recursos/afin-pos.png"
-        Width="1280" Height="780" MinWidth="900" MinHeight="540"
+        Width="1280" Height="780" MinWidth="540" MinHeight="380"
         WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{StaticResource Fondo}" Foreground="{StaticResource Texto}"
         FontSize="16"
@@ -15,34 +15,9 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- Usuario reciente: círculo con la inicial y el nombre. El que está escrito queda en naranja. -->
-        <Style x:Key="BotonReciente" TargetType="Button">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Margin" Value="0,0,10,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Fondo" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1.5"
-                                CornerRadius="12" Padding="8,14">
-                            <ContentPresenter HorizontalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BordeFuerte}" />
-                            </Trigger>
-                            <DataTrigger Binding="{Binding Escogido}" Value="True">
-                                <Setter TargetName="Fondo" Property="Background" Value="{StaticResource AcentoMuySuave}" />
-                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource Acento}" />
-                            </DataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="DistribucionIngreso" SizeChanged="DistribucionIngreso_SizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="ColumnaMarca" Width="0.75*" />
             <ColumnDefinition Width="*" />
@@ -100,7 +75,7 @@
         <!-- Con desplazamiento: en un portátil de poca altura la tarjeta no cabe y el botón Ingresar quedaba por fuera -->
         <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
         <Border x:Name="Tarjeta" Background="{StaticResource Superficie}" CornerRadius="24" Padding="48,44"
-                Width="560" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40">
+                MaxWidth="560" VerticalAlignment="Center" Margin="24">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="40" ShadowDepth="8" Direction="270" Opacity="0.08" />
             </Border.Effect>
@@ -108,59 +83,16 @@
                 <TextBlock x:Name="TextoTitulo" Text="Ingresar a la caja" FontSize="36" FontWeight="Bold" />
                 <TextBlock x:Name="TextoDetalle" Foreground="{StaticResource TextoSuave}" FontSize="16" Margin="0,6,0,0" TextWrapping="Wrap" />
 
-                <!-- Usuarios recientes -->
-                <StackPanel x:Name="PanelRecientes" Margin="0,22,0,0" Visibility="Collapsed">
-                    <TextBlock Text="Usuarios recientes" Style="{StaticResource Rotulo}" FontSize="14" />
-                    <ItemsControl x:Name="ListaRecientes">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Rows="1" Columns="3" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource BotonReciente}" Click="Reciente_Click" ToolTip="{Binding Nombre}">
-                                    <StackPanel>
-                                        <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{StaticResource Chip}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Escogido}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource Acento}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding Inicial}" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{StaticResource Texto}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Escogido}" Value="True">
-                                                                <Setter Property="Foreground" Value="White" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
-                                        <TextBlock Text="{Binding Nombre}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <TextBlock x:Name="EtiquetaUsuario" Text="Usuario" Style="{StaticResource Rotulo}" Margin="0,22,0,8" />
+                <ComboBox x:Name="CajaUsuario" AutomationProperties.Name="Elegir o escribir usuario"
+                          Style="{StaticResource ListaDesplegable}" IsEditable="True" MaxDropDownHeight="280"
+                          Height="58" FontSize="18" SelectionChanged="Usuario_SelectionChanged"
+                          DropDownClosed="Usuario_DropDownClosed" />
 
-                <TextBlock Text="Usuario" Style="{StaticResource Rotulo}" Margin="0,22,0,8" />
-                <TextBox x:Name="CajaUsuario" MaxLength="30" Height="58" FontSize="18" Padding="16,0" TextChanged="Usuario_TextChanged" />
-
-                <TextBlock Text="Contraseña" Style="{StaticResource Rotulo}" Margin="0,20,0,8" />
+                <TextBlock x:Name="EtiquetaClave" Text="Contraseña" Style="{StaticResource Rotulo}" Margin="0,20,0,8" />
                 <Grid>
-                    <PasswordBox x:Name="CajaClave" MaxLength="100" Height="58" FontSize="18" Padding="16,0,90,0" />
-                    <TextBox x:Name="CajaClaveVisible" MaxLength="100" Height="58" FontSize="18" Padding="16,0,90,0" Visibility="Collapsed" />
+                    <PasswordBox x:Name="CajaClave" AutomationProperties.Name="Contraseña" MaxLength="100" Height="58" FontSize="18" Padding="16,0,90,0" />
+                    <TextBox x:Name="CajaClaveVisible" AutomationProperties.Name="Contraseña visible" MaxLength="100" Height="58" FontSize="18" Padding="16,0,90,0" Visibility="Collapsed" />
                     <Button x:Name="BotonVer" Focusable="False" Click="Ver_Click" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
                             Padding="10,5" BorderThickness="0" ToolTip="Mostrar u ocultar la contraseña">
                         <StackPanel Orientation="Horizontal">

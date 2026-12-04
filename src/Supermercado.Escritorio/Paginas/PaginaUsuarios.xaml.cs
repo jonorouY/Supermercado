@@ -357,7 +357,7 @@ public partial class PaginaUsuarios : UserControl, IPagina
                 CajaNombre.Text = CajaUsuario.Text = "";
                 OpcionCajero.IsChecked = true;
                 OpcionActivo.IsChecked = true;
-                MarcarPermisos(Permiso.Ninguno);
+                MarcarPermisos(Permiso.DefinirBaseInicial);
                 PanelEstado.Visibility = Visibility.Collapsed;
                 PanelClaveActual.Visibility = Visibility.Collapsed;
                 PanelClaveNueva.Visibility = Visibility.Visible;

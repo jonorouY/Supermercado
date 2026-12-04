@@ -3,7 +3,7 @@ using Supermercado.Contratos.Ventas;
 namespace Supermercado.Contratos.Turnos;
 
 /// <summary>Abrir un turno: con cuánto dinero (base) empieza la caja.</summary>
-public sealed record AbrirTurnoDto(int NumeroCaja, decimal BaseInicial)
+public sealed record AbrirTurnoDto(int NumeroCaja, decimal BaseInicial, string? TokenAutorizacion = null)
 {
     public const decimal MaximoDinero = 100_000_000m;
 
@@ -112,6 +112,7 @@ public sealed record TotalPorMetodoPagoDto(MetodoPago MetodoPago, int CantidadVe
 /// </summary>
 public sealed record TurnoActualDto(TurnoDto? TurnoDeEstaCaja, TurnoDto? TurnoDelUsuario, UltimoCierreDto? UltimoCierreDeEstaCaja = null);
 
-/// <summary>El último turno que se cerró en una caja: se muestra al abrir el siguiente (para usar la misma base).</summary>
+/// <summary>El último turno que se cerró en una caja. Su efectivo contado se puede usar como nueva base.</summary>
 /// <param name="Diferencia">Contado − esperado: positivo si sobró dinero, negativo si faltó.</param>
-public sealed record UltimoCierreDto(string Cajero, DateTimeOffset CerradoEl, decimal BaseInicial, decimal? Diferencia);
+public sealed record UltimoCierreDto(string Cajero, DateTimeOffset CerradoEl, decimal BaseInicial, decimal? Diferencia,
+    decimal? EfectivoContado = null);

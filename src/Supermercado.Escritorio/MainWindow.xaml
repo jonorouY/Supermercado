@@ -4,7 +4,7 @@
         Title="Afin POS"
         Language="es-CO"
         Icon="Recursos/afin-pos.png"
-        Width="1440" Height="860" MinWidth="1000" MinHeight="560"
+        Width="1440" Height="860" MinWidth="760" MinHeight="470"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
         FontSize="15"
@@ -27,7 +27,7 @@
                        RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Afin POS" />
 
                 <!-- Usuario (abajo): tocarlo = cambiar de usuario -->
-                <Button DockPanel.Dock="Bottom" Style="{StaticResource BotonMenu}" Click="CambiarUsuario_Click"
+                <Button DockPanel.Dock="Bottom" AutomationProperties.Name="Cambiar de usuario" Style="{StaticResource BotonMenu}" Click="CambiarUsuario_Click"
                         ToolTip="Cambiar de usuario (F7). El turno sigue abierto.">
                     <StackPanel>
                         <Grid x:Name="AvatarMenu" Width="48" Height="48" HorizontalAlignment="Center">
@@ -46,25 +46,25 @@
 
                 <ScrollViewer x:Name="DesplazarMenu" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel x:Name="PanelMenu">
-                    <Button x:Name="MenuVender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
+                    <Button x:Name="MenuVender" AutomationProperties.Name="Vender" Style="{StaticResource BotonMenu}" Tag="Activo" Click="Vender_Click" ToolTip="Pantalla de venta">
                         <StackPanel>
                             <TextBlock Text="&#xE7BF;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Vender" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuVentasTurno" Style="{StaticResource BotonMenu}" Click="VentasTurno_Click" ToolTip="Reimprimir o anular ventas del turno (F11)">
+                    <Button x:Name="MenuVentasTurno" AutomationProperties.Name="Ventas del turno" Style="{StaticResource BotonMenu}" Click="VentasTurno_Click" ToolTip="Reimprimir o anular ventas del turno (F11)">
                         <StackPanel>
                             <TextBlock Text="&#xE81C;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Ventas del turno" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuMovimientos" Style="{StaticResource BotonMenu}" Click="Movimientos_Click" ToolTip="Retiros, gastos e ingresos de dinero (F9)">
+                    <Button x:Name="MenuMovimientos" AutomationProperties.Name="Retiros y gastos" Style="{StaticResource BotonMenu}" Click="Movimientos_Click" ToolTip="Retiros, gastos e ingresos de dinero (F9)">
                         <StackPanel>
                             <TextBlock Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Retiros y gastos" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuCierre" Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
+                    <Button x:Name="MenuCierre" AutomationProperties.Name="Cierre de caja" Style="{StaticResource BotonMenu}" Click="Turno_Click" ToolTip="Abrir el turno o hacer el cierre de caja (F6)">
                         <StackPanel>
                             <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock x:Name="TextoBotonTurno" Text="Cierre de caja" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0" />
@@ -73,37 +73,37 @@
 
                     <Border x:Name="SeparadorMenu" Height="1" Background="{StaticResource OscuroHover}" Margin="10,14" />
 
-                    <Button x:Name="MenuProductos" Style="{StaticResource BotonMenu}" Click="Productos_Click" ToolTip="Productos, inventario, categorías y proveedores (F8)">
+                    <Button x:Name="MenuProductos" AutomationProperties.Name="Productos" Style="{StaticResource BotonMenu}" Click="Productos_Click" ToolTip="Productos, inventario, categorías y proveedores (F8)">
                         <StackPanel>
                             <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Productos" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuClientes" Style="{StaticResource BotonMenu}" Click="Clientes_Click" ToolTip="Clientes, fiado y abonos (Ctrl+K)">
+                    <Button x:Name="MenuClientes" AutomationProperties.Name="Clientes" Style="{StaticResource BotonMenu}" Click="Clientes_Click" ToolTip="Clientes, fiado y abonos (Ctrl+K)">
                         <StackPanel>
                             <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Clientes" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuProveedores" Style="{StaticResource BotonMenu}" Click="Proveedores_Click" ToolTip="Proveedores (Ctrl+P)">
+                    <Button x:Name="MenuProveedores" AutomationProperties.Name="Proveedores" Style="{StaticResource BotonMenu}" Click="Proveedores_Click" ToolTip="Proveedores (Ctrl+P)">
                         <StackPanel>
                             <TextBlock Text="&#xE806;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Proveedores" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuReportes" Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
+                    <Button x:Name="MenuReportes" AutomationProperties.Name="Reportes" Style="{StaticResource BotonMenu}" Click="Reportes_Click" ToolTip="Ventas, ganancia y cierres (Ctrl+R)">
                         <StackPanel>
                             <TextBlock Text="&#xE9D2;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Reportes" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuUsuarios" Style="{StaticResource BotonMenu}" Click="Usuarios_Click" ToolTip="Cajeros y administradores (Ctrl+U)">
+                    <Button x:Name="MenuUsuarios" AutomationProperties.Name="Usuarios" Style="{StaticResource BotonMenu}" Click="Usuarios_Click" ToolTip="Cajeros y administradores (Ctrl+U)">
                         <StackPanel>
                             <TextBlock Text="&#xE716;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Usuarios" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="MenuAjustes" Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (Ctrl+F10)">
+                    <Button x:Name="MenuAjustes" AutomationProperties.Name="Ajustes" Style="{StaticResource BotonMenu}" Click="Configuracion_Click" ToolTip="Datos del negocio, impresora, balanza y copias (Ctrl+F10)">
                         <StackPanel>
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource Iconos}" FontSize="22" HorizontalAlignment="Center" />
                             <TextBlock Text="Ajustes" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -115,7 +115,7 @@
         </Border>
 
         <!-- ═══════════════════ Vender ═══════════════════ -->
-        <Grid x:Name="PaginaVender" Grid.Column="1" Margin="26,18,24,10">
+        <Grid x:Name="PaginaVender" Grid.Column="1" Margin="26,18,24,10" SizeChanged="PaginaVender_SizeChanged">
             <Grid.Resources>
                 <Style x:Key="ColumnaVenta" TargetType="TextBlock">
                     <Setter Property="FontSize" Value="12"/>
@@ -134,19 +134,31 @@
                     <Setter Property="FontSize" Value="20"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                     <Setter Property="Margin" Value="0,3,0,0"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Value="True">
+                            <Setter Property="FontSize" Value="16"/>
+                            <Setter Property="Margin" Value="0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
                 <Style x:Key="SeparadorTotales" TargetType="Border">
                     <Setter Property="BorderBrush" Value="{StaticResource Borde}"/>
                     <Setter Property="BorderThickness" Value="0,0,1,0"/>
                     <Setter Property="Padding" Value="0,3,12,3"/>
                     <Setter Property="Margin" Value="0,0,12,0"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Value="True">
+                            <Setter Property="Padding" Value="0,1,6,1"/>
+                            <Setter Property="Margin" Value="0,0,5,0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
             </Grid.Resources>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,13">
+            <DockPanel x:Name="CabeceraVentas" Margin="0,0,0,13">
                 <Button x:Name="BotonNuevaVenta" DockPanel.Dock="Right" Focusable="False" Click="NuevaVenta_Click"
                         ToolTip="Atender a otro cliente sin perder esta venta (F1)" Padding="11,7" Content="+ Nueva  ·  F1"/>
                 <ScrollViewer DockPanel.Dock="Right" MaxWidth="440" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
@@ -181,7 +193,7 @@
                                VerticalAlignment="Center" Margin="10,3,10,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
             </DockPanel>
-            <Grid Grid.Row="1" Height="60">
+            <Grid x:Name="FilaBusqueda" Grid.Row="1" Height="60">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/><ColumnDefinition Width="11"/><ColumnDefinition x:Name="ColumnaBuscarNombre" Width="275"/>
                 </Grid.ColumnDefinitions>
@@ -274,18 +286,18 @@
                     <Border.Style><Style TargetType="Border"><Style.Triggers>
                         <DataTrigger Binding="{Binding Text.Length, ElementName=TextoMensaje}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                     </Style.Triggers></Style></Border.Style>
-                    <TextBlock x:Name="TextoMensaje" TextWrapping="Wrap" FontSize="13" TextTrimming="CharacterEllipsis" MaxHeight="45"/>
+                    <TextBlock x:Name="TextoMensaje" TextWrapping="Wrap" FontSize="13" TextTrimming="CharacterEllipsis" MaxHeight="45" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </Border>
             </Grid>
-            <Border Grid.Row="4" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="16" Margin="0,10,0,10">
+            <Border x:Name="PanelCarrito" Grid.Row="4" Background="{StaticResource Superficie}" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="16" Margin="0,10,0,10">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <DockPanel Margin="13,10,13,8">
-                        <TextBlock DockPanel.Dock="Right" Text="↑ ↓ Elegir   ·   + − Cantidad   ·   Supr Quitar" Style="{StaticResource TextoEtiqueta}"/>
+                    <DockPanel x:Name="CabeceraCarrito" Margin="13,10,13,8">
+                        <TextBlock x:Name="AtajosCarrito" DockPanel.Dock="Right" Text="↑ ↓ Elegir   ·   + − Cantidad   ·   Supr Quitar" Style="{StaticResource TextoEtiqueta}"/>
                         <TextBlock x:Name="TextoReciboVenta" Foreground="{StaticResource AcentoTexto}" FontWeight="SemiBold" Margin="0,0,9,0"/>
                         <TextBlock x:Name="TextoReciboInfo" Style="{StaticResource TextoEtiqueta}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
-                    <Border Grid.Row="1" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="13,0,13,7">
+                    <Border x:Name="ColumnasCarrito" Grid.Row="1" BorderBrush="{StaticResource Borde}" BorderThickness="0,0,0,1" Padding="13,0,13,7">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="34"/><ColumnDefinition Width="3.9*"/><ColumnDefinition Width="1.25*"/>
@@ -389,7 +401,8 @@
                                     <TextBlock Text="IVA" Style="{StaticResource ColumnaVenta}"/>
                                     <TextBlock x:Name="TextoIvaTotal" Style="{StaticResource DatoTotales}"/>
                                     <TextBlock x:Name="TextoIvaTarifas" Foreground="{StaticResource TextoSuave}" FontSize="12"
-                                               TextWrapping="Wrap" MaxWidth="245" Margin="0,2,0,0"/>
+                                               TextWrapping="Wrap" MaxWidth="245" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                 </StackPanel>
                             </Border>
                             <StackPanel x:Name="FilaDescuentos" Margin="0,3,9,3">
@@ -432,8 +445,8 @@
                     </StackPanel>
                 </Button>
             </Grid>
-            <DockPanel Grid.Row="6" Margin="0,7,0,0">
-                <TextBlock DockPanel.Dock="Right" Text="F6 Turno/cierre · F7 Usuario · F9 Retiros · Ctrl+F10 Ajustes" Style="{StaticResource TextoEtiqueta}"/>
+            <DockPanel x:Name="EstadoCaja" Grid.Row="6" Margin="0,7,0,0">
+                <TextBlock x:Name="AtajosPieCaja" DockPanel.Dock="Right" Text="F6 Turno/cierre · F7 Usuario · F9 Retiros · Ctrl+F10 Ajustes" Style="{StaticResource TextoEtiqueta}"/>
                 <Ellipse x:Name="PuntoConexion" Width="8" Height="8" Fill="{StaticResource TextoSuave}" VerticalAlignment="Center"/>
                 <TextBlock x:Name="TextoEstado" FontSize="12" FontWeight="SemiBold" Margin="5,0,0,0"/>
                 <TextBlock Text=" · " Style="{StaticResource TextoEtiqueta}"/>

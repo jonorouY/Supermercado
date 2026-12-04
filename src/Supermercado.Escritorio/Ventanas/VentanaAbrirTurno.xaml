@@ -45,7 +45,7 @@
     </Window.Resources>
 
     <!-- Tarjeta sobre la pantalla oscurecida -->
-    <Border Background="{StaticResource Superficie}" CornerRadius="22" Width="860" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40">
+    <Border Background="{StaticResource Superficie}" CornerRadius="22" MaxWidth="860" VerticalAlignment="Center" Margin="18">
         <Border.Effect>
             <DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.25" />
         </Border.Effect>
@@ -70,102 +70,110 @@
             <!-- ─────────── Atajos ─────────── -->
             <Border DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,22,22" Padding="26,13">
                 <TextBlock Foreground="White" FontSize="14" TextWrapping="Wrap">
-                    <Run Text="Escriba la base y presione " /><Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text="      " />
-                    <Run x:Name="AtajoMismaBase" Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run x:Name="AtajoMismaBaseTexto" Text=" misma base del último cierre      " />
+                    <Run x:Name="InstruccionBase" Text="Escriba la base y presione " /><Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text="      " />
+                    <Run x:Name="AtajoMismaBase" Text="F2" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run x:Name="AtajoMismaBaseTexto" Text=" usar efectivo del último cierre      " />
                     <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run x:Name="AtajoSalir" Text=" volver" />
                 </TextBlock>
             </Border>
 
-            <StackPanel Margin="32,22,32,24">
-                <!-- Caja, usuario y fecha -->
-                <WrapPanel Margin="0,0,0,16">
-                    <Border Style="{StaticResource Dato}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7BF;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBlock x:Name="TextoCaja" FontSize="16" FontWeight="Bold" />
+            <!-- Botones -->
+            <Grid DockPanel.Dock="Bottom" Margin="24,4,24,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="3*" />
+                </Grid.ColumnDefinitions>
+                <Button Focusable="False" Click="Salir_Click" Padding="12,10">
+                    <StackPanel HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock x:Name="TextoSalirAbajo" Text="Volver" FontSize="17" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
                         </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Dato}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBlock FontSize="16"><Run x:Name="TextoUsuario" FontWeight="Bold" /><Run x:Name="TextoRol" FontWeight="SemiBold" /></TextBlock>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Dato}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE823;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBlock x:Name="TextoFecha" FontSize="16" FontWeight="SemiBold" />
-                        </StackPanel>
-                    </Border>
-                </WrapPanel>
-
-                <!-- Base -->
-                <TextBlock Text="Base: dinero en efectivo con el que empieza la caja" FontSize="16" Foreground="{StaticResource TextoSuave}" Margin="0,0,0,8" />
-                <Border BorderBrush="{StaticResource Texto}" BorderThickness="2" CornerRadius="12" Padding="18,6" Background="{StaticResource Superficie}">
-                    <DockPanel>
-                        <TextBlock Text="$" FontSize="48" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <TextBox x:Name="CajaBase" FontSize="48" FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0"
-                                 VerticalContentAlignment="Center" TextChanged="CajaBase_TextChanged"
-                                 ToolTip="Ejemplo: 100000 o 100.000. Escriba 0 si empieza sin dinero." />
-                    </DockPanel>
-                </Border>
-
-                <!-- Bases rápidas -->
-                <Border BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="12" Padding="16,12,6,14" Margin="0,14,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Bases rápidas" FontSize="14" Foreground="{StaticResource TextoSuave}" Margin="0,0,0,10" />
-                        <UniformGrid x:Name="PanelBases" Rows="1" />
+                        <TextBlock x:Name="TextoSalirDetalle" Text="Vuelve a la pantalla de ingreso" FontSize="13" Foreground="{StaticResource TextoSuave}"
+                                   HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
-                </Border>
+                </Button>
+                <Button x:Name="BotonAbrir" Grid.Column="2" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Abrir_Click" Padding="12,14">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock Text="Abrir turno" FontSize="20" />
+                        <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                    </StackPanel>
+                </Button>
+            </Grid>
 
-                <!-- Último cierre de esta caja -->
-                <Border x:Name="PanelUltimo" Background="{StaticResource Chip}" CornerRadius="12" Padding="18,12" Margin="0,12,0,0" Visibility="Collapsed">
-                    <DockPanel>
-                        <Button x:Name="BotonMismaBase" DockPanel.Dock="Right" Focusable="False" Click="MismaBase_Click" Padding="16,9" VerticalAlignment="Center">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel Margin="24,12,24,4">
+                    <!-- Caja, usuario y fecha -->
+                    <WrapPanel Margin="0,0,0,16">
+                        <Border Style="{StaticResource Dato}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Usar la misma base" FontSize="16" FontWeight="SemiBold" />
-                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F2" Style="{StaticResource TextoChip}" /></Border>
+                                <TextBlock Text="&#xE7BF;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock x:Name="TextoCaja" FontSize="16" FontWeight="Bold" />
                             </StackPanel>
-                        </Button>
-                        <TextBlock Text="&#xE81C;" FontFamily="{StaticResource Iconos}" FontSize="20" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Último cierre de esta caja" FontSize="16" FontWeight="Bold" />
-                            <TextBlock FontSize="14.5" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" Margin="0,2,0,0">
-                                <Run x:Name="TextoUltimo" /><Run x:Name="TextoUltimoDiferencia" FontWeight="Bold" />
-                            </TextBlock>
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-
-                <TextBlock x:Name="TextoError" Style="{StaticResource TextoErrorCampo}" Margin="0,10,0,0" />
-
-                <!-- Botones -->
-                <Grid Margin="0,14,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="3*" />
-                    </Grid.ColumnDefinitions>
-                    <Button Focusable="False" Click="Salir_Click" Padding="12,10">
-                        <StackPanel HorizontalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <TextBlock x:Name="TextoSalirAbajo" Text="Volver" FontSize="17" FontWeight="SemiBold" />
-                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
+                        </Border>
+                        <Border Style="{StaticResource Dato}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock FontSize="16"><Run x:Name="TextoUsuario" FontWeight="Bold" /><Run x:Name="TextoRol" FontWeight="SemiBold" /></TextBlock>
                             </StackPanel>
-                            <TextBlock x:Name="TextoSalirDetalle" Text="Vuelve a la pantalla de ingreso" FontSize="13" Foreground="{StaticResource TextoSuave}"
-                                       HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        </Border>
+                        <Border Style="{StaticResource Dato}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE823;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock x:Name="TextoFecha" FontSize="16" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+
+                    <!-- Base -->
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="BotonAutorizarBase" DockPanel.Dock="Right" Content="Autorizar base" Click="AutorizarBase_Click"
+                                    Visibility="Collapsed" Margin="10,0,0,0" Padding="12,6" />
+                            <TextBlock x:Name="TextoBase" Text="Base: dinero en efectivo con el que empieza la caja"
+                                       FontSize="16" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    <Border BorderBrush="{StaticResource Texto}" BorderThickness="2" CornerRadius="12" Padding="18,6" Background="{StaticResource Superficie}">
+                        <DockPanel>
+                            <TextBlock Text="$" FontSize="36" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="CajaBase" FontSize="36" FontWeight="Bold" BorderThickness="0" Background="Transparent" Padding="0"
+                                         AutomationProperties.Name="Base inicial en efectivo"
+                                     VerticalContentAlignment="Center" TextChanged="CajaBase_TextChanged"
+                                     ToolTip="Ejemplo: 100000 o 100.000. Escriba 0 si empieza sin dinero." />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Bases rápidas -->
+                        <Border x:Name="BloqueBasesRapidas" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="12" Padding="16,12,6,14" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Bases rápidas" FontSize="14" Foreground="{StaticResource TextoSuave}" Margin="0,0,0,10" />
+                            <UniformGrid x:Name="PanelBases" Rows="1" />
                         </StackPanel>
-                    </Button>
-                    <Button x:Name="BotonAbrir" Grid.Column="2" Style="{StaticResource BotonNaranja}" Focusable="False" Click="Abrir_Click" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <TextBlock Text="Abrir turno" FontSize="20" />
-                            <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
-                        </StackPanel>
-                    </Button>
-                </Grid>
-            </StackPanel>
+                    </Border>
+
+                    <!-- Último cierre de esta caja -->
+                    <Border x:Name="PanelUltimo" Background="{StaticResource Chip}" CornerRadius="12" Padding="18,12" Margin="0,12,0,0" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="BotonMismaBase" DockPanel.Dock="Right" Focusable="False" Click="MismaBase_Click" Padding="16,9" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Usar efectivo del cierre" FontSize="16" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="F2" Style="{StaticResource TextoChip}" /></Border>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="&#xE81C;" FontFamily="{StaticResource Iconos}" FontSize="20" VerticalAlignment="Center" Margin="0,0,16,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Último cierre de esta caja" FontSize="16" FontWeight="Bold" />
+                                <TextBlock FontSize="14.5" Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" Margin="0,2,0,0">
+                                    <Run x:Name="TextoUltimo" /><Run x:Name="TextoUltimoDiferencia" FontWeight="Bold" />
+                                </TextBlock>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+
+                    <TextBlock x:Name="TextoError" Style="{StaticResource TextoErrorCampo}" Margin="0,10,0,0" />
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

@@ -1,50 +1,232 @@
 <Window x:Class="Supermercado.Escritorio.Ventanas.VentanaAvisoStockBajo"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Productos por pedir"
-        Width="680" Height="520" MinWidth="500" MinHeight="350"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False"
-        FontSize="16"
-        Loaded="Window_Loaded">
-    <DockPanel>
-        <!-- Encabezado de alerta -->
-        <Border DockPanel.Dock="Top" Background="#FFF8D7DA" BorderBrush="#FFE4A5AA" BorderThickness="0,0,0,1" Padding="16,12">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="⚠" FontSize="34" Foreground="#FF9B1C1C" VerticalAlignment="Center" Margin="0,0,14,0" />
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="TextoTitulo" FontSize="20" FontWeight="Bold" Foreground="#FF9B1C1C" />
-                    <TextBlock Text="Llegaron a su stock mínimo: hay que pedirlos al proveedor." Foreground="#FF5C1A1A" />
+        Title="Productos por pedir" Width="940" Height="580"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="#781F1B18" Foreground="{StaticResource Texto}" FontSize="15"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        SourceInitialized="Window_SourceInitialized" Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <SolidColorBrush x:Key="FondoAlerta" Color="#FEF1F0" />
+        <SolidColorBrush x:Key="MarcaAlerta" Color="#FBE0DF" />
+        <SolidColorBrush x:Key="FondoIconoAlerta" Color="#D92020" />
+        <SolidColorBrush x:Key="TextoAlerta" Color="#981D1D" />
+        <Style x:Key="EtiquetaAlerta" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+    <Grid SizeChanged="AreaAviso_SizeChanged">
+        <Border x:Name="TarjetaAviso" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="{StaticResource Superficie}" CornerRadius="22">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="38" ShadowDepth="13" Direction="270" Opacity="0.32" />
+            </Border.Effect>
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="{StaticResource FondoAlerta}" CornerRadius="22,22,0,0"
+                        BorderBrush="{StaticResource MarcaAlerta}" BorderThickness="0,0,0,1" Padding="20,14">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Click="Cerrar_Click"
+                                Padding="12,8" Margin="10,0,0,0" AutomationProperties.Name="Cerrar aviso">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE711;" FontFamily="{StaticResource Iconos}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="Cerrar" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource ChipTecla}" Margin="7,0,0,0">
+                                    <TextBlock Text="Esc" Style="{StaticResource TextoChip}" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Border DockPanel.Dock="Left" Background="{StaticResource FondoIconoAlerta}" CornerRadius="12"
+                                Width="54" Height="54" Margin="0,0,14,0" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Iconos}" FontSize="24"
+                                       Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TextoTitulo" FontSize="24" FontWeight="Bold" Foreground="{StaticResource TextoAlerta}" TextWrapping="Wrap" />
+                            <TextBlock Foreground="{StaticResource TextoSuave}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                <Run x:Name="TextoResumen" /><Run x:Name="TextoAgotados" FontWeight="Bold" Foreground="{StaticResource TextoAlerta}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border DockPanel.Dock="Bottom" Background="{StaticResource Oscuro}" CornerRadius="0,0,22,22" Padding="20,10">
+                    <TextBlock Foreground="White" FontSize="13" TextWrapping="Wrap">
+                        <Run Text="↑ ↓" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" escoger producto     " />
+                        <Run Text="Enter" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" ver productos     " />
+                        <Run x:Name="AtajoImprimir" Text="F5" Foreground="{StaticResource Acento}" FontWeight="Bold" />
+                        <Run x:Name="DetalleImprimir" Text=" imprimir lista     " />
+                        <Run Text="Esc" Foreground="{StaticResource Acento}" FontWeight="Bold" /><Run Text=" cerrar" />
+                    </TextBlock>
+                </Border>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="20,0,20,12">
+                    <Border Background="{StaticResource SuperficieHover}" CornerRadius="8" Padding="10,6" Margin="0,0,0,8">
+                        <TextBlock Foreground="{StaticResource TextoSuave}" TextWrapping="Wrap" FontSize="13">
+                            <Run Text="Pedir" FontWeight="Bold" /><Run Text=" sugiere llegar al doble del mínimo. " />
+                            <Run Text="Se vende" FontWeight="Bold" /><Run Text=" promedia los últimos 30 días." />
+                        </TextBlock>
+                    </Border>
+                    <DockPanel>
+                        <CheckBox x:Name="OmitirHoy" DockPanel.Dock="Left" Content="No volver a avisar hoy"
+                                  VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <WrapPanel HorizontalAlignment="Right">
+                            <Button x:Name="BotonImprimir" Padding="12,10" Margin="0,2,8,2"
+                                    Click="Imprimir_Click" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Imprimir lista de pedido">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE749;" FontFamily="{StaticResource Iconos}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Imprimir lista de pedido" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource ChipTecla}" Margin="7,0,0,0"><TextBlock Text="F5" Style="{StaticResource TextoChip}" /></Border>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BotonCerrarAbajo" Padding="12,10" Margin="0,2,8,2" Click="Cerrar_Click"
+                                    AutomationProperties.Name="Cerrar aviso de stock">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Cerrar" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource ChipTecla}" Margin="7,0,0,0"><TextBlock Text="Esc" Style="{StaticResource TextoChip}" /></Border>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BotonVer" IsDefault="True" Style="{StaticResource BotonNaranja}"
+                                    Padding="15,10" Margin="0,2" Click="Ver_Click" AutomationProperties.Name="Ver en Productos">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Iconos}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Ver en Productos" FontWeight="Bold" />
+                                    <Border Style="{StaticResource ChipTeclaOscuro}" Margin="8,0,0,0"><TextBlock Text="Enter" FontSize="11" /></Border>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="EstadoImpresion" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,5,0,0" />
                 </StackPanel>
-            </StackPanel>
+
+                <Border Margin="20,12,20,8" CornerRadius="12" BorderBrush="{StaticResource Borde}" BorderThickness="1">
+                    <DataGrid x:Name="TablaProductos" Background="Transparent" BorderThickness="0" MinRowHeight="55"
+                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                              CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="{StaticResource Borde}" SelectionMode="Single" SelectionUnit="FullRow"
+                              AutomationProperties.Name="Productos con stock bajo" SizeChanged="TablaProductos_SizeChanged">
+                        <DataGrid.Resources>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="{StaticResource Superficie}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="Padding" Value="12,8" />
+                                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                            </Style>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AcentoMuySuave}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                            <Style TargetType="DataGridCell">
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="4,0" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.Resources>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn x:Name="ColumnaProducto" Header="PRODUCTO" Width="105" MinWidth="105">
+                                <DataGridTemplateColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                    </Style>
+                                </DataGridTemplateColumn.HeaderStyle>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border BorderThickness="3,0,0,0" Padding="9,2,3,2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource Acento}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Nombre}" />
+                                                <TextBlock Text="{Binding Codigo}" FontSize="12" FontFamily="{StaticResource Recibo}"
+                                                           Foreground="{StaticResource TextoSuave}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="HAY" Width="72">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Border Background="{StaticResource MarcaAlerta}" CornerRadius="7" MinWidth="49" Padding="5,2" HorizontalAlignment="Center">
+                                                <TextBlock Text="{Binding Stock}" Style="{StaticResource EtiquetaAlerta}"
+                                                           Foreground="{StaticResource TextoAlerta}" FontWeight="Bold" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Estado}" FontSize="10" Foreground="{StaticResource TextoAlerta}" FontWeight="Bold" Margin="0,2,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource EtiquetaAlerta}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Estado}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="MÍNIMO" Width="72" Binding="{Binding Minimo}" ElementStyle="{StaticResource EtiquetaAlerta}" />
+                            <DataGridTextColumn Header="PEDIR" Width="76" Binding="{Binding Pedido}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource EtiquetaAlerta}">
+                                        <Setter Property="Foreground" Value="{StaticResource Exito}" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn x:Name="ColumnaProveedor" Header="PROVEEDOR" Width="110" MinWidth="110" Binding="{Binding Proveedor}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="12,0" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+                                        <Setter Property="ToolTip" Value="{Binding Proveedor}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="SE VENDE" Width="108" Binding="{Binding VentaDiaria}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource EtiquetaAlerta}">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,12,0" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextoSuave}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </DockPanel>
         </Border>
-
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,10,16,14">
-            <Button x:Name="BotonVer" Content="Ver en productos (Enter)" IsDefault="True" Padding="14,6" Click="Ver_Click" />
-            <Button Content="Cerrar (Esc)" IsCancel="True" Padding="14,6" Margin="8,0,0,0" />
-        </StackPanel>
-
-        <DataGrid x:Name="TablaProductos" Margin="16,12,16,0"
-                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  HeadersVisibility="Column" AlternatingRowBackground="#FFFBF0F1" Focusable="False">
-            <DataGrid.Resources>
-                <Style x:Key="Derecha" TargetType="TextBlock">
-                    <Setter Property="HorizontalAlignment" Value="Right" />
-                    <Setter Property="Margin" Value="0,0,6,0" />
-                </Style>
-            </DataGrid.Resources>
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Producto" Binding="{Binding Nombre}" Width="*" />
-                <DataGridTextColumn Header="Hay" Binding="{Binding Stock}" Width="90" ElementStyle="{StaticResource Derecha}">
-                    <DataGridTextColumn.CellStyle>
-                        <Style TargetType="DataGridCell">
-                            <Setter Property="Foreground" Value="#FF9B1C1C" />
-                            <Setter Property="FontWeight" Value="Bold" />
-                        </Style>
-                    </DataGridTextColumn.CellStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="Mínimo" Binding="{Binding Minimo}" Width="90" ElementStyle="{StaticResource Derecha}" />
-            </DataGrid.Columns>
-        </DataGrid>
-    </DockPanel>
+    </Grid>
 </Window>

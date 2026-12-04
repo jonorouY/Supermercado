@@ -25,6 +25,7 @@ public partial class VentanaGranel : Window
         _api = api;
         _formato = formato;
         InitializeComponent();
+        FormatoMonto.AlEditar(Medida, () => PorPeso.IsChecked != true);
         Subtitulo.Text = venta;
         if (producto is not null)
         {

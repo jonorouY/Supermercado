@@ -440,6 +440,11 @@
                                 </StackPanel>
                             </Grid>
                             <TextBlock x:Name="ErrorCodigo" Style="{StaticResource TextoErrorCampo}"/>
+                            <TextBlock Text="Proveedor" Style="{StaticResource EtiquetaFicha}"/>
+                            <ComboBox x:Name="ListaProveedores" Style="{StaticResource ListaDesplegable}" Height="38"
+                                      DisplayMemberPath="Nombre" SelectedValuePath="Id" SelectionChanged="Campo_Cambio"
+                                      AutomationProperties.Name="Proveedor del producto" IsEnabled="False"
+                                      ToolTipService.ShowOnDisabled="True" />
                             <CheckBox x:Name="CasillaGranel" Style="{StaticResource InterruptorGranel}" Checked="Campo_Cambio" Unchecked="Campo_Cambio"
                                       Margin="0,7,0,9" AutomationProperties.Name="Venta a granel (por kg)">
                                 <StackPanel>

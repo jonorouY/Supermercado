@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FontSize="15" Focusable="True" FocusVisualStyle="{x:Null}">
-    <Grid>
+    <Grid SizeChanged="Distribucion_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -14,6 +14,7 @@
         <!-- ─────────── Título y botones ─────────── -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button x:Name="BotonVistaCliente" Visibility="Collapsed" Click="VistaCliente_Click" Content="Ver ficha" Margin="0,0,10,0" />
                 <Button Focusable="False" Click="Abono_Click" Padding="16,10" ToolTip="El cliente escogido paga parte o todo lo que debe (F5)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8C7;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -83,11 +84,11 @@
         <Grid Grid.Row="2" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="18" />
-                <ColumnDefinition Width="500" />
+                <ColumnDefinition x:Name="SeparadorClientes" Width="18" />
+                <ColumnDefinition x:Name="ColumnaFicha" Width="500" />
             </Grid.ColumnDefinitions>
 
-            <Border Style="{StaticResource Tarjeta}" Padding="0">
+            <Border x:Name="PanelListaClientes" Style="{StaticResource Tarjeta}" Padding="0">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Height="44" Margin="18,0,15,0">
                         <Grid.ColumnDefinitions>
@@ -108,7 +109,7 @@
                     <Grid>
                         <ListBox x:Name="ListaClientes" Style="{StaticResource ListaLimpia}" ItemContainerStyle="{StaticResource FilaLista}"
                                  VirtualizingPanel.VirtualizationMode="Recycling" Focusable="False"
-                                 SelectionChanged="ListaClientes_SelectionChanged">
+                                 SelectionChanged="ListaClientes_SelectionChanged" MouseDoubleClick="ListaClientes_MouseDoubleClick">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Height="50">
@@ -168,7 +169,7 @@
             </Border>
 
             <!-- ─────────── Formulario y cuenta del cliente ─────────── -->
-            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="26,22">
+            <Border x:Name="PanelFichaCliente" Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="26,22">
                 <DockPanel>
                     <Grid DockPanel.Dock="Bottom" Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>

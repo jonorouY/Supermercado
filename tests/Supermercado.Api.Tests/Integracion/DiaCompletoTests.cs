@@ -27,7 +27,8 @@ public sealed class DiaCompletoTests(ServidorDePrueba servidor)
         var gaseosa = await CrearProductoAsync(precio: 10_000m, iva: 19m, stock: 50m);
         var pan = await CrearProductoAsync(precio: 2_500m, iva: 0m, stock: 20m);
         var cliente = await CrearClienteAsync(cupo: 50_000m);
-        var (cajero, caja) = await CajeroAsync(Permiso.Descuentos | Permiso.Fiar | Permiso.AnularVentas | Permiso.DineroCaja);
+        var (cajero, caja) = await CajeroAsync(Permiso.Descuentos | Permiso.Fiar | Permiso.AnularVentas
+            | Permiso.DineroCaja | Permiso.DefinirBaseInicial);
 
         // ── Abre con 100.000 de base.
         var abierto = await cajero.PostAsJsonAsync(Rutas.Turnos, new AbrirTurnoDto(caja, 100_000m));

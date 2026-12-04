@@ -1,5 +1,6 @@
 using System.Net.Http;
 using Supermercado.Contratos.Negocio;
+using Supermercado.Contratos.Productos;
 using Supermercado.Contratos.Tiquetes;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Ventas;
@@ -66,6 +67,21 @@ public sealed class ServicioImpresion(ClienteApi api)
 
     public Task AbrirCajonAsync(ConfiguracionImpresora? config = null) =>
         EnviarAsync(config ?? Configuracion, EscPos.SoloCajon(), "Abrir cajón");
+
+    public Task ImprimirListaPedidoAsync(IReadOnlyList<(ProductoDto Producto, decimal Cantidad)> pedido)
+    {
+        var config = Configuracion;
+        var lineas = new List<LineaTiquete> { new("Lista de pedido", Alineacion.Centro, Negrita: true) };
+        foreach (var (producto, cantidad) in pedido)
+        {
+            lineas.AddRange(DisenoTiquete.Envolver(producto.Nombre, config.Columnas).Select(texto => new LineaTiquete(texto)));
+            var unidades = cantidad.ToString("#,0.###", System.Globalization.CultureInfo.GetCultureInfo("es-CO"));
+            lineas.Add(new LineaTiquete(DisenoTiquete.DosColumnas(producto.CodigoBarras, "+" + unidades, config.Columnas)));
+            if (producto.Proveedor is { } proveedor)
+                lineas.AddRange(DisenoTiquete.Envolver(proveedor, config.Columnas).Select(texto => new LineaTiquete(texto)));
+        }
+        return EnviarAsync(config, EscPos.Tiquete(lineas, config, abrirCajon: false), "Lista de pedido");
+    }
 
     /// <summary>Imprime una prueba con una configuración que todavía no se ha guardado.</summary>
     public Task ImprimirPruebaAsync(ConfiguracionImpresora config, DatosNegocioDto negocio)

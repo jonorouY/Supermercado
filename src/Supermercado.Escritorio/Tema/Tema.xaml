@@ -9,7 +9,7 @@
     <!-- ─────────── Colores ─────────── -->
     <SolidColorBrush x:Key="Acento" Color="#F2A06E" />
     <SolidColorBrush x:Key="AcentoOscuro" Color="#E98C52" />
-    <SolidColorBrush x:Key="AcentoTexto" Color="#C2611F" />
+    <SolidColorBrush x:Key="AcentoTexto" Color="#A14C14" />
     <SolidColorBrush x:Key="AcentoSuave" Color="#FBE6D8" />
     <SolidColorBrush x:Key="AcentoMuySuave" Color="#FDF3EC" />
     <SolidColorBrush x:Key="Oscuro" Color="#1F1B18" />
@@ -20,7 +20,7 @@
     <SolidColorBrush x:Key="Borde" Color="#E9E2DB" />
     <SolidColorBrush x:Key="BordeFuerte" Color="#D9D0C7" />
     <SolidColorBrush x:Key="Texto" Color="#1F1B18" />
-    <SolidColorBrush x:Key="TextoSuave" Color="#7C746C" />
+    <SolidColorBrush x:Key="TextoSuave" Color="#6F675F" />
     <SolidColorBrush x:Key="TextoMenu" Color="#B9B1A9" />
     <SolidColorBrush x:Key="Chip" Color="#F1ECE7" />
     <SolidColorBrush x:Key="Rojo" Color="#DC2626" />
@@ -162,6 +162,7 @@
 
     <!-- Tarjeta que se puede tocar (Cantidad, Descuento, Quitar, Productos). -->
     <Style x:Key="BotonTarjeta" TargetType="Button">
+        <Setter Property="Padding" Value="20,18" />
         <Setter Property="Background" Value="{StaticResource Superficie}" />
         <Setter Property="Foreground" Value="{StaticResource Texto}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -172,7 +173,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Fondo" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Borde}"
-                            BorderThickness="1" CornerRadius="14" Padding="20,18">
+                            BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>

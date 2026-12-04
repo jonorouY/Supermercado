@@ -31,6 +31,7 @@ public static class ProductosEndpoints
         grupo.MapGet("/{id:int}", ObtenerPorId);
         grupo.MapGet("/codigo/{codigoBarras}", ObtenerPorCodigo);
         grupo.MapGet("/balanza/{codigo}", ObtenerPorCodigoBalanza);
+        grupo.MapGet("/proveedores", ProveedoresParaProducto).RequireAuthorization(Politicas.Con(Permiso.Productos));
         grupo.MapPost("/", Crear).RequireAuthorization(Politicas.Con(Permiso.Productos));
         grupo.MapPut("/{id:int}", Actualizar).RequireAuthorization(Politicas.Con(Permiso.Productos));
         grupo.MapDelete("/{id:int}", Desactivar).RequireAuthorization(Politicas.Con(Permiso.Productos));
@@ -190,8 +191,8 @@ public static class ProductosEndpoints
     /// Lista productos. Se puede buscar por nombre o código, y paginar. Con stockBajo=true trae solo los
     /// que llegaron a su mínimo (los que hay que pedir), del más urgente al menos urgente.
     /// </summary>
-    private static async Task<IResult> Listar(PosDbContext db, string? buscar, bool incluirInactivos = false,
-        int pagina = 1, int tamano = 100, bool stockBajo = false, int? categoriaId = null, bool granel = false,
+    private static async Task<IResult> Listar(PosDbContext db, TimeProvider reloj, ClaimsPrincipal yo, string? buscar, bool incluirInactivos = false,
+        int pagina = 1, int tamano = 100, bool stockBajo = false, int? categoriaId = null, bool granel = false, bool detallePedido = false,
         CancellationToken ct = default)
     {
         tamano = Math.Clamp(tamano, 1, MaximoPorPagina);
@@ -214,13 +215,31 @@ public static class ProductosEndpoints
                 var filtro = Busqueda.Patron(buscar);
                 consulta = consulta.Where(p => EF.Functions.Like(PosDbContext.SinTildes(p.Nombre), filtro) || EF.Functions.ILike(p.CodigoBarras, filtro));
             }
-            return Results.Ok((await consulta
-                .OrderBy(p => p.Stock - p.StockMinimo).ThenBy(p => p.Nombre)
+            var conPedido = detallePedido && yo.Puede(Permiso.Productos);
+            var ordenados = conPedido
+                ? consulta.Include(p => p.Proveedor).OrderBy(p => p.Stock > 0).ThenBy(p => p.Stock / p.StockMinimo)
+                : consulta.OrderBy(p => p.Stock - p.StockMinimo);
+            var faltantes = await ordenados.ThenBy(p => p.Nombre).ThenBy(p => p.Id)
                 .Skip((pagina - 1) * tamano)
                 .Take(tamano)
-                .ToListAsync(ct))
-                .Select(ADto)
-                .ToList());
+                .ToListAsync(ct);
+            if (!conPedido || faltantes.Count == 0)
+                return Results.Ok(faltantes.Select(ADto).ToList());
+
+            var ids = faltantes.Select(p => p.Id).ToArray();
+            var hasta = reloj.GetUtcNow();
+            var desde = hasta.AddDays(-ProductoDto.DiasVentaDiaria);
+            var vendidos = await db.Ventas.AsNoTracking()
+                .Where(v => v.AnuladaEl == null && v.FechaHora >= desde && v.FechaHora <= hasta)
+                .SelectMany(v => v.Detalles)
+                .Where(d => d.ProductoId.HasValue && ids.Contains(d.ProductoId.Value))
+                .GroupBy(d => d.ProductoId!.Value)
+                .Select(g => new { Id = g.Key, Total = g.Sum(d => d.Cantidad) })
+                .ToDictionaryAsync(g => g.Id, g => g.Total, ct);
+            return Results.Ok(faltantes.Select(p => ADto(p) with
+            {
+                VentaDiaria = vendidos.GetValueOrDefault(p.Id) / ProductoDto.DiasVentaDiaria,
+            }).ToList());
         }
 
         if (!string.IsNullOrWhiteSpace(buscar))
@@ -244,6 +263,10 @@ public static class ProductosEndpoints
         var producto = await LeerAsync(db, id, ct);
         return producto is null ? Results.NotFound() : Results.Ok(producto);
     }
+
+    private static async Task<IResult> ProveedoresParaProducto(PosDbContext db, CancellationToken ct) =>
+        Results.Ok(await db.Proveedores.AsNoTracking().OrderBy(p => p.Nombre).ThenBy(p => p.Id)
+            .Select(p => new ProveedorOpcionDto(p.Id, p.Nombre)).ToListAsync(ct));
 
     /// <summary>Lo usa la caja al pasar el lector de código de barras.</summary>
     private static async Task<IResult> ObtenerPorCodigo(string codigoBarras, PosDbContext db, CancellationToken ct)
@@ -295,6 +318,8 @@ public static class ProductosEndpoints
 
         var ahora = reloj.GetUtcNow();
         var producto = new Producto { CreadoEl = ahora, Stock = datos.Stock };
+        if (!await AsignarProveedorAsync(db, producto, datos.ProveedorId, ct))
+            return ProveedorNoDisponible();
         Copiar(datos, producto, ahora);
         await AsignarCategoriaAsync(db, producto, datos.Categoria, ct);
         db.Productos.Add(producto);
@@ -342,6 +367,8 @@ public static class ProductosEndpoints
             return BalanzaRepetida(datos.CodigoBalanza!, otroConBalanza);
 
         var ahora = reloj.GetUtcNow();
+        if (!await AsignarProveedorAsync(db, producto, datos.ProveedorId, ct))
+            return ProveedorNoDisponible();
         Copiar(datos, producto, ahora);
         await AsignarCategoriaAsync(db, producto, datos.Categoria, ct);
         producto.Version++;
@@ -499,7 +526,8 @@ public static class ProductosEndpoints
 
     private static async Task<ProductoDto?> LeerAsync(PosDbContext db, int id, CancellationToken ct)
     {
-        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria).FirstOrDefaultAsync(p => p.Id == id, ct);
+        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria).Include(p => p.Proveedor)
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
         return producto is null ? null : ADto(producto);
     }
 
@@ -522,6 +550,23 @@ public static class ProductosEndpoints
         if (categoria is null)
             producto.CategoriaId = null;
     }
+
+    private static async Task<bool> AsignarProveedorAsync(PosDbContext db, Producto producto, int? id, CancellationToken ct)
+    {
+        if (id is null)
+            return true;
+        var proveedor = id == 0 ? null : await db.Proveedores.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (id != 0 && proveedor is null)
+            return false;
+        producto.Proveedor = proveedor;
+        producto.ProveedorId = proveedor?.Id;
+        return true;
+    }
+
+    private static IResult ProveedorNoDisponible() => Results.ValidationProblem(new Dictionary<string, string[]>
+    {
+        [nameof(GuardarProductoDto.ProveedorId)] = ["Ese proveedor ya no está disponible. Seleccione otro proveedor."],
+    });
 
     /// <summary>Nombre del otro producto que ya tiene ese código de balanza (null si está libre o viene vacío).</summary>
     private static async Task<string?> BalanzaEnUsoAsync(PosDbContext db, string? codigo, int? idActual, CancellationToken ct)
@@ -557,6 +602,11 @@ public static class ProductosEndpoints
         {
             return ProductoModificado();
         }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: "FK_productos_proveedores_ProveedorId" })
+        {
+            return ProveedorNoDisponible();
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
             // Dos administradores pusieron el mismo código a la vez: se dice cuál de los dos códigos chocó.
@@ -588,5 +638,5 @@ public static class ProductosEndpoints
 
     private static ProductoDto ADto(Producto p) =>
         new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version,
-            p.StockMinimo, p.CodigoBalanza, p.CategoriaId, p.Categoria?.Nombre, p.EsGranel);
+            p.StockMinimo, p.CodigoBalanza, p.CategoriaId, p.Categoria?.Nombre, p.EsGranel, p.ProveedorId, p.Proveedor?.Nombre);
 }

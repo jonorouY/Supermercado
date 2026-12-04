@@ -29,12 +29,13 @@ public sealed class ObservacionCierreTests(ServidorDePrueba servidor)
 
         try
         {
-            // Sin turno abierto en la caja, el turno actual trae su último cierre (para ofrecer la misma base).
+            // La apertura puede reutilizar el efectivo contado en el último cierre de la caja.
             var cerrado = (await respuesta.Content.ReadFromJsonAsync<TurnoDto>())!;
             var actual = await Api.GetFromJsonAsync<TurnoActualDto>($"{Rutas.Turnos}/actual?numeroCaja={ServidorDePrueba.NumeroCaja}");
             Assert.Null(actual!.TurnoDeEstaCaja);
             var ultimo = Assert.IsType<UltimoCierreDto>(actual.UltimoCierreDeEstaCaja);
             Assert.Equal(cerrado.BaseInicial, ultimo.BaseInicial);
+            Assert.Equal(987_654m, ultimo.EfectivoContado);
             Assert.Equal(cerrado.Diferencia, ultimo.Diferencia);
 
             var guardada = await Api.PostAsJsonAsync($"{Rutas.Turnos}/{turnoId}/observaciones",

@@ -1,10 +1,12 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Supermercado.Contratos.Clientes;
 using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
+using Supermercado.Escritorio.Impresion;
 
 namespace Supermercado.Escritorio.Ventanas;
 
@@ -22,6 +24,7 @@ public partial class VentanaCobro : Window
     private readonly List<FilaPago> _filas = [];
     private readonly List<(Button Boton, decimal Valor)> _billetes = [];
     private readonly Func<ClienteDto?>? _escogerCliente;
+    private readonly CuandoImprimir _preferenciaRecibo;
     private TextBlock? _etiquetaCredito;
 
     /// <summary>Un medio de pago en la ventana: su fila, su casilla de valor y (si no es efectivo ni fiado) la de referencia.</summary>
@@ -30,18 +33,21 @@ public partial class VentanaCobro : Window
     /// <param name="cliente">El cliente de la venta (a quien se le fía), o null.</param>
     /// <param name="escogerCliente">Abre la lista de clientes si se fía y la venta no tiene cliente.</param>
     /// <param name="subtitulo">"Venta 1 · Caja 1 · juan · 8 artículos".</param>
-    /// <param name="imprimir">Si la casilla "Imprimir tiquete" empieza marcada; null = la caja no tiene impresora (no se muestra).</param>
+    /// <param name="hayImpresora">Si esta caja puede imprimir el recibo.</param>
+    /// <param name="preferenciaRecibo">Cómo se comporta Enter cuando el foco todavía está en un campo de pago.</param>
     public VentanaCobro(decimal total, ClienteDto? cliente = null, Func<ClienteDto?>? escogerCliente = null,
-        string? subtitulo = null, bool? imprimir = null)
+        string? subtitulo = null, bool hayImpresora = false, CuandoImprimir preferenciaRecibo = CuandoImprimir.Preguntar)
     {
         InitializeComponent();
         _total = total;
         Cliente = cliente;
         _escogerCliente = escogerCliente;
+        _preferenciaRecibo = hayImpresora ? preferenciaRecibo : CuandoImprimir.Nunca;
         TextoTotal.Text = total.ToString("C0");
         TextoSubtitulo.Text = subtitulo ?? "";
-        CasillaImprimir.Visibility = imprimir is null ? Visibility.Collapsed : Visibility.Visible;
-        CasillaImprimir.IsChecked = imprimir == true;
+        BotonConRecibo.IsEnabled = hayImpresora;
+        if (!hayImpresora)
+            BotonConRecibo.ToolTip = "Configure la impresora de esta caja para emitir un recibo.";
         CrearFilas();
         CrearBilletes();
         MostrarResultado();
@@ -53,8 +59,8 @@ public partial class VentanaCobro : Window
     /// <summary>El cliente de la venta (puede haberse escogido aquí, al fiar).</summary>
     public ClienteDto? Cliente { get; private set; }
 
-    /// <summary>Si el cajero dejó marcada la casilla "Imprimir tiquete".</summary>
-    public bool Imprimir => CasillaImprimir.Visibility == Visibility.Visible && CasillaImprimir.IsChecked == true;
+    /// <summary>Si el cajero confirmó el cobro con recibo.</summary>
+    public bool Imprimir { get; private set; }
 
     private void Window_SourceInitialized(object? sender, EventArgs e) => Superpuesta.CubrirDueno(this);
 
@@ -73,8 +79,8 @@ public partial class VentanaCobro : Window
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             // Ícono
             var icono = new Border
@@ -90,14 +96,14 @@ public partial class VentanaCobro : Window
             grid.Children.Add(icono);
 
             // Tecla y nombre
-            var nombre = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var nombre = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             if (tecla is not null)
                 nombre.Children.Add(new Border
                 {
                     Style = (Style)FindResource("ChipTecla"), Margin = new Thickness(0, 0, 10, 0),
                     Child = new TextBlock { Text = tecla.ToString(), Style = (Style)FindResource("TextoChip") },
                 });
-            nombre.Children.Add(new TextBlock { Text = metodo.Nombre(), FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            nombre.Children.Add(new TextBlock { Text = metodo.Nombre(), FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             if (esEfectivo)
                 nombre.Children.Add(new TextBlock { Text = "Enter si paga exacto", Style = (Style)FindResource("TextoEtiqueta"), Margin = new Thickness(10, 2, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             if (metodo == MetodoPago.Credito)
@@ -123,6 +129,8 @@ public partial class VentanaCobro : Window
                 valor.BorderThickness = new Thickness(2);
                 valor.BorderBrush = (Brush)FindResource("Oscuro");
             }
+            AutomationProperties.SetName(valor, $"Valor de {metodo.Nombre()}");
+            FormatoMonto.AlEditar(valor);
             valor.TextChanged += (_, _) => AlCambiarValor(metodo, valor);
             valor.GotKeyboardFocus += (_, _) => valor.SelectAll();
             var celdaValor = ConPista(valor, "$ 0", derecha: true);
@@ -137,6 +145,7 @@ public partial class VentanaCobro : Window
                 {
                     Height = 48, FontSize = 16, Padding = new Thickness(14, 0, 10, 0), MaxLength = PagoDto.MaximoReferencia,
                 };
+                AutomationProperties.SetName(referencia, $"Número de aprobación de {metodo.Nombre()}");
                 var celdaReferencia = ConPista(referencia, "N° aprobación", derecha: false);
                 celdaReferencia.Margin = new Thickness(12, 0, 0, 0);
                 Grid.SetColumn(celdaReferencia, 3);
@@ -170,6 +179,35 @@ public partial class VentanaCobro : Window
             PanelFilas.Children.Add(fila);
             _filas.Add(new FilaPago(metodo, tecla, fila, valor, referencia));
         }
+    }
+
+    private void Tarjeta_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compacta = e.NewSize.Width < 1100 || e.NewSize.Height < 600;
+        ColumnaResumen.Width = new GridLength(compacta ? 0 : 420);
+        Grid.SetColumnSpan(ZonaPagos, compacta ? 2 : 1);
+        Grid.SetRow(ResumenCobro, compacta ? 2 : 1);
+        Grid.SetColumn(ResumenCobro, compacta ? 0 : 1);
+        Grid.SetColumnSpan(ResumenCobro, compacta ? 2 : 1);
+        ResumenCobro.Padding = compacta ? new Thickness(14, 8, 14, 8) : new Thickness(30, 22, 30, 22);
+        ResumenCobro.CornerRadius = compacta ? new CornerRadius(0, 0, 22, 22) : new CornerRadius(0, 0, 22, 0);
+        CabeceraCobro.Padding = compacta ? new Thickness(16, 8, 16, 8) : new Thickness(28, 18, 28, 18);
+        AtajosCobro.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+        DesplazarPagos.Padding = compacta ? new Thickness(14, 8, 14, 8) : new Thickness(28, 18, 28, 16);
+
+        ColumnaResultado.Width = new GridLength(compacta ? 1 : 0, GridUnitType.Star);
+        FilaDetallePago.Height = compacta ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        DetallePagos.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetRow(CuadroResultado, compacta ? 0 : 2);
+        Grid.SetColumn(CuadroResultado, compacta ? 1 : 0);
+        CuadroResultado.Margin = compacta ? new Thickness(8, 0, 8, 0) : new Thickness(0, 8, 0, 0);
+        CuadroResultado.Padding = compacta ? new Thickness(10, 4, 10, 4) : new Thickness(18, 10, 18, 10);
+        TextoTotal.FontSize = compacta ? 30 : 56;
+        TextoResultado.FontSize = compacta ? 25 : 40;
+        DetalleResultado.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetRow(AccionesCobro, compacta ? 2 : 3);
+        Grid.SetColumnSpan(AccionesCobro, compacta ? 2 : 1);
+        AccionesCobro.Margin = new Thickness(0, compacta ? 6 : 10, 0, 0);
     }
 
     private static string Icono(MetodoPago metodo) => metodo switch
@@ -273,8 +311,14 @@ public partial class VentanaCobro : Window
                 DialogResult = false;
                 return;
             case Key.Enter:
+                if (AccionesCobro.IsKeyboardFocusWithin)
+                    break;
+
                 e.Handled = true;
-                Cobrar();
+                if (_preferenciaRecibo == CuandoImprimir.Preguntar)
+                    BotonConRecibo.Focus();
+                else
+                    Cobrar(_preferenciaRecibo == CuandoImprimir.Siempre);
                 return;
         }
 
@@ -418,11 +462,13 @@ public partial class VentanaCobro : Window
 
     // ───────────────────────────── Cobrar ─────────────────────────────
 
-    private void Cobrar_Click(object sender, RoutedEventArgs e) => Cobrar();
+    private void CobrarConRecibo_Click(object sender, RoutedEventArgs e) => Cobrar(imprimir: true);
+
+    private void CobrarSinRecibo_Click(object sender, RoutedEventArgs e) => Cobrar(imprimir: false);
 
     private void Volver_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
-    private void Cobrar()
+    private void Cobrar(bool imprimir)
     {
         if (!LeerPagos(out var pagos, out var casillaMala))
         {
@@ -456,6 +502,7 @@ public partial class VentanaCobro : Window
         }
 
         Pagos = pagos;
+        Imprimir = imprimir;
         DialogResult = true;
     }
 

@@ -16,8 +16,16 @@ public sealed record ProductoDto(
     string? CodigoBalanza = null,
     int? CategoriaId = null,
     string? Categoria = null,
-    bool EsGranel = false)
+    bool EsGranel = false,
+    int? ProveedorId = null,
+    string? Proveedor = null,
+    decimal? VentaDiaria = null)
 {
+    public const int DiasVentaDiaria = 30;
+
     /// <summary>Hay que pedir: el inventario llegó al mínimo (si el producto tiene mínimo).</summary>
     public bool StockBajo => StockMinimo > 0 && Stock <= StockMinimo;
 }
+
+/// <summary>Identificación del proveedor para elegirlo en la ficha de un producto.</summary>
+public sealed record ProveedorOpcionDto(int Id, string Nombre);
