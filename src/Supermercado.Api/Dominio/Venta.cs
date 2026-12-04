@@ -96,7 +96,7 @@ public class VentaDetalle
 
     public long VentaId { get; set; }
 
-    public int ProductoId { get; set; }
+    public int? ProductoId { get; set; }
 
     public Producto? Producto { get; set; }
 

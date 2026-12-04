@@ -29,7 +29,8 @@ public sealed class Carrito
     public decimal Total => Lineas.Sum(l => l.Total);
     public decimal Subtotal => Lineas.Sum(l => l.Valores.Base);
     public decimal TotalIva => Lineas.Sum(l => l.Valores.Iva);
-    public decimal CantidadArticulos => Lineas.Sum(l => l.Cantidad);
+    public decimal Unidades => Lineas.Where(l => !l.EsGranel).Sum(l => l.Cantidad);
+    public decimal Kilos => Lineas.Where(l => l.EsGranel).Sum(l => l.Cantidad);
     public decimal TotalDescuento => Lineas.Sum(l => l.DescuentoPesos);
 
     /// <summary>True si algún producto tiene más descuento que el <paramref name="tope"/> (en %) del cajero.</summary>
@@ -62,6 +63,16 @@ public sealed class Carrito
     {
         IdOperacion = Guid.NewGuid();
         Lineas.Remove(linea);
+    }
+
+    public LineaCarrito AgregarComun(ProductoComunDto comun, decimal cantidad, bool cobraIva)
+    {
+        IdOperacion = Guid.NewGuid();
+        var ficha = new ProductoDto(0, "", comun.Nombre, comun.Precio, 0m, cobraIva ? comun.PorcentajeIva : 0m,
+            0m, true, DateTimeOffset.UtcNow);
+        var nueva = new LineaCarrito(ficha, cantidad, comun);
+        Lineas.Add(nueva);
+        return nueva;
     }
 
     /// <summary>Cambia la cantidad. Devuelve true si hubo que quitarle el descuento (ver <see cref="RevisarDescuento"/>).</summary>
@@ -114,7 +125,7 @@ public sealed class Carrito
     public RegistrarVentaDto CrearVenta(int numeroCaja, IReadOnlyList<PagoDto> pagos, string? tokenAutorizacion = null) => new(
         IdOperacion,
         numeroCaja,
-        Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList(),
+        Lineas.Select(l => l.ParaVenta()).ToList(),
         pagos,
         Total,
         tokenAutorizacion,

@@ -529,8 +529,7 @@ public partial class PaginaAjustes : UserControl, IPagina
         var peso = lectura.Peso.ToString("0.000", Colombia) + " kg";
         if (producto is null)
         {
-            MostrarLectura(false, $"Se leyó el código de balanza {lectura.CodigoProducto} con {peso}, pero ningún producto lo tiene. " +
-                                  "Asígneselo al producto en F8 (campo \"Código de balanza\").");
+            MostrarLectura(false, $"Se leyó el código {lectura.CodigoProducto} con {peso}. Revisa el código de barras del producto y la opción Granel en Productos.");
             return;
         }
 

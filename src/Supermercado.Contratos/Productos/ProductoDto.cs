@@ -15,7 +15,8 @@ public sealed record ProductoDto(
     decimal StockMinimo = 0,
     string? CodigoBalanza = null,
     int? CategoriaId = null,
-    string? Categoria = null)
+    string? Categoria = null,
+    bool EsGranel = false)
 {
     /// <summary>Hay que pedir: el inventario llegó al mínimo (si el producto tiene mínimo).</summary>
     public bool StockBajo => StockMinimo > 0 && Stock <= StockMinimo;

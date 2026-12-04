@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Supermercado.Contratos;
 using Supermercado.Contratos.Productos;
+using Supermercado.Contratos.Ventas;
 using Supermercado.Escritorio.Caja;
 using Supermercado.Escritorio.Servicios;
 using Supermercado.Escritorio.Ventanas;
@@ -40,7 +41,6 @@ public partial class PaginaProductos : UserControl, IPagina
 
     // Formulario
     private ProductoDto? _enFormulario; // null = producto nuevo
-    private decimal? _stockMostrado;
     private bool _llenando;
     private bool _sucio;
     private bool _cambiandoSeleccion;
@@ -53,11 +53,6 @@ public partial class PaginaProductos : UserControl, IPagina
     public PaginaProductos(ClienteApi api, string? codigoNuevo = null, bool soloStockBajo = false)
     {
         InitializeComponent();
-        if (!AjustesPrograma.CobraIva)
-        {
-            EtiquetaPrecio.Text = "Precio de venta";
-            CajaPrecio.ToolTip = "Precio al público. Ej: 2800 o 2.800";
-        }
         _api = api;
         _codigoNuevo = string.IsNullOrWhiteSpace(codigoNuevo) ? null : codigoNuevo.Trim();
         if (soloStockBajo)
@@ -530,6 +525,8 @@ public partial class PaginaProductos : UserControl, IPagina
         if (_llenando)
             return;
         _sucio = true;
+        if (ReferenceEquals(sender, CasillaGranel))
+            ActualizarFicha();
         ActualizarMargen();
     }
 
@@ -541,9 +538,8 @@ public partial class PaginaProductos : UserControl, IPagina
         Llenar(null);
         CajaCodigo.Text = codigo ?? "";
         _sucio = codigo is not null;
-        var primero = CajaCodigo.Text.Length > 0 ? CajaNombre : CajaCodigo;
-        primero.Focus();
-        primero.SelectAll();
+        CajaNombre.Focus();
+        CajaNombre.SelectAll();
     }
 
     private void Deshacer()
@@ -591,12 +587,12 @@ public partial class PaginaProductos : UserControl, IPagina
 
             if (producto is null)
             {
-                CajaCodigo.Text = CajaNombre.Text = CajaPrecio.Text = CajaCosto.Text = CajaCodigoBalanza.Text = "";
+                CajaCodigo.Text = CajaNombre.Text = CajaPrecio.Text = CajaCosto.Text = "";
+                CasillaGranel.IsChecked = false;
                 CajaStock.Text = "0";
                 CajaStockMinimo.Text = "0";
                 ListaCategorias.Text = SinCategoria;
-                _stockMostrado = null;
-                BotonActivar.Visibility = Visibility.Hidden;
+                BotonActivar.Visibility = Visibility.Collapsed;
             }
             else
             {
@@ -606,15 +602,21 @@ public partial class PaginaProductos : UserControl, IPagina
                 CajaCosto.Text = Numeros.MostrarPrecio(producto.Costo);
                 CajaStock.Text = Numeros.MostrarCantidad(producto.Stock);
                 CajaStockMinimo.Text = Numeros.MostrarCantidad(producto.StockMinimo);
-                CajaCodigoBalanza.Text = producto.CodigoBalanza ?? "";
+                CasillaGranel.IsChecked = producto.EsGranel || producto.CodigoBalanza is not null;
                 ListaCategorias.Text = string.IsNullOrWhiteSpace(producto.Categoria) ? SinCategoria : producto.Categoria;
-                // Se guarda tal como se mostró (por si el formato redondea), para que la diferencia sea exacta.
-                _stockMostrado = Numeros.IntentarLeerStock(CajaStock.Text, out var mostrado) ? mostrado : producto.Stock;
                 BotonActivar.Visibility = Visibility.Visible;
                 TextoBotonActivar.Text = producto.Activo ? "Desactivar" : "Activar";
                 BotonActivar.Foreground = (Brush)FindResource(producto.Activo ? "Rojo" : "Exito");
             }
+            var nuevo = producto is null;
+            Grid.SetColumn(BotonGuardar, nuevo ? 0 : 2);
+            Grid.SetColumnSpan(BotonGuardar, nuevo ? 3 : 1);
+            CajaStock.IsReadOnly = !nuevo;
+            CajaStock.IsTabStop = nuevo;
+            EtiquetaStock.Text = nuevo ? "Stock inicial" : "Stock actual";
+            BotonInventarioFicha.Visibility = nuevo ? Visibility.Collapsed : Visibility.Visible;
             _sucio = false;
+            ActualizarFicha();
             ActualizarMargen();
         }
         finally
@@ -626,26 +628,44 @@ public partial class PaginaProductos : UserControl, IPagina
     private decimal IvaEscogido =>
         Iva0.IsChecked == true ? 0m : Iva5.IsChecked == true ? 5m : IvaOtro.IsChecked == true && IvaOtro.Tag is decimal otro ? otro : 19m;
 
-    /// <summary>Margen = precio − costo, y la base sin IVA del precio.</summary>
+    private void ActualizarFicha()
+    {
+        var granel = CasillaGranel.IsChecked == true;
+        EtiquetaPrecio.Text = "Precio de venta" + (granel ? " por kg" : "") + (AjustesPrograma.CobraIva ? " (con IVA)" : "");
+        EtiquetaCosto.Text = granel ? "Costo por kg" : "Costo";
+        UnidadStock.Visibility = UnidadMinimo.Visibility = granel ? Visibility.Visible : Visibility.Collapsed;
+        AyudaGranel.Text = granel ? "Se vende por peso con F10 o con la báscula." : "Para productos que se pesan.";
+        EstadoFicha.Visibility = _enFormulario is null ? Visibility.Collapsed : Visibility.Visible;
+        var inactivo = _enFormulario is { Activo: false };
+        TextoEstadoFicha.Text = inactivo ? "Inactivo" : granel ? "Granel" : "Activo";
+        EstadoFicha.Background = (Brush)FindResource(inactivo ? "RojoSuave" : granel ? "AcentoMuySuave" : "Chip");
+        TextoEstadoFicha.Foreground = (Brush)FindResource(inactivo ? "Rojo" : granel ? "AcentoTexto" : "Exito");
+    }
+
     private void ActualizarMargen()
     {
+        if (TextoMargen is null)
+            return;
         if (!Numeros.IntentarLeerPrecio(CajaPrecio.Text, out var precio) || precio <= 0)
         {
-            TextoMargen.Text = "Escriba el precio para ver el margen.";
+            TarjetaMargen.Visibility = Visibility.Collapsed;
             return;
         }
         var costo = Numeros.IntentarLeerPrecio(CajaCosto.Text, out var c) ? c : 0m;
-        var baseSinIva = Math.Round(precio / (1 + IvaEscogido / 100m), 0);
-        var margen = precio - costo;
-        TextoMargen.Inlines.Clear();
-        TextoMargen.Inlines.Add(new System.Windows.Documents.Run("Margen: "));
-        TextoMargen.Inlines.Add(new System.Windows.Documents.Run($"{Pesos(margen)} ({margen / precio:0 %})")
-        {
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)FindResource(margen < 0 ? "Rojo" : "Texto"),
-        });
-        TextoMargen.Inlines.Add(new System.Windows.Documents.Run($" · Base sin IVA {Pesos(baseSinIva)}"));
+        var baseSinIva = BaseSinIva(precio, IvaEscogido);
+        var margen = baseSinIva - costo;
+        var porcentaje = baseSinIva > 0 ? margen / baseSinIva * 100m : 0m;
+        var unidad = CasillaGranel.IsChecked == true ? "kg" : "unidad";
+        TextoMargen.Text = $"{(margen < 0 ? "Pérdida" : "Ganancia")} {Pesos(Math.Abs(margen))} por {unidad} ({Math.Abs(porcentaje):0.#} %)";
+        TextoMargen.Foreground = (Brush)FindResource(margen < 0 ? "Rojo" : "Exito");
+        TarjetaMargen.Background = margen < 0 ? (Brush)FindResource("RojoSuave") : Brushes.Honeydew;
+        TextoBaseSinIva.Text = AjustesPrograma.CobraIva ? $"Precio sin IVA {Pesos(baseSinIva)}" : "";
+        TextoBaseSinIva.Visibility = AjustesPrograma.VerIva;
+        TarjetaMargen.Visibility = Visibility.Visible;
     }
+
+    private static decimal BaseSinIva(decimal precio, decimal tasa) =>
+        CalculadoraVenta.CalcularLinea(precio, 1m, AjustesPrograma.CobraIva ? tasa : 0m).Base;
 
     /// <summary>Si hay cambios sin guardar, pregunta si se pueden perder.</summary>
     private bool ConfirmarDescartar()
@@ -672,9 +692,10 @@ public partial class PaginaProductos : UserControl, IPagina
         if (!LeerFormulario(out var datos))
             return;
 
-        if (datos.Costo > datos.PrecioVenta &&
+        var baseSinIva = BaseSinIva(datos.PrecioVenta, datos.PorcentajeIva);
+        if (datos.Costo > baseSinIva &&
             MessageBox.Show(Window.GetWindow(this)!,
-                $"El costo ({Pesos(datos.Costo)}) es mayor que el precio de venta ({Pesos(datos.PrecioVenta)}): se vendería con pérdida.\n\n¿Guardar de todas formas?",
+                $"El costo ({Pesos(datos.Costo)}) supera el precio sin IVA ({Pesos(baseSinIva)}).\n\n¿Guardar de todas formas?",
                 "Revisar precio", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
@@ -749,7 +770,7 @@ public partial class PaginaProductos : UserControl, IPagina
             errores[nameof(GuardarProductoDto.Costo)] = ["Costo no válido. Escríbalo sin letras, por ejemplo 2100 o 2.100."];
 
         var stock = 0m;
-        if (!string.IsNullOrWhiteSpace(CajaStock.Text) && !Numeros.IntentarLeerStock(CajaStock.Text, out stock))
+        if (_enFormulario is null && !string.IsNullOrWhiteSpace(CajaStock.Text) && !Numeros.IntentarLeerStock(CajaStock.Text, out stock))
             errores[nameof(GuardarProductoDto.Stock)] = ["Inventario no válido. Ejemplo: 24, o 12,5 para productos por peso (máximo 3 decimales)."];
 
         var minimo = 0m;
@@ -757,9 +778,7 @@ public partial class PaginaProductos : UserControl, IPagina
             && (!Numeros.IntentarLeerStock(CajaStockMinimo.Text, out minimo) || minimo < 0))
             errores[nameof(GuardarProductoDto.StockMinimo)] = ["Mínimo no válido. Ejemplo: 5, o 2,5 para productos por peso (0 = no avisar)."];
 
-        // Al modificar se envía también el inventario que mostraba el formulario: el servidor aplica solo
-        // la diferencia (no se pierden las ventas hechas mientras tanto). Y la versión, para avisar si otra
-        // persona guardó cambios en este producto al mismo tiempo.
+        // El stock existente se ajusta desde Inventario. La versión protege las ediciones de la ficha.
         datos = new GuardarProductoDto(
             CajaCodigo.Text.Trim(),
             CajaNombre.Text.Trim(),
@@ -768,10 +787,9 @@ public partial class PaginaProductos : UserControl, IPagina
             IvaEscogido,
             stock,
             _enFormulario?.Activo ?? true,
-            StockAnterior: _stockMostrado,
             Version: _enFormulario?.Version,
             StockMinimo: minimo,
-            CodigoBalanza: CajaCodigoBalanza.Text.Trim(), // vacío = el producto no se pesa
+            EsGranel: CasillaGranel.IsChecked == true,
             Categoria: CategoriaEscrita());      // vacío = sin categoría; si es nueva, se crea
 
         foreach (var (campo, mensajes) in datos.Validar(precioAnterior: _enFormulario?.PrecioVenta))

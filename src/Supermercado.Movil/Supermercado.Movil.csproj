@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<!-- App de celular (Android) de Afin POS: reportes para el dueño y, más adelante, productos e inventario.
+	<!-- App de celular (Android) de Afin POS: reportes, productos y recepción de mercancía.
 	     Habla con el mismo servidor que las cajas y usa las mismas reglas (Supermercado.Contratos). -->
 	<PropertyGroup>
 		<TargetFramework>net10.0-android</TargetFramework>
@@ -37,6 +37,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+		<PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
 	</ItemGroup>
 
 	<ItemGroup>

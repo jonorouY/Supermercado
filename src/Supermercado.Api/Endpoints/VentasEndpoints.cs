@@ -97,7 +97,7 @@ public static class VentasEndpoints
         venta.MotivoAnulacion = motivo;
 
         // Los productos vuelven al inventario (en orden de Id, igual que al vender, para no bloquearse).
-        foreach (var grupo in venta.Detalles.GroupBy(d => d.ProductoId).OrderBy(g => g.Key))
+        foreach (var grupo in venta.Detalles.Where(d => d.ProductoId.HasValue).GroupBy(d => d.ProductoId!.Value).OrderBy(g => g.Key))
         {
             var cantidad = grupo.Sum(d => d.Cantidad);
             await Inventario.SumarStockAsync(db, grupo.Key, cantidad, ahora, ct);
@@ -146,7 +146,7 @@ public static class VentasEndpoints
             return sinTurno;
 
         // Los precios se leen de la base de datos; nunca se confía en los que manda la caja.
-        var ids = datos.Lineas.Select(l => l.ProductoId).Distinct().ToList();
+        var ids = datos.Lineas.Where(l => l.Comun is null).Select(l => l.ProductoId).Distinct().ToList();
         var productos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
@@ -199,26 +199,28 @@ public static class VentasEndpoints
 
         foreach (var linea in datos.Lineas)
         {
-            var producto = productos[linea.ProductoId];
-            var sinDescuento = CalculadoraVenta.ValorSinDescuento(producto.PrecioVenta, linea.Cantidad);
+            var producto = productos.GetValueOrDefault(linea.ProductoId);
+            var nombre = linea.Comun?.Nombre ?? producto!.Nombre;
+            var precio = linea.Comun?.Precio ?? producto!.PrecioVenta;
+            var sinDescuento = CalculadoraVenta.ValorSinDescuento(precio, linea.Cantidad);
             if (linea.Descuento is { Tipo: TipoDescuento.Valor } enPesos && enPesos.Valor > sinDescuento)
                 problemas.Add(string.Create(Colombia,
-                    $"El descuento de '{producto.Nombre}' (${enPesos.Valor:N0}) es mayor que lo que vale (${sinDescuento:N0})."));
+                    $"El descuento de '{nombre}' (${enPesos.Valor:N0}) es mayor que lo que vale (${sinDescuento:N0})."));
 
             var descuento = CalculadoraVenta.CalcularDescuento(sinDescuento, linea.Descuento);
             if (CalculadoraVenta.PorcentajeDescontado(sinDescuento, descuento) > topeDescuento)
                 pasaDelTope = true;
 
-            var porcentajeIva = cobraIva ? producto.PorcentajeIva : 0m;
-            var valores = CalculadoraVenta.CalcularLinea(producto.PrecioVenta, linea.Cantidad, porcentajeIva, descuento);
+            var porcentajeIva = cobraIva ? linea.Comun?.PorcentajeIva ?? producto!.PorcentajeIva : 0m;
+            var valores = CalculadoraVenta.CalcularLinea(precio, linea.Cantidad, porcentajeIva, descuento);
             venta.Detalles.Add(new VentaDetalle
             {
-                ProductoId = producto.Id,
-                CodigoBarras = producto.CodigoBarras,
-                Nombre = producto.Nombre,
+                ProductoId = producto?.Id,
+                CodigoBarras = producto?.CodigoBarras ?? "",
+                Nombre = nombre,
                 Cantidad = linea.Cantidad,
-                PrecioUnitario = producto.PrecioVenta,
-                CostoUnitario = producto.Costo,
+                PrecioUnitario = precio,
+                CostoUnitario = producto?.Costo,
                 PorcentajeIva = porcentajeIva,
                 Descuento = descuento,
                 PorcentajeDescuento = descuento > 0 && linea.Descuento?.Tipo == TipoDescuento.Porcentaje
@@ -337,6 +339,7 @@ public static class VentasEndpoints
             // El stock puede quedar negativo: es mejor vender y luego corregir el inventario
             // que dejar al cliente esperando en la fila.
             var cantidadesPorProducto = datos.Lineas
+                .Where(l => l.Comun is null)
                 .GroupBy(l => l.ProductoId)
                 .Select(g => (ProductoId: g.Key, Cantidad: g.Sum(l => l.Cantidad)))
                 .OrderBy(x => x.ProductoId);
@@ -482,7 +485,7 @@ public static class VentasEndpoints
         v.Cambio,
         v.Pagos.Select(p => new PagoDto(p.MetodoPago, p.Valor, p.Referencia)).ToList(),
         v.Detalles
-            .Select(d => new DetalleVentaDto(d.ProductoId, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
+            .Select(d => new DetalleVentaDto(d.ProductoId ?? 0, d.CodigoBarras, d.Nombre, d.Cantidad, d.PrecioUnitario,
                 d.PorcentajeIva, d.Base, d.Iva, d.Total, d.Descuento, d.PorcentajeDescuento))
             .ToList(),
         CalculadoraVenta.DesglosarIva(v.Detalles.Select(d => (d.PorcentajeIva, new ValoresLinea(d.Total, d.Base, d.Iva)))),

@@ -59,6 +59,25 @@ public sealed class CodigoBalanzaTests(ServidorDePrueba servidor)
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }
 
+    [FactConPostgres]
+    public async Task Una_etiqueta_encuentra_el_codigo_de_barras_del_producto_a_granel_sin_plu()
+    {
+        var codigo = NuevoPlu();
+        var datos = new GuardarProductoDto(codigo.PadLeft(6, '0'), "Queso a granel " + codigo,
+            22_000m, 16_000m, 0m, 5m, EsGranel: true);
+        var creado = await Api.PostAsJsonAsync(Rutas.Productos, datos);
+        creado.EnsureSuccessStatusCode();
+        var producto = (await creado.Content.ReadFromJsonAsync<ProductoDto>())!;
+
+        var encontrado = await Api.GetFromJsonAsync<ProductoDto>($"{Rutas.Productos}/balanza/{codigo}");
+        Assert.Equal(producto.Id, encontrado!.Id);
+        Assert.Null(encontrado.CodigoBalanza);
+
+        (await Api.PutAsJsonAsync($"{Rutas.Productos}/{producto.Id}", datos with { EsGranel = false, Version = producto.Version }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await Api.GetAsync($"{Rutas.Productos}/balanza/{codigo}")).StatusCode);
+    }
+
     // ───────────────────────────── Ayudantes ─────────────────────────────
 
     private static int _siguiente = 4_000;

@@ -6,16 +6,18 @@ namespace Supermercado.Movil.Tests;
 public sealed class AccesoMovilTests
 {
     [Theory]
-    [InlineData(Rol.Cajero, Permiso.Ninguno, false)]
-    [InlineData(Rol.Cajero, Permiso.Productos, false)]
-    [InlineData(Rol.Cajero, Permiso.Reportes, true)]
-    [InlineData(Rol.Administrador, Permiso.Ninguno, true)]
-    public void El_permiso_solo_controla_los_reportes(Rol rol, Permiso permisos, bool veReportes)
+    [InlineData(Rol.Cajero, Permiso.Ninguno, false, false)]
+    [InlineData(Rol.Cajero, Permiso.Productos, false, true)]
+    [InlineData(Rol.Cajero, Permiso.Reportes, true, false)]
+    [InlineData(Rol.Administrador, Permiso.Ninguno, true, true)]
+    public void Reportes_y_recepcion_tienen_permisos_independientes(Rol rol, Permiso permisos, bool veReportes,
+        bool recibeMercancia)
     {
         var usuario = new UsuarioDto(1, "Usuario", "usuario", rol, true, false, permisos);
 
         Assert.Null(AccesoMovil.MotivoSinAcceso(usuario));
         Assert.Equal(veReportes, AccesoMovil.PuedeVerReportes(usuario));
+        Assert.Equal(recibeMercancia, AccesoMovil.PuedeRecibirMercancia(usuario));
     }
 
     [Fact]

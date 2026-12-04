@@ -31,6 +31,8 @@ public class Producto
     /// </summary>
     public string? CodigoBalanza { get; set; }
 
+    public bool EsGranel { get; set; }
+
     /// <summary>Categoría del producto (opcional).</summary>
     public int? CategoriaId { get; set; }
 

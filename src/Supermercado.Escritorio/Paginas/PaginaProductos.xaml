@@ -332,142 +332,185 @@
             </Border>
 
             <!-- ─────────── Formulario del producto ─────────── -->
-            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="26,22">
+            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="17,13">
+                <Border.Resources>
+                    <Style x:Key="TituloGrupoFicha" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource AcentoTexto}"/>
+                        <Setter Property="FontSize" Value="12"/>
+                        <Setter Property="FontWeight" Value="Bold"/>
+                        <Setter Property="Margin" Value="0,0,9,0"/>
+                    </Style>
+                    <Style x:Key="EtiquetaFicha" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextoSuave}"/>
+                        <Setter Property="FontSize" Value="13"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Margin" Value="0,5,0,4"/>
+                    </Style>
+                    <Style x:Key="EntradaFicha" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                        <Setter Property="FontSize" Value="15"/>
+                        <Setter Property="Height" Value="38"/>
+                        <Setter Property="Padding" Value="10,4"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsReadOnly" Value="True">
+                                <Setter Property="Background" Value="{StaticResource Fondo}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                    <Style x:Key="InterruptorGranel" TargetType="CheckBox">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="CheckBox">
+                                    <Border x:Name="TarjetaGranel" Background="{StaticResource Fondo}" CornerRadius="10" Padding="10,6">
+                                        <DockPanel>
+                                            <Border x:Name="Pista" DockPanel.Dock="Left" Width="40" Height="23" Background="#C8C4BF" CornerRadius="12"
+                                                    Margin="0,0,9,0" VerticalAlignment="Center">
+                                                <Ellipse x:Name="Mando" Width="17" Height="17" Fill="White" Margin="3,0"
+                                                         VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                            </Border>
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Mando" Property="HorizontalAlignment" Value="Right"/>
+                                            <Setter TargetName="Pista" Property="Background" Value="{StaticResource Acento}"/>
+                                            <Setter TargetName="TarjetaGranel" Property="Background" Value="{StaticResource AcentoMuySuave}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Border.Resources>
                 <DockPanel>
-                    <Grid DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                    <Grid DockPanel.Dock="Bottom" Margin="0,9,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.35*"/>
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="10" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Button x:Name="BotonEliminar" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Eliminar_Click" Padding="10,11"
+                        <Button x:Name="BotonEliminar" Style="{StaticResource BotonPeligro}" Click="Eliminar_Click" Padding="5,8" Margin="0,0,5,0"
                                 Visibility="{Binding Visibility, ElementName=BotonActivar}"
                                 ToolTip="Borrar el producto para siempre (Supr). Solo si nunca se ha vendido.">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBlock Text="Eliminar" FontSize="16" FontWeight="SemiBold" />
-                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Supr" Style="{StaticResource TextoChip}" /></Border>
+                                <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Iconos}" FontSize="12" Margin="0,0,4,0"/>
+                                <TextBlock Text="Eliminar" FontSize="13" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="BotonActivar" Grid.Column="2" Style="{StaticResource BotonPeligro}" Focusable="False" Click="Activar_Click" Padding="10,11"
-                                ToolTip="Desactivar: ya no se vende ni sale en las búsquedas, pero se conservan sus ventas (Mayús + Supr).">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="TextoBotonActivar" Text="Desactivar" FontSize="16" FontWeight="SemiBold" />
-                                <Border Style="{StaticResource ChipTecla}" Margin="10,0,0,0"><TextBlock Text="Mayús+Supr" Style="{StaticResource TextoChip}" /></Border>
-                            </StackPanel>
+                        <Button x:Name="BotonActivar" Grid.Column="1" Style="{StaticResource BotonPeligro}" Click="Activar_Click" Padding="5,8" Margin="0,0,5,0"
+                                ToolTip="Activar o desactivar el producto (Mayús + Supr).">
+                            <TextBlock x:Name="TextoBotonActivar" Text="Desactivar" FontSize="13" FontWeight="SemiBold"/>
                         </Button>
-                        <Button x:Name="BotonGuardar" Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource BotonNaranja}" Focusable="False"
-                                Click="Guardar_Click" Padding="12,13">
+                        <Button x:Name="BotonGuardar" Grid.Column="2" Style="{StaticResource BotonNaranja}" Click="Guardar_Click" Padding="5,8">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBlock Text="Guardar" FontSize="17" />
-                                <Border Style="{StaticResource ChipTeclaOscuro}"><TextBlock Text="Enter" FontSize="12" /></Border>
+                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Iconos}" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock Text="Guardar" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <Border Style="{StaticResource ChipTeclaOscuro}" Margin="5,0,0,0"><TextBlock Text="Enter" FontSize="10"/></Border>
                             </StackPanel>
                         </Button>
                     </Grid>
-
-
-                    <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}" />
-
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-20,0" Padding="0,0,8,0">
+                    <TextBlock x:Name="ErrorGeneral" DockPanel.Dock="Bottom" Style="{StaticResource TextoErrorCampo}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                         <StackPanel x:Name="Formulario">
-                            <TextBlock x:Name="TextoTituloFormulario" Text="EDITAR PRODUCTO" Style="{StaticResource EtiquetaSeccion}" />
-
-                            <TextBlock Text="Código de barras" Style="{StaticResource EtiquetaCampo}" />
-                            <TextBox x:Name="CajaCodigo" FontSize="16" Padding="14,10" MaxLength="50" FontFamily="{StaticResource Recibo}"
-                                     TextChanged="Campo_Cambio"
-                                     ToolTip="Pase el lector de código de barras o escríbalo. Puede ser un código interno." />
-                            <TextBlock x:Name="ErrorCodigo" Style="{StaticResource TextoErrorCampo}" />
-
-                            <TextBlock Text="Nombre" Style="{StaticResource EtiquetaCampo}" />
-                            <TextBox x:Name="CajaNombre" FontSize="17" Padding="14,10" MaxLength="200" TextChanged="Campo_Cambio" />
-                            <TextBlock x:Name="ErrorNombre" Style="{StaticResource TextoErrorCampo}" />
-
+                            <DockPanel Margin="0,0,0,11">
+                                <Border x:Name="EstadoFicha" DockPanel.Dock="Right" CornerRadius="10" Padding="8,3">
+                                    <TextBlock x:Name="TextoEstadoFicha" FontSize="12" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock x:Name="TextoTituloFormulario" Text="EDITAR PRODUCTO" Style="{StaticResource TituloGrupoFicha}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <TextBlock Text="PRODUCTO" Style="{StaticResource TituloGrupoFicha}"/>
+                                <Border Background="{StaticResource Borde}" Height="1"/>
+                            </DockPanel>
+                            <TextBlock Text="Nombre" Style="{StaticResource EtiquetaFicha}"/>
+                            <TextBox x:Name="CajaNombre" Style="{StaticResource EntradaFicha}" MaxLength="200" TextChanged="Campo_Cambio"
+                                     AutomationProperties.Name="Nombre del producto"/>
+                            <TextBlock x:Name="ErrorNombre" Style="{StaticResource TextoErrorCampo}"/>
                             <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock x:Name="EtiquetaPrecio" Text="Precio de venta (con IVA)" Style="{StaticResource EtiquetaCampo}" />
-                                    <TextBox x:Name="CajaPrecio" FontSize="17" FontWeight="Bold" Padding="14,10" TextChanged="Campo_Cambio"
-                                             ToolTip="Precio al público, con IVA incluido. Ej: 2800 o 2.800" />
+                                    <TextBlock Text="Código de barras" Style="{StaticResource EtiquetaFicha}"/>
+                                    <TextBox x:Name="CajaCodigo" Style="{StaticResource EntradaFicha}" MaxLength="50"
+                                             FontFamily="{StaticResource Recibo}" TextChanged="Campo_Cambio" AutomationProperties.Name="Código de barras"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Costo" Style="{StaticResource EtiquetaCampo}" />
-                                    <TextBox x:Name="CajaCosto" FontSize="17" Padding="14,10" TextChanged="Campo_Cambio"
-                                             ToolTip="Lo que le cuesta el producto al negocio. Puede dejarlo vacío (0)." />
+                                    <TextBlock Text="Categoría" Style="{StaticResource EtiquetaFicha}"/>
+                                    <ComboBox x:Name="ListaCategorias" IsEditable="True" Style="{StaticResource ListaDesplegable}" Height="38"
+                                              SelectionChanged="Campo_Cambio" TextBoxBase.TextChanged="Campo_Cambio" AutomationProperties.Name="Categoría"/>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock x:Name="ErrorPrecio" Style="{StaticResource TextoErrorCampo}" />
-
-                            <TextBlock Text="IVA" Style="{StaticResource EtiquetaCampo}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}" />
-                            <Border Style="{StaticResource FondoSegmentos}" Visibility="{x:Static servicios:AjustesPrograma.VerIva}">
-                                <UniformGrid x:Name="BloqueIva" Rows="1">
-                                    <RadioButton x:Name="Iva0" GroupName="Iva" Style="{StaticResource Segmento}" Content="0 %" Checked="Campo_Cambio"
-                                                 ToolTip="Exento o excluido de IVA" />
-                                    <RadioButton x:Name="Iva5" GroupName="Iva" Style="{StaticResource Segmento}" Content="5 %" Checked="Campo_Cambio" />
-                                    <RadioButton x:Name="Iva19" GroupName="Iva" Style="{StaticResource Segmento}" Content="19 %" Checked="Campo_Cambio" />
-                                    <RadioButton x:Name="IvaOtro" GroupName="Iva" Style="{StaticResource Segmento}" Checked="Campo_Cambio"
-                                                 Visibility="Collapsed" ToolTip="Tarifa que tenía guardada el producto" />
-                                </UniformGrid>
-                            </Border>
-
+                            <TextBlock x:Name="ErrorCodigo" Style="{StaticResource TextoErrorCampo}"/>
+                            <CheckBox x:Name="CasillaGranel" Style="{StaticResource InterruptorGranel}" Checked="Campo_Cambio" Unchecked="Campo_Cambio"
+                                      Margin="0,7,0,9" AutomationProperties.Name="Venta a granel (por kg)">
+                                <StackPanel>
+                                    <TextBlock Text="Venta a granel (por kg)" FontWeight="Bold" FontSize="14"/>
+                                    <TextBlock x:Name="AyudaGranel" Foreground="{StaticResource TextoSuave}" FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <DockPanel>
+                                <TextBlock Text="PRECIO" Style="{StaticResource TituloGrupoFicha}"/>
+                                <Border Background="{StaticResource Borde}" Height="1"/>
+                            </DockPanel>
                             <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <TextBlock x:Name="EtiquetaPrecio" Text="Precio de venta (con IVA)" Style="{StaticResource EtiquetaFicha}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="EtiquetaCosto" Grid.Column="2" Text="Costo" Style="{StaticResource EtiquetaFicha}"/>
+                                <TextBox x:Name="CajaPrecio" Grid.Row="1" Style="{StaticResource EntradaFicha}" FontWeight="Bold"
+                                         TextChanged="Campo_Cambio" AutomationProperties.Name="Precio de venta"/>
+                                <TextBox x:Name="CajaCosto" Grid.Row="1" Grid.Column="2" Style="{StaticResource EntradaFicha}"
+                                         TextChanged="Campo_Cambio" AutomationProperties.Name="Costo"/>
+                            </Grid>
+                            <TextBlock x:Name="ErrorPrecio" Style="{StaticResource TextoErrorCampo}"/>
+                            <DockPanel Margin="0,7,0,0" Visibility="{x:Static servicios:AjustesPrograma.VerIva}">
+                                <TextBlock Text="IVA" Style="{StaticResource EtiquetaFicha}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Border Style="{StaticResource FondoSegmentos}">
+                                    <UniformGrid x:Name="BloqueIva" Rows="1">
+                                        <RadioButton x:Name="Iva0" GroupName="Iva" Style="{StaticResource Segmento}" Content="0 %" Checked="Campo_Cambio"/>
+                                        <RadioButton x:Name="Iva5" GroupName="Iva" Style="{StaticResource Segmento}" Content="5 %" Checked="Campo_Cambio"/>
+                                        <RadioButton x:Name="Iva19" GroupName="Iva" Style="{StaticResource Segmento}" Content="19 %" Checked="Campo_Cambio"/>
+                                        <RadioButton x:Name="IvaOtro" GroupName="Iva" Style="{StaticResource Segmento}" Checked="Campo_Cambio"
+                                                     Visibility="Collapsed" ToolTip="Tarifa que tenía guardada el producto"/>
+                                    </UniformGrid>
+                                </Border>
+                            </DockPanel>
+                            <Border x:Name="TarjetaMargen" Background="#EAF7EF" CornerRadius="8" Padding="8,6" Margin="0,7,0,9">
+                                <DockPanel>
+                                    <TextBlock x:Name="TextoBaseSinIva" DockPanel.Dock="Right" Margin="7,0,0,0" FontSize="12"
+                                               Foreground="{StaticResource TextoSuave}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TextoMargen" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </DockPanel>
+                            </Border>
+                            <DockPanel>
+                                <TextBlock Text="INVENTARIO" Style="{StaticResource TituloGrupoFicha}"/>
+                                <Border Background="{StaticResource Borde}" Height="1"/>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource BotonEnlace}" Click="Inventario_Click" Margin="0,8,0,0"
-                                                VerticalAlignment="Bottom"
-                                                ToolTip="Llegada de mercancía, conteo, pérdidas e historial de este producto (F3)">
-                                            <TextBlock Text="Inventario F3" FontSize="13" />
-                                        </Button>
-                                        <TextBlock Text="Stock actual" Style="{StaticResource EtiquetaCampo}" />
+                                        <Button x:Name="BotonInventarioFicha" DockPanel.Dock="Right" Style="{StaticResource BotonEnlace}"
+                                                Click="Inventario_Click" VerticalAlignment="Center" Content="Inventario F3"/>
+                                        <TextBlock x:Name="EtiquetaStock" Text="Stock actual" Style="{StaticResource EtiquetaFicha}"/>
                                     </DockPanel>
-                                    <TextBox x:Name="CajaStock" FontSize="17" Padding="14,10" TextChanged="Campo_Cambio"
-                                             ToolTip="Unidades disponibles. Para productos por peso use coma: 12,5 (kg)" />
+                                    <Grid>
+                                        <TextBox x:Name="CajaStock" Style="{StaticResource EntradaFicha}" Padding="10,4,34,4"
+                                                 TextChanged="Campo_Cambio" AutomationProperties.Name="Existencias"/>
+                                        <TextBlock x:Name="UnidadStock" Text="kg" Margin="0,0,11,0" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" Foreground="{StaticResource TextoSuave}" IsHitTestVisible="False"/>
+                                    </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Mínimo (avisar)" Style="{StaticResource EtiquetaCampo}" />
-                                    <TextBox x:Name="CajaStockMinimo" FontSize="17" Padding="14,10" TextChanged="Campo_Cambio"
-                                             ToolTip="Cuando el inventario llegue a este número, sale en &quot;Stock bajo&quot; (hay que pedir). 0 o vacío: no avisar." />
+                                    <TextBlock Text="Mínimo (avisar)" Style="{StaticResource EtiquetaFicha}"/>
+                                    <Grid>
+                                        <TextBox x:Name="CajaStockMinimo" Style="{StaticResource EntradaFicha}" Padding="10,4,34,4"
+                                                 TextChanged="Campo_Cambio" AutomationProperties.Name="Mínimo de stock"/>
+                                        <TextBlock x:Name="UnidadMinimo" Text="kg" Margin="0,0,11,0" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" Foreground="{StaticResource TextoSuave}" IsHitTestVisible="False"/>
+                                    </Grid>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock x:Name="ErrorStock" Style="{StaticResource TextoErrorCampo}" />
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="0.7*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Categoría" Style="{StaticResource EtiquetaCampo}" />
-                                    <ComboBox x:Name="ListaCategorias" IsEditable="True" Style="{StaticResource ListaDesplegable}" Height="46"
-                                              ToolTip="Escoja una categoría o escriba una nueva (se crea sola). Vacío: sin categoría."
-                                              SelectionChanged="Campo_Cambio" TextBoxBase.TextChanged="Campo_Cambio" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Código balanza" Style="{StaticResource EtiquetaCampo}" />
-                                    <TextBox x:Name="CajaCodigoBalanza" FontSize="16" Padding="14,10" MaxLength="6" TextChanged="Campo_Cambio"
-                                             ToolTip="Solo para productos que se pesan: el código del producto en la balanza (PLU), por ejemplo 1 o 00001. Vacío si no se pesa." />
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- Margen de ganancia (se calcula mientras se escribe) -->
-                            <Border Background="{StaticResource Chip}" CornerRadius="10" Padding="14,11" Margin="0,18,0,0">
-                                <TextBlock x:Name="TextoMargen" FontSize="14" TextWrapping="Wrap" />
-                            </Border>
+                            <TextBlock x:Name="ErrorStock" Style="{StaticResource TextoErrorCampo}"/>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

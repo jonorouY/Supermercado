@@ -21,7 +21,11 @@ public partial class App : Application
     public static void Mostrar(Page pagina)
     {
         if (Current?.Windows.FirstOrDefault() is { } ventana)
+        {
             ventana.Page = pagina;
+            if (pagina is PaginaConexion or PaginaIngreso)
+                BarraMovil.AjustarBarraDeEstado(true);
+        }
     }
 
     /// <summary>

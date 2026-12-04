@@ -9,4 +9,8 @@ internal static class AccesoMovil
         : null;
 
     public static bool PuedeVerReportes(UsuarioDto usuario) => usuario.Puede(Permiso.Reportes);
+
+    public static bool PuedeRecibirMercancia(UsuarioDto usuario) => usuario.Puede(Permiso.Productos);
+
+    public static bool PuedeEditarProductos(UsuarioDto usuario) => usuario.Puede(Permiso.Productos);
 }

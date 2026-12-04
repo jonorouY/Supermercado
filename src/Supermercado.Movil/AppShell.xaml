@@ -20,7 +20,7 @@
         <Tab x:Name="Cierres" Title="Cierres" Icon="tab_cierres.png">
             <ShellContent Route="cierres" ContentTemplate="{DataTemplate paginas:PaginaCierres}" />
         </Tab>
-        <Tab x:Name="Productos" Title="Productos">
+        <Tab x:Name="Productos" Title="Productos" Icon="tab_productos.png">
             <ShellContent Route="productos" ContentTemplate="{DataTemplate paginas:PaginaProductos}" />
         </Tab>
     </TabBar>

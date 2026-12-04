@@ -6,15 +6,28 @@ using Supermercado.Contratos.Ventas;
 namespace Supermercado.Escritorio.Caja;
 
 /// <summary>Un producto en el carrito de la caja. Avisa a la pantalla cuando cambia.</summary>
-public sealed class LineaCarrito(ProductoDto producto, decimal cantidad) : INotifyPropertyChanged
+public sealed class LineaCarrito(ProductoDto producto, decimal cantidad, ProductoComunDto? comun = null) : INotifyPropertyChanged
 {
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
     private ProductoDto _producto = producto;
     private decimal _cantidad = cantidad;
     private DescuentoDto? _descuento;
+    private int _numero;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public int Numero
+    {
+        get => _numero;
+        set
+        {
+            if (_numero == value)
+                return;
+            _numero = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Numero)));
+        }
+    }
 
     public ProductoDto Producto
     {
@@ -36,10 +49,16 @@ public sealed class LineaCarrito(ProductoDto producto, decimal cantidad) : INoti
     }
 
     public int ProductoId => _producto.Id;
+    public ProductoComunDto? Comun => comun;
+    public bool EsGranel => Comun is null && (Producto.EsGranel || Producto.CodigoBalanza is not null);
     public string CodigoBarras => _producto.CodigoBarras;
     public string Nombre => _producto.Nombre;
     public decimal PrecioUnitario => _producto.PrecioVenta;
     public decimal PorcentajeIva => _producto.PorcentajeIva;
+    public string Identificador => Comun is not null ? "Producto común" : EsGranel ? $"{CodigoBarras} · Granel" : CodigoBarras;
+    public string TextoCantidad => EsGranel ? $"{Cantidad:0.###} kg" : $"{Cantidad:0.###}";
+    public string TextoPrecio => PrecioUnitario.ToString("C0", Colombia) + (EsGranel ? " /kg" : "");
+    public LineaVentaDto ParaVenta() => new(ProductoId, Cantidad, Descuento, Comun);
 
     /// <summary>Precio × cantidad, antes del descuento.</summary>
     public decimal ValorSinDescuento => CalculadoraVenta.ValorSinDescuento(PrecioUnitario, Cantidad);

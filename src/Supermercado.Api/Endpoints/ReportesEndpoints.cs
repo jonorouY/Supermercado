@@ -53,7 +53,8 @@ public static class ReportesEndpoints
                 v.UsuarioId,
                 v.NumeroCaja,
                 Descuento = v.Detalles.Sum(d => d.Descuento),
-                Costo = v.Detalles.Sum(d => d.Cantidad * (d.CostoUnitario ?? d.Producto!.Costo)),
+                Costo = v.Detalles.Sum(d => d.Cantidad * (d.CostoUnitario ?? (decimal?)d.Producto!.Costo ?? 0m)),
+                BaseSinCosto = v.Detalles.Where(d => d.ProductoId == null).Sum(d => d.Base),
             })
             .ToListAsync(ct);
 
@@ -65,7 +66,7 @@ public static class ReportesEndpoints
         var porDia = ventas
             .GroupBy(v => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(v.FechaHora, zona).DateTime))
             .OrderBy(g => g.Key)
-            .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Subtotal - v.Costo))))
+            .Select(g => new VentasPorDiaDto(g.Key, g.Count(), g.Sum(v => v.Total), Redondear(g.Sum(v => v.Subtotal - v.BaseSinCosto - v.Costo))))
             .ToList();
 
         var porHora = ventas
@@ -115,17 +116,19 @@ public static class ReportesEndpoints
         var detalles =
             from v in vigentes
             from d in v.Detalles
-            join p in db.Productos on d.ProductoId equals p.Id
+            join p in db.Productos on d.ProductoId equals (int?)p.Id into catalogo
+            from p in catalogo.DefaultIfEmpty()
             select new
             {
                 d.ProductoId,
-                p.CategoriaId,
+                CategoriaId = p == null ? null : p.CategoriaId,
                 d.PorcentajeIva,
                 d.Cantidad,
                 d.Base,
                 d.Iva,
                 d.Total,
-                Costo = d.Cantidad * (d.CostoUnitario ?? p.Costo),
+                Costo = d.Cantidad * (d.CostoUnitario ?? (decimal?)p.Costo ?? 0m),
+                BaseConCosto = d.ProductoId == null ? 0m : d.Base,
             };
 
         var porIva = (await detalles
@@ -147,12 +150,13 @@ public static class ReportesEndpoints
                 Cantidad = g.Sum(d => d.Cantidad),
                 Total = g.Sum(d => d.Total),
                 Base = g.Sum(d => d.Base),
+                BaseConCosto = g.Sum(d => d.BaseConCosto),
                 Costo = g.Sum(d => d.Costo),
             })
             .ToListAsync(ct);
 
         var productos = porProducto.OrderByDescending(p => p.Total).Take(MaximoProductos).ToList();
-        var ids = productos.Select(p => p.ProductoId).ToList();
+        var ids = productos.Where(p => p.ProductoId.HasValue).Select(p => p.ProductoId!.Value).ToList();
         var datosProductos = await db.Productos.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => new { p.CodigoBarras, p.Nombre }, ct);
@@ -167,6 +171,7 @@ public static class ReportesEndpoints
                 Cantidad = g.Sum(p => p.Cantidad),
                 Total = g.Sum(p => p.Total),
                 Base = g.Sum(p => p.Base),
+                BaseConCosto = g.Sum(p => p.BaseConCosto),
                 Costo = g.Sum(p => p.Costo),
             })
             .ToList();
@@ -181,13 +186,13 @@ public static class ReportesEndpoints
                 c.Productos,
                 c.Cantidad,
                 c.Total,
-                Redondear(c.Base - c.Costo),
+                Redondear(c.BaseConCosto - c.Costo),
                 c.Base))
             .OrderByDescending(c => c.Total)
             .ToList();
 
         // Productos activos que no se vendieron ni una vez en el periodo (algunos nombres, para mostrar).
-        var vendidos = porProducto.Select(p => p.ProductoId).ToArray();
+        var vendidos = porProducto.Where(p => p.ProductoId.HasValue).Select(p => p.ProductoId!.Value).ToArray();
         var sinVentas = db.Productos.AsNoTracking().Where(p => p.Activo && !vendidos.Contains(p.Id));
         var cantidadSinVentas = await sinVentas.CountAsync(ct);
         var ejemplosSinVentas = await sinVentas.OrderBy(p => p.Nombre).Select(p => p.Nombre).Take(MaximoEjemplosSinVentas).ToListAsync(ct);
@@ -203,7 +208,7 @@ public static class ReportesEndpoints
             ventas.Sum(v => v.Subtotal),
             ventas.Sum(v => v.TotalIva),
             costoTotal,
-            ventas.Sum(v => v.Subtotal) - costoTotal, // la ganancia, sin IVA (el IVA no es del negocio)
+            ventas.Sum(v => v.Subtotal - v.BaseSinCosto) - costoTotal,
             anuladas?.Cantidad ?? 0,
             anuladas?.Total ?? 0,
             porDia,
@@ -211,12 +216,14 @@ public static class ReportesEndpoints
             porCajero,
             porIva,
             productos.Select(p => new ProductoVendidoDto(
-                    p.ProductoId,
-                    datosProductos.GetValueOrDefault(p.ProductoId)?.CodigoBarras ?? "",
-                    datosProductos.GetValueOrDefault(p.ProductoId)?.Nombre ?? $"Producto {p.ProductoId}",
+                    p.ProductoId ?? 0,
+                    p.ProductoId is { } id ? datosProductos.GetValueOrDefault(id)?.CodigoBarras ?? "" : "",
+                    p.ProductoId is { } productoId
+                        ? datosProductos.GetValueOrDefault(productoId)?.Nombre ?? $"Producto {productoId}"
+                        : ProductoComunDto.NombrePorDefecto,
                     p.Cantidad,
                     p.Total,
-                    Redondear(p.Base - p.Costo),
+                    Redondear(p.BaseConCosto - p.Costo),
                     p.Base))
                 .ToList(),
             ventas.Sum(v => v.Descuento),

@@ -59,6 +59,9 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
             Assert.True(resultado.StockBajo);
         }
 
+        var porCodigo = await movil.GetFromJsonAsync<ProductoDto>($"{Rutas.Productos}/codigo/{producto.CodigoBarras}");
+        Assert.Equal(producto.Id, porCodigo!.Id);
+
         var hoy = DateOnly.FromDateTime(DateTime.Today);
         var rango = $"desde={hoy:yyyy-MM-dd}&hasta={hoy:yyyy-MM-dd}";
         var ventas = $"{Rutas.Reportes}/ventas?{rango}";
@@ -69,7 +72,7 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
         Assert.Equal(HttpStatusCode.Forbidden, cierresSinPermiso.StatusCode);
 
         var rutaAjuste = $"{Rutas.Productos}/{producto.Id}/ajustes-stock";
-        var ajuste = new AjusteStockDto(1m);
+        var ajuste = new AjusteStockDto(2.75m, TipoMovimiento.Compra, "Factura móvil");
         using var ajusteSinPermiso = await movil.PostAsJsonAsync(rutaAjuste, ajuste);
         Assert.Equal(HttpStatusCode.Forbidden, ajusteSinPermiso.StatusCode);
 
@@ -85,6 +88,17 @@ public sealed class PermisosTests(ServidorDePrueba servidor)
         Assert.Equal(HttpStatusCode.Forbidden, ajusteConReportes.StatusCode);
         var posterior = await movil.GetFromJsonAsync<ProductoDto>($"{Rutas.Productos}/{producto.Id}");
         Assert.Equal(producto.Stock, posterior!.Stock);
+
+        using var autorizarRecepcion = await Admin.PutAsJsonAsync($"{Rutas.Usuarios}/{usuario.Id}",
+            new GuardarUsuarioDto(usuario.Nombre, usuario.NombreUsuario, Rol.Cajero, true, Permisos: Permiso.Productos));
+        autorizarRecepcion.EnsureSuccessStatusCode();
+        using var recepcion = await movil.PostAsJsonAsync(rutaAjuste, ajuste);
+        recepcion.EnsureSuccessStatusCode();
+        var actualizado = (await recepcion.Content.ReadFromJsonAsync<ProductoDto>())!;
+        Assert.Equal(producto.Stock + ajuste.Cantidad, actualizado.Stock);
+        var historial = await movil.GetFromJsonAsync<List<MovimientoInventarioDto>>($"{Rutas.Productos}/{producto.Id}/movimientos");
+        var compra = Assert.Single(historial!, m => m.Tipo == TipoMovimiento.Compra);
+        Assert.Equal((ajuste.Cantidad, ajuste.Nota, (int?)usuario.Id), (compra.Cantidad, compra.Nota, compra.UsuarioId));
     }
 
     [FactConPostgres]

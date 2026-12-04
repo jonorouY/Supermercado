@@ -26,9 +26,13 @@ public sealed record GuardarVentaEnEsperaDto(int NumeroCaja, string? Nota, IRead
             errores[nameof(Lineas)] = ["La venta no tiene productos."];
         else if (Lineas.Count > RegistrarVentaDto.MaximoLineas)
             errores[nameof(Lineas)] = [$"La venta no puede tener más de {RegistrarVentaDto.MaximoLineas} líneas."];
+        else if (Lineas.Any(l => l is null))
+            errores[nameof(Lineas)] = ["La venta contiene una línea vacía."];
         else if (Lineas.Any(l => l.Cantidad <= 0 || l.Cantidad > RegistrarVentaDto.MaximaCantidad
                                  || decimal.Round(l.Cantidad, 3) != l.Cantidad))
             errores[nameof(Lineas)] = ["Alguna cantidad no es válida."];
+        else if (Lineas.Select(l => l.RevisarProducto()).FirstOrDefault(e => e is not null) is { } errorProducto)
+            errores[nameof(Lineas)] = [errorProducto];
         else if (Lineas.Select(l => l.Descuento?.Revisar()).FirstOrDefault(e => e is not null) is { } errorDescuento)
             errores[nameof(Lineas)] = [errorDescuento];
 
@@ -52,4 +56,5 @@ public sealed record VentaEnEsperaDto(
 }
 
 /// <summary>Un producto de una venta en espera, con el nombre que tiene hoy (para la lista).</summary>
-public sealed record LineaEnEsperaDto(int ProductoId, string Nombre, decimal Cantidad, DescuentoDto? Descuento = null);
+public sealed record LineaEnEsperaDto(int ProductoId, string Nombre, decimal Cantidad, DescuentoDto? Descuento = null,
+    ProductoComunDto? Comun = null);

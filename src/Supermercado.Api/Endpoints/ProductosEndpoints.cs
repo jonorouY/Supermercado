@@ -191,7 +191,8 @@ public static class ProductosEndpoints
     /// que llegaron a su mínimo (los que hay que pedir), del más urgente al menos urgente.
     /// </summary>
     private static async Task<IResult> Listar(PosDbContext db, string? buscar, bool incluirInactivos = false,
-        int pagina = 1, int tamano = 100, bool stockBajo = false, int? categoriaId = null, CancellationToken ct = default)
+        int pagina = 1, int tamano = 100, bool stockBajo = false, int? categoriaId = null, bool granel = false,
+        CancellationToken ct = default)
     {
         tamano = Math.Clamp(tamano, 1, MaximoPorPagina);
         pagina = Math.Max(1, pagina);
@@ -203,6 +204,8 @@ public static class ProductosEndpoints
             consulta = consulta.Where(p => p.CategoriaId == idCategoria);
         if (!incluirInactivos)
             consulta = consulta.Where(p => p.Activo);
+        if (granel)
+            consulta = consulta.Where(p => p.EsGranel);
         if (stockBajo)
         {
             consulta = consulta.Where(p => p.StockMinimo > 0 && p.Stock <= p.StockMinimo);
@@ -259,8 +262,23 @@ public static class ProductosEndpoints
         var limpio = CodigoBalanza.Normalizar(codigo);
         if (limpio is null || CodigoBalanza.Revisar(limpio) is not null)
             return Results.NotFound();
-        var producto = await db.Productos.AsNoTracking().Include(p => p.Categoria).FirstOrDefaultAsync(p => p.CodigoBalanza == limpio, ct);
-        return producto is null ? Results.NotFound() : Results.Ok(ADto(producto));
+        var catalogo = db.Productos.AsNoTracking().Include(p => p.Categoria);
+        var producto = await catalogo.FirstOrDefaultAsync(p => p.CodigoBalanza == limpio, ct);
+        if (producto is not null)
+            return Results.Ok(ADto(producto));
+
+        var codigos = Enumerable.Range(limpio.Length, CodigoBalanza.MaximoLargo - limpio.Length + 1)
+            .Select(largo => limpio.PadLeft(largo, '0')).ToArray();
+        var coincidencias = await catalogo
+            .Where(p => p.EsGranel && p.Activo && p.CodigoBalanza == null && codigos.Contains(p.CodigoBarras))
+            .Take(2).ToListAsync(ct);
+        return coincidencias.Count switch
+        {
+            0 => Results.NotFound(),
+            1 => Results.Ok(ADto(coincidencias[0])),
+            _ => Results.Problem(detail: $"El código {limpio} de la etiqueta coincide con varios productos a granel. Usa códigos de barras distintos.",
+                statusCode: StatusCodes.Status409Conflict),
+        };
     }
 
     private static async Task<IResult> Crear(GuardarProductoDto datos, ClaimsPrincipal yo, PosDbContext db,
@@ -454,6 +472,16 @@ public static class ProductosEndpoints
             producto.StockMinimo = minimo;
         if (datos.CodigoBalanza is not null) // null = dejar el que tenía; vacío = quitarlo
             producto.CodigoBalanza = CodigoBalanza.Normalizar(datos.CodigoBalanza);
+        if (datos.EsGranel is { } granel)
+        {
+            producto.EsGranel = granel;
+            if (!granel)
+                producto.CodigoBalanza = null;
+        }
+        else if (producto.CodigoBalanza is not null)
+        {
+            producto.EsGranel = true;
+        }
         producto.ActualizadoEl = ahora;
     }
 
@@ -560,5 +588,5 @@ public static class ProductosEndpoints
 
     private static ProductoDto ADto(Producto p) =>
         new(p.Id, p.CodigoBarras, p.Nombre, p.PrecioVenta, p.Costo, p.PorcentajeIva, p.Stock, p.Activo, p.ActualizadoEl, p.Version,
-            p.StockMinimo, p.CodigoBalanza, p.CategoriaId, p.Categoria?.Nombre);
+            p.StockMinimo, p.CodigoBalanza, p.CategoriaId, p.Categoria?.Nombre, p.EsGranel);
 }

@@ -2,6 +2,7 @@ using System.Media;
 using System.Net;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -223,27 +224,19 @@ public partial class MainWindow : Window
     private void AjustarVender()
     {
         var ancho = ActualWidth;
-        ColumnaRecibo.Width = new GridLength(ancho >= 1700 ? 500 : ancho >= 1400 ? 440 : ancho >= 1250 ? 380 : 340);
         ColumnaBuscarNombre.Width = new GridLength(ancho >= 1600 ? 340 : ancho >= 1250 ? 250 : 210);
-
-        // Angosta: las 4 tarjetas (Cantidad, Descuento, Quitar, Productos) van en 2 × 2 y sin la explicación
-        // (queda en el mensaje al pasar el mouse); si no, los nombres se cortan.
-        var angosta = ancho < 1250;
-        TarjetasAcciones.Columns = angosta ? 2 : 4;
+        var angosta = ancho < 1120;
+        TarjetasAcciones.Columns = angosta ? 3 : 6;
         foreach (var tarjeta in TarjetasAcciones.Children.OfType<System.Windows.Controls.Button>())
         {
-            tarjeta.Margin = new Thickness(8, 0, 8, angosta ? 12 : 0);
-            if (tarjeta.Content is System.Windows.Controls.Panel { Children.Count: 3 } partes)
-                partes.Children[2].Visibility = angosta ? Visibility.Collapsed : Visibility.Visible;
+            tarjeta.Margin = new Thickness(4, 0, 4, angosta ? 5 : 0);
+            tarjeta.Padding = new Thickness(8, angosta ? 4 : 8, 8, angosta ? 4 : 8);
         }
-
-        var bajo = ActualHeight < 780;
-        BotonCobrar.Height = bajo ? 72 : 96;
-        LogoRecibo.Visibility = bajo ? Visibility.Collapsed : Visibility.Visible;
-        // Muy bajita: sin el encabezado del recibo ("Venta 1", caja y fecha), que ya está en los botones de arriba,
-        // para que quede espacio para la lista de productos.
-        if (TextoReciboVenta.Parent is FrameworkElement encabezadoRecibo)
-            encabezadoRecibo.Visibility = ActualHeight < 640 ? Visibility.Collapsed : Visibility.Visible;
+        BotonCobrar.MinHeight = ActualHeight < 780 ? 57 : 76;
+        var franjaEstrecha = ancho < 1500;
+        Grid.SetColumnSpan(ImportesVenta, franjaEstrecha ? 2 : 1);
+        Grid.SetRow(AccionesTotales, franjaEstrecha ? 1 : 0);
+        AccionesTotales.Margin = franjaEstrecha ? new Thickness(0, 5, 0, 0) : new Thickness(6, 0, 0, 0);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -455,13 +448,27 @@ public partial class MainWindow : Window
             case Key.F10:
             case Key.System when e.SystemKey == Key.F10: // Windows trata F10 como tecla de sistema
                 e.Handled = true;
-                await ConfigurarAsync();
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+                    await ConfigurarAsync();
+                else
+                    AgregarGranel();
+                break;
+
+            case Key.Insert:
+                e.Handled = true;
+                AgregarComun();
                 break;
 
             // Supr quita el producto seleccionado (si se está escribiendo un código, borra letras normalmente).
             case Key.Delete when CajaCodigo.Text.Length == 0:
                 e.Handled = true;
                 QuitarSeleccionado();
+                break;
+
+            case Key.Add or Key.Subtract when CajaCodigo.Text.Length == 0 && !_carrito.EstaVacio:
+            case Key.OemPlus or Key.OemMinus when !CajaCodigo.IsKeyboardFocusWithin && !_carrito.EstaVacio:
+                e.Handled = true;
+                SumarCantidad(e.Key is Key.Add or Key.OemPlus ? 1 : -1);
                 break;
 
             case Key.Up or Key.Down:
@@ -586,8 +593,8 @@ public partial class MainWindow : Window
             {
                 if (producto is null)
                 {
-                    MostrarError($"Etiqueta de balanza: ningún producto tiene el código de balanza {balanza.CodigoProducto}. " +
-                                 "Asígneselo al producto en F8 (campo \"Código de balanza\").");
+                    MostrarError($"Etiqueta de báscula: no se encontró un producto para el código {balanza.CodigoProducto}. " +
+                                 "Revisa su código de barras y la opción Granel en Productos (F8).");
                     return;
                 }
                 // "2*etiqueta" = dos paquetes iguales.
@@ -603,7 +610,10 @@ public partial class MainWindow : Window
                 return;
             }
 
-            Agregar(producto, cantidad);
+            if (asterisco < 0 && producto is { Activo: true, PrecioVenta: > 0 } && EsGranel(producto))
+                AgregarGranel(producto);
+            else
+                Agregar(producto, cantidad);
         }
         finally
         {
@@ -748,7 +758,7 @@ public partial class MainWindow : Window
         {
             await BorrarRespaldoAsync(venta);
             var datos = new GuardarVentaEnEsperaDto(_configuracion.NumeroCaja, venta.Nombre,
-                venta.Carrito.Lineas.Select(l => new LineaVentaDto(l.ProductoId, l.Cantidad, l.Descuento)).ToList(),
+                venta.Carrito.Lineas.Select(l => l.ParaVenta()).ToList(),
                 venta.Carrito.Cliente?.Id);
             venta.RespaldoId = (await _api.PonerEnEsperaAsync(datos)).Id;
             return true;
@@ -808,6 +818,13 @@ public partial class MainWindow : Window
             var carrito = new Carrito();
             foreach (var linea in guardada.Lineas)
             {
+                if (linea.Comun is { } comun)
+                {
+                    var lineaComun = carrito.AgregarComun(comun, linea.Cantidad, _cobraIva);
+                    if (linea.Descuento is not null)
+                        carrito.PonerDescuento(lineaComun, linea.Descuento);
+                    continue;
+                }
                 ProductoDto? producto = null;
                 try { producto = await _api.ObtenerProductoAsync(linea.ProductoId); }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException) { }
@@ -887,20 +904,47 @@ public partial class MainWindow : Window
             return;
         }
 
-        var linea = _carrito.Agregar(ParaVender(producto), cantidad);
-        if (linea.Cantidad > RegistrarVentaDto.MaximaCantidad)
+        if (cantidad <= 0 || (_carrito.Lineas.FirstOrDefault(l => l.ProductoId == producto.Id)?.Cantidad ?? 0) + cantidad >
+            RegistrarVentaDto.MaximaCantidad)
         {
-            _carrito.CambiarCantidad(linea, linea.Cantidad - cantidad);
-            MostrarError($"La cantidad no puede pasar de {RegistrarVentaDto.MaximaCantidad:N0}.");
+            MostrarError($"La cantidad debe ser mayor que cero y no pasar de {RegistrarVentaDto.MaximaCantidad:N0}.");
             return;
         }
 
+        RegistrarEnCarrito(_carrito.Agregar(ParaVender(producto), cantidad), cantidad);
+    }
+
+    private void RegistrarEnCarrito(LineaCarrito linea, decimal cantidad)
+    {
         // Al pasar el primer producto de la siguiente venta se oculta el cambio de la anterior
         // (no antes: si al cobrar se pasó a otra venta abierta, el cajero aún debe ver el cambio).
         PanelUltimaVenta.Visibility = Visibility.Collapsed;
         Seleccionar(linea);
-        MostrarInfo($"{linea.Nombre}  ×{cantidad:0.###}  {linea.PrecioUnitario:C0}");
+        MostrarInfo($"{linea.Nombre} · {cantidad:0.###}{(linea.EsGranel ? " kg" : "")} · {linea.TextoPrecio}");
         ActualizarTotales();
+    }
+
+    private static bool EsGranel(ProductoDto producto) => producto.EsGranel || producto.CodigoBalanza is not null;
+
+    private void AgregarGranel(ProductoDto? producto = null)
+    {
+        var ventana = new VentanaGranel(_api, _formatoBalanza, _actual.Nombre, producto) { Owner = this };
+        if (ventana.ShowDialog() == true && ventana.Seleccionado is { } seleccionado)
+            Agregar(seleccionado, ventana.Peso);
+    }
+
+    private readonly List<ProductoComunDto> _comunesRecientes = [];
+
+    private void AgregarComun()
+    {
+        var ventana = new VentanaProductoComun(_cobraIva, _comunesRecientes) { Owner = this };
+        if (ventana.ShowDialog() != true || ventana.Producto is not { } comun)
+            return;
+        _comunesRecientes.RemoveAll(p => p.Nombre == comun.Nombre && p.Precio == comun.Precio && p.PorcentajeIva == comun.PorcentajeIva);
+        _comunesRecientes.Insert(0, comun);
+        if (_comunesRecientes.Count > 4)
+            _comunesRecientes.RemoveAt(4);
+        RegistrarEnCarrito(_carrito.AgregarComun(comun, ventana.Unidades, _cobraIva), ventana.Unidades);
     }
 
     private async Task BuscarProductoAsync()
@@ -941,7 +985,11 @@ public partial class MainWindow : Window
             // Se creó el producto que no existía: vuelve a la venta y lo agrega.
             pagina.CreadoDesdeCaja += async creado =>
             {
-                if (await SalirDePaginaAsync())
+                if (!await SalirDePaginaAsync())
+                    return;
+                if (creado.PrecioVenta > 0 && EsGranel(creado))
+                    AgregarGranel(creado);
+                else
                     Agregar(creado, p.Cantidad);
             };
         }
@@ -1275,6 +1323,8 @@ public partial class MainWindow : Window
     private void Cantidad_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarCantidad);
     private void Descuento_Click(object sender, RoutedEventArgs e) => Ejecutar(DarDescuentoAsync);
     private void Quitar_Click(object sender, RoutedEventArgs e) => Ejecutar(QuitarSeleccionado);
+    private void Granel_Click(object sender, RoutedEventArgs e) => Ejecutar(() => AgregarGranel());
+    private void Comun_Click(object sender, RoutedEventArgs e) => Ejecutar(AgregarComun);
     private void VentasTurno_Click(object sender, RoutedEventArgs e) => Ejecutar(VerVentasDelTurnoAsync);
     private void Movimientos_Click(object sender, RoutedEventArgs e) => Ejecutar(MovimientosDeCajaAsync);
     private void Turno_Click(object sender, RoutedEventArgs e) => Ejecutar(AbrirOCerrarTurnoAsync);
@@ -1286,42 +1336,18 @@ public partial class MainWindow : Window
     private void Configuracion_Click(object sender, RoutedEventArgs e) => Ejecutar(ConfigurarAsync);
     private void CambiarUsuario_Click(object sender, RoutedEventArgs e) => Ejecutar(CambiarUsuarioAsync);
 
-    private void TablaCarrito_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
-        ActualizarProductoDestacado();
-
-    /// <summary>
-    /// La tarjeta grande muestra el producto seleccionado en el recibo (normalmente, el último que se pasó),
-    /// con su precio y los botones − y + para la cantidad.
-    /// </summary>
-    private void ActualizarProductoDestacado()
-    {
-        var ultimo = _carrito.Lineas.LastOrDefault();
-        var linea = TablaCarrito.SelectedItem as LineaCarrito ?? ultimo;
-        if (linea is null)
-        {
-            PanelUltimoProducto.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        PanelUltimoProducto.Visibility = Visibility.Visible;
-        TextoUltimoTitulo.Text = linea == ultimo ? "ÚLTIMO PRODUCTO AGREGADO" : "PRODUCTO SELECCIONADO";
-        TextoUltimoNombre.Text = linea.Nombre;
-        TextoUltimoDetalle.Text = $"Código {linea.CodigoBarras}" + (_cobraIva ? $" · IVA {linea.PorcentajeIva:0.##} %" : "") + $" · Precio unidad {linea.PrecioUnitario:C0}"
-                                  + (linea.Descuento is null ? "" : $" · Descuento {linea.TextoDescuento}");
-        TextoUltimoPrecio.Text = linea.Total.ToString("C0");
-        TextoUltimaCantidad.Text = linea.Cantidad.ToString("0.###");
-    }
-
-    private void Mas_Click(object sender, RoutedEventArgs e) => Ejecutar(() => SumarCantidad(1));
-    private void Menos_Click(object sender, RoutedEventArgs e) => Ejecutar(() => SumarCantidad(-1));
+    private void Mas_Click(object sender, RoutedEventArgs e) =>
+        Ejecutar(() => SumarCantidad(1, (sender as FrameworkElement)?.DataContext as LineaCarrito));
+    private void Menos_Click(object sender, RoutedEventArgs e) =>
+        Ejecutar(() => SumarCantidad(-1, (sender as FrameworkElement)?.DataContext as LineaCarrito));
 
     /// <summary>Botones − y +: una unidad más o menos del producto destacado (nunca baja de 1; para quitarlo, Quitar).</summary>
-    private void SumarCantidad(int unidades)
+    private void SumarCantidad(int unidades, LineaCarrito? fila = null)
     {
-        if ((TablaCarrito.SelectedItem as LineaCarrito ?? _carrito.Lineas.LastOrDefault()) is not { } linea)
+        if ((fila ?? TablaCarrito.SelectedItem as LineaCarrito ?? _carrito.Lineas.LastOrDefault()) is not { } linea)
             return;
 
-        var nueva = linea.Cantidad + unidades;
+        var nueva = linea.Cantidad + (linea.EsGranel ? unidades * 0.25m : unidades);
         if (nueva <= 0)
         {
             MostrarInfo("Para sacar el producto de la venta use Quitar (Supr).");
@@ -1369,7 +1395,7 @@ public partial class MainWindow : Window
         }
 
         var numero = _carrito.Lineas.IndexOf(linea) + 1;
-        var otras = _carrito.Lineas.Where(l => !ReferenceEquals(l, linea) && l.ProductoId == linea.ProductoId).Sum(l => l.Cantidad);
+        var otras = linea.Comun is not null ? 0 : _carrito.Lineas.Where(l => !ReferenceEquals(l, linea) && l.ProductoId == linea.ProductoId).Sum(l => l.Cantidad);
         var ventana = new VentanaCantidad(linea, $"{_actual.Nombre} · línea {numero}", otras) { Owner = this };
         if (ventana.ShowDialog() == true)
         {
@@ -1578,7 +1604,7 @@ public partial class MainWindow : Window
             ? null
             : config.ImprimirTiquete == CuandoImprimir.Siempre;
         var subtitulo = $"{_actual.Nombre} · Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · " +
-                        $"{_carrito.CantidadArticulos:0.###} artículo{(_carrito.CantidadArticulos == 1 ? "" : "s")}";
+                        CantidadesVenta(enCobro: true);
         var ventana = new VentanaCobro(_carrito.Total, _carrito.Cliente, EscogerClienteParaFiar, subtitulo, imprimir) { Owner = this };
         if (ventana.ShowDialog() != true)
             return;
@@ -1602,6 +1628,7 @@ public partial class MainWindow : Window
             var venta = await _api.RegistrarVentaAsync(_carrito.CrearVenta(_configuracion.NumeroCaja, ventana.Pagos,
                 _autorizacionDescuento?.Api.Token ?? autorizacionCredito?.Admin?.Api.Token));
 
+            _ultimaVenta = venta;
             _carrito.Nueva();
             await TerminarAutorizacionDescuentoAsync();
             // Si hay otras ventas abiertas, el botón de la cobrada se cierra y se pasa a otra.
@@ -1617,7 +1644,6 @@ public partial class MainWindow : Window
                 + (cerrada ? $" Ahora en {_actual.Nombre}: {_carrito.Total:C0}." : ""));
             TextoEstado.Text = "Conectado";
 
-            _ultimaVenta = venta;
             await ImprimirDespuesDeCobrarAsync(venta, ventana.Imprimir);
         }
         catch (ErrorApiException ex) when (ex.Estado == HttpStatusCode.Conflict && ex.Titulo == Problemas.PreciosCambiaron)
@@ -1776,10 +1802,15 @@ public partial class MainWindow : Window
     {
         foreach (var linea in _carrito.Lineas.ToList())
         {
+            if (linea.Comun is { } comun)
+            {
+                linea.Producto = linea.Producto with { PorcentajeIva = _cobraIva ? comun.PorcentajeIva : 0m };
+                continue;
+            }
             try
             {
                 var actual = await _api.ObtenerProductoAsync(linea.ProductoId);
-                if (actual is not null && _carrito.ActualizarProducto(linea, actual))
+                if (actual is not null && _carrito.ActualizarProducto(linea, ParaVender(actual)))
                     MostrarError($"{linea.Nombre}: se quitó el descuento porque el precio bajó y ya era mayor que lo que vale.");
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ErrorApiException)
@@ -1798,27 +1829,42 @@ public partial class MainWindow : Window
     private void ActualizarTotales()
     {
         TextoTotal.Text = _carrito.Total.ToString("C0");
-        TextoArticulos.Text = _carrito.CantidadArticulos.ToString("0.###");
-        TextoSubtotal.Text = _carrito.Subtotal.ToString("C2");
-        TextoIva.Text = _carrito.TotalIva.ToString("C2");
+        var articulos = CantidadesVenta();
+        TextoArticulos.Text = articulos;
+        TextoSubtotal.Text = ImporteTotales(_carrito.Subtotal);
+        TextoIvaTotal.Text = ImporteTotales(_carrito.TotalIva);
         // Sin IVA (el negocio no lo cobra) no se muestran el subtotal sin IVA ni el total de IVA.
         var verIva = _cobraIva || _carrito.TotalIva > 0;
-        EtiquetaSubtotal.Visibility = TextoSubtotal.Visibility = FilaTotalIva.Visibility = verIva ? Visibility.Visible : Visibility.Collapsed;
+        BloqueSubtotal.Visibility = BloqueIvaTotal.Visibility = ColumnaIva.Visibility = verIva ? Visibility.Visible : Visibility.Collapsed;
+        TablaCarrito.Tag = verIva;
         var descuentos = _carrito.TotalDescuento;
         FilaDescuentos.Visibility = descuentos > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BotonCancelarVenta.IsEnabled = !_carrito.EstaVacio;
+        BotonReimprimir.IsEnabled = _ultimaVenta is not null;
         PanelVacio.Visibility = _carrito.EstaVacio ? Visibility.Visible : Visibility.Collapsed;
-        TextoReciboVenta.Text = _actual.Nombre;
-        TextoReciboInfo.Text = $"Caja {_configuracion.NumeroCaja} · {_usuario.Nombre} · {DateTime.Now:dd/MM/yyyy}"
-                               + (_carrito.Cliente is { } cliente ? $" · Cliente: {cliente.Nombre}" : "");
-        ActualizarProductoDestacado();
+        TextoReciboVenta.Text = $"{_actual.Nombre.ToUpperInvariant()} · PRODUCTOS";
+        var lineas = _carrito.Lineas.Count == 1 ? "1 línea" : $"{_carrito.Lineas.Count} líneas";
+        TextoReciboInfo.Text = $"{lineas} · {articulos}" + (_carrito.Cliente is { } cliente ? $" · {cliente.Nombre}" : "");
+        for (var i = 0; i < _carrito.Lineas.Count; i++)
+            _carrito.Lineas[i].Numero = i + 1;
         TextoDescuentos.Text = "-" + descuentos.ToString("C0");
-        ListaIva.ItemsSource = _carrito.DesgloseIva
-            .Where(r => r.Porcentaje > 0)
-            .Select(r => new { Texto = $"IVA {r.Porcentaje:0.##} % (base {r.Base:C0})", Valor = r.Iva })
-            .ToList();
+        TextoIvaTarifas.Text = string.Join(" · ", _carrito.DesgloseIva.Where(r => r.Porcentaje > 0 && r.Iva > 0)
+            .OrderByDescending(r => r.Porcentaje).Select(r => $"{r.Porcentaje:0.##} %: {ImporteTotales(r.Iva)}"));
+        TextoIvaTarifas.Visibility = TextoIvaTarifas.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ActualizarPestanas();
         TextoVentaEnCurso.Text = $"{_actual.Nombre} · {_carrito.Total:C0}";
+    }
+
+    private static string ImporteTotales(decimal valor) => valor.ToString(valor == 0 ? "C0" : "C2");
+
+    private string CantidadesVenta(bool enCobro = false)
+    {
+        var unidades = _carrito.Unidades;
+        var kilos = _carrito.Kilos;
+        if (kilos > 0)
+            return unidades > 0 ? $"{unidades:0.###} und. + {kilos:0.###} kg" : $"{kilos:0.###} kg";
+        return enCobro ? $"{unidades:0.###} artículo{(unidades == 1 ? "" : "s")}" : $"{unidades:0.###}";
     }
 
     private void MostrarInfo(string mensaje)

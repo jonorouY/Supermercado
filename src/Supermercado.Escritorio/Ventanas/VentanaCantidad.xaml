@@ -151,7 +151,7 @@
                 </Border>
 
                 <!-- Inventario -->
-                <Border BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="12" Padding="16,10" Margin="0,12,0,0">
+                <Border x:Name="BloqueInventario" BorderBrush="{StaticResource Borde}" BorderThickness="1" CornerRadius="12" Padding="16,10" Margin="0,12,0,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Iconos}" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <TextBlock FontSize="15" VerticalAlignment="Center">
