@@ -26,14 +26,15 @@ public static class TurnosEndpoints
             .RequireAuthorization();
 
         grupo.MapGet("/actual", Actual);
-        grupo.MapPost("/", Abrir);
+        grupo.MapPost("/", Abrir).RequiereLicenciaParaCambios();
         grupo.MapPost("/{id:long}/cerrar", Cerrar);
         grupo.MapPost("/{id:long}/observaciones", GuardarObservacion);
 
         grupo.MapGet("/{id:long}", ObtenerPorId);
         grupo.MapGet("/", Listar).RequireAuthorization(Politicas.Con(Permiso.Reportes));
         grupo.MapGet("/{id:long}/movimientos", Movimientos);
-        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Con(Permiso.DineroCaja));
+        grupo.MapPost("/{id:long}/movimientos", RegistrarMovimiento).RequireAuthorization(Politicas.Con(Permiso.DineroCaja))
+            .RequiereLicenciaParaCambios();
     }
 
     /// <summary>Retiros, gastos e ingresos del turno, del más reciente al más antiguo.</summary>

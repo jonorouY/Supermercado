@@ -3,7 +3,7 @@ using Supermercado.Contratos.Licencias;
 namespace Supermercado.Licencias;
 
 /// <summary>Resultado de revisar un archivo de licencia.</summary>
-public sealed record ResultadoLicencia(bool Valida, DatosLicencia? Datos, string Mensaje)
+public sealed record ResultadoLicencia(bool Valida, DatosLicencia? Datos, string Mensaje, DateTimeOffset? VencePruebaUtc = null)
 {
     /// <summary>Módulos que se pueden usar: los de la licencia si es válida, o los básicos si no.</summary>
     public IReadOnlyList<Modulo> ModulosActivos => Valida && Datos is not null ? Datos.Modulos : Planes.SinLicencia;
@@ -15,7 +15,8 @@ public sealed record ResultadoLicencia(bool Valida, DatosLicencia? Datos, string
     public bool Permite(Modulo modulo) => ModulosActivos.Contains(modulo);
 
     public EstadoLicenciaDto ADto() =>
-        new(Valida, Plan, Datos?.Cliente, Datos?.VenceEl, MaxCajas, ModulosActivos, Mensaje);
+        new(Valida, Plan, Datos?.Cliente, Datos?.VenceEl, MaxCajas, ModulosActivos, Mensaje,
+            VencePruebaUtc);
 
     public static ResultadoLicencia Invalida(string mensaje) => new(false, null, mensaje);
 }

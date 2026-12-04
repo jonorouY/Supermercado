@@ -66,6 +66,14 @@ int Emitir(Dictionary<string, string> opciones)
     var cliente = opciones.GetValueOrDefault("cliente")
         ?? throw new ArgumentException("Falta --cliente \"Nombre del supermercado\"");
     var plan = opciones.GetValueOrDefault("plan") ?? "Personalizado";
+    var idEquipo = opciones.GetValueOrDefault("equipo");
+    if (string.Equals(plan, Planes.Prueba, StringComparison.OrdinalIgnoreCase))
+        throw new ArgumentException("Afin POS inicia automáticamente la prueba de 30 días.");
+    if (idEquipo is not null && !EquipoLicenciaDto.EsValido(idEquipo))
+        throw new ArgumentException("El código de equipo debe tener 64 caracteres hexadecimales en minúsculas.");
+    if (string.Equals(plan, Planes.Local, StringComparison.OrdinalIgnoreCase) &&
+        (idEquipo is null || opciones.ContainsKey("vence") || opciones.ContainsKey("modulos")))
+        throw new ArgumentException("El plan Local requiere --equipo y se emite sin --vence ni --modulos.");
 
     IReadOnlyList<Modulo> modulos;
     if (opciones.TryGetValue("modulos", out var lista))
@@ -95,6 +103,7 @@ int Emitir(Dictionary<string, string> opciones)
         Modulos = modulos,
         MaxCajas = opciones.TryGetValue("cajas", out var cajas) ? int.Parse(cajas) : 1,
         EmitidaEl = DateOnly.FromDateTime(DateTime.Today),
+        IdEquipo = idEquipo,
         VenceEl = opciones.TryGetValue("vence", out var vence) ? DateOnly.ParseExact(vence, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
     };
 
@@ -104,7 +113,7 @@ int Emitir(Dictionary<string, string> opciones)
     Console.WriteLine($"Licencia creada: {Path.GetFullPath(salida)}");
     Imprimir(datos);
     Console.WriteLine();
-    Console.WriteLine("Copie ese archivo en la carpeta del servidor (junto a Supermercado.Api.exe).");
+    Console.WriteLine("Importe el archivo desde Ajustes del programa en Afin POS.");
     return 0;
 }
 
@@ -152,6 +161,9 @@ static int MostrarAyuda()
 
           dotnet run -- claves
               Crea su par de claves (solo una vez).
+
+          dotnet run -- emitir --cliente "Nombre" --plan Local --equipo CODIGO [--salida licencia.lic]
+              Crea una licencia permanente para el PC servidor.
 
           dotnet run -- emitir --cliente "Nombre" [--nit 900123456] [--plan Basico|Estandar|Premium]
                                [--modulos Productos,Ventas,...] [--cajas 3] [--vence 2027-12-31]

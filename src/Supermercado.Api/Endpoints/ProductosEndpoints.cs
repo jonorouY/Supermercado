@@ -23,6 +23,7 @@ public static class ProductosEndpoints
         var grupo = app.MapGroup(Rutas.Productos)
             .WithTags("Productos")
             .RequiereModulo(Modulo.Productos)
+            .RequiereLicenciaParaCambios()
             .RequireAuthorization();
 
         // Consultar: cualquier usuario que haya ingresado. Crear, modificar, desactivar y ajustar

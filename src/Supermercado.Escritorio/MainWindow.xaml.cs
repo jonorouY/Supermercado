@@ -1304,6 +1304,11 @@ public partial class MainWindow : Window
             return;
 
         var pagina = new PaginaAjustes(admin.Api, _impresion, _configuracion.NumeroCaja, _usuario.Nombre);
+        pagina.LicenciaActualizada += licencia =>
+        {
+            TextoLicencia.Text = $"Licencia: {licencia.Plan}";
+            TextoLicencia.ToolTip = licencia.Mensaje;
+        };
         pagina.Guardado += () => Ejecutar(async () =>
         {
             if (!await SalirDePaginaAsync())

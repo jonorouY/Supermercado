@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Supermercado.Api.Datos;
+using Supermercado.Api.Licenciamiento;
 using Supermercado.Api.Dominio;
 using Supermercado.Api.Seguridad;
 using Supermercado.Contratos;
@@ -23,7 +24,7 @@ public static class ClientesEndpoints
 
     public static void MapClientes(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup(Rutas.Clientes).WithTags("Clientes").RequireAuthorization();
+        var grupo = app.MapGroup(Rutas.Clientes).WithTags("Clientes").RequireAuthorization().RequiereLicenciaParaCambios();
         grupo.MapGet("/", Listar);
         grupo.MapGet("/{id:int}", ObtenerPorId);
         grupo.MapPost("/", Crear);

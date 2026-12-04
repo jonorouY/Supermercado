@@ -29,7 +29,7 @@ public static class VentasEsperaEndpoints
             .RequireAuthorization();
 
         grupo.MapGet("/", Listar);
-        grupo.MapPost("/", Guardar);
+        grupo.MapPost("/", Guardar).RequiereLicenciaParaCambios();
         grupo.MapDelete("/{id:long}", Borrar);
     }
 

@@ -3,8 +3,7 @@ namespace Supermercado.Api.Licenciamiento;
 /// <summary>
 /// Clave pública con la que el servidor comprueba que una licencia es auténtica.
 ///
-/// Mientras esté vacía, el programa funciona en modo "Sin licencia" (solo módulos básicos).
-/// Para generar sus claves vea el README, sección "Licencias".
+/// Para emitir licencias Local, configure aquí la clave pública del generador.
 /// </summary>
 public static class ClavePublica
 {

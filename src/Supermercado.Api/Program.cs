@@ -32,6 +32,7 @@ if (cadenaConexion.Contains("CAMBIAR_CLAVE", StringComparison.Ordinal))
 
 builder.Services.AddDbContextPool<PosDbContext>(opciones => opciones.UseNpgsql(cadenaConexion));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(_ => IdentidadEquipo.Detectar());
 builder.Services.AddSingleton<ServicioLicencia>();
 
 // Copias de seguridad de la base de datos (todos los días, y a mano desde F10 en la caja).
@@ -61,8 +62,12 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// Revisa la licencia al arrancar para que el resultado salga en la consola.
-_ = app.Services.GetRequiredService<ServicioLicencia>().Actual;
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+    var licencia = await app.Services.GetRequiredService<ServicioLicencia>().RevisarAlArrancarAsync(db);
+    app.Logger.LogInformation("Licencia: {Mensaje}", licencia.Mensaje);
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // 401/403 sin texto llegan con una explicación

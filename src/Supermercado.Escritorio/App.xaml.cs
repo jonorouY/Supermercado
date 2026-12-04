@@ -290,6 +290,21 @@ public partial class App : Application
             }
 
             // 4. No hay turno: se abre uno.
+            try
+            {
+                if (await api.ObtenerLicenciaAsync() is { Valida: false } licencia)
+                {
+                    MessageBox.Show(licencia.Mensaje, "Licencia de Afin POS",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return (esAdmin, null);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                MessageBox.Show("No se pudo consultar la licencia: " + ex.Message, "Licencia de Afin POS",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (esAdmin, null);
+            }
             var abrir = new VentanaAbrirTurno(api, NumeroCaja, usuario);
             if (abrir.ShowDialog() == true && abrir.Turno is not null)
                 return (true, abrir.Turno);

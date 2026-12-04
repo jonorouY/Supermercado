@@ -1,11 +1,18 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Supermercado.Api.Licenciamiento;
 using Supermercado.Contratos;
+using Supermercado.Contratos.Licencias;
 using Supermercado.Contratos.Turnos;
 using Supermercado.Contratos.Usuarios;
+using Supermercado.Licencias;
 
 namespace Supermercado.Api.Tests.Integracion;
 
@@ -45,6 +52,18 @@ public sealed class ServidorDePrueba : IAsyncLifetime
         Environment.SetEnvironmentVariable("Respaldos__Automatico", "false");
         Environment.SetEnvironmentVariable("Respaldos__Carpeta", CarpetaCopias);
         Environment.SetEnvironmentVariable("Respaldos__ArchivoConfiguracion", Path.Combine(CarpetaCopias, "respaldos.json"));
+        Directory.CreateDirectory(CarpetaCopias);
+        var archivoLicencia = Path.Combine(CarpetaCopias, "pruebas.lic");
+        var (privada, publica) = FirmaLicencias.CrearParDeClaves();
+        await File.WriteAllTextAsync(archivoLicencia, FirmaLicencias.Emitir(new DatosLicencia
+        {
+            Cliente = "Pruebas de integración",
+            Plan = "Premium",
+            Modulos = Enum.GetValues<Modulo>(),
+            EmitidaEl = DateOnly.FromDateTime(DateTime.Today),
+        }, privada));
+        Environment.SetEnvironmentVariable("Licencia__Archivo", archivoLicencia);
+        Environment.SetEnvironmentVariable("Licencia__ClaveLocal", publica);
         _fabrica = new WebApplicationFactory<Program>();
         Admin = _fabrica.CreateClient();
 
@@ -61,13 +80,34 @@ public sealed class ServidorDePrueba : IAsyncLifetime
     public HttpClient CrearClienteSinSesion() =>
         _fabrica?.CreateClient() ?? throw new InvalidOperationException("No hay PostgreSQL para las pruebas.");
 
+    internal WebApplicationFactory<Program> CrearServidorConLicencia(string archivo, string claveLocal,
+        IdentidadEquipo equipo, TimeProvider reloj) =>
+        _fabrica!.WithWebHostBuilder(host =>
+        {
+            host.ConfigureAppConfiguration((_, configuracion) => configuracion.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Licencia:Archivo"] = archivo,
+                    ["Licencia:ClaveLocal"] = claveLocal,
+                }));
+            host.ConfigureTestServices(servicios =>
+            {
+                servicios.AddSingleton(equipo);
+                servicios.AddSingleton(reloj);
+            });
+        });
+
     /// <summary>Carpeta temporal donde las pruebas guardan las copias de seguridad (se borra al terminar).</summary>
     public string CarpetaCopias { get; } = Path.Combine(Path.GetTempPath(), "supermercado_pruebas_copias_" + Guid.NewGuid().ToString("N")[..8]);
 
     public async Task DisposeAsync()
     {
         if (_fabrica is not null)
+        {
             await _fabrica.DisposeAsync();
+            Environment.SetEnvironmentVariable("Licencia__Archivo", null);
+            Environment.SetEnvironmentVariable("Licencia__ClaveLocal", null);
+        }
         if (Directory.Exists(CarpetaCopias))
             Directory.Delete(CarpetaCopias, recursive: true);
     }

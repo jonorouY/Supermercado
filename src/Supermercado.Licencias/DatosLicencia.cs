@@ -25,9 +25,6 @@ public sealed record DatosLicencia
     /// <summary>Fecha de vencimiento. Null = licencia sin vencimiento.</summary>
     public DateOnly? VenceEl { get; init; }
 
-    /// <summary>
-    /// Reservado para el futuro: identificador del PC servidor, para que la licencia
-    /// solo funcione en ese equipo. Por ahora no se valida.
-    /// </summary>
+    /// <summary>Huella del PC servidor. Obligatoria para el plan Local.</summary>
     public string? IdEquipo { get; init; }
 }

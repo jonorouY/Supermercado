@@ -280,6 +280,21 @@ public sealed class ClienteApi : IDisposable
     public Task<EstadoLicenciaDto?> ObtenerLicenciaAsync(CancellationToken ct = default) =>
         _http.GetFromJsonAsync<EstadoLicenciaDto>(Relativa(Rutas.Licencia), ct);
 
+    public async Task<string> ObtenerEquipoLicenciaAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync(Relativa(Rutas.Licencia) + "/equipo", ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return (await respuesta.Content.ReadFromJsonAsync<EquipoLicenciaDto>(ct))!.IdEquipo;
+    }
+
+    public async Task<EstadoLicenciaDto> ImportarLicenciaLocalAsync(string contenido, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.PostAsJsonAsync(
+            Relativa(Rutas.Licencia) + "/local", new ArchivoLicenciaDto(contenido), ct);
+        await AsegurarExitoAsync(respuesta, ct);
+        return (await respuesta.Content.ReadFromJsonAsync<EstadoLicenciaDto>(ct))!;
+    }
+
     /// <summary>Máximo de productos que trae una búsqueda. Para ver otros, se escribe parte del nombre o código.</summary>
     public const int MaximoProductosPorBusqueda = 200;
 
